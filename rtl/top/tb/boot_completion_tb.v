@@ -44,6 +44,7 @@ module boot_completion_tb;
         .boot_bus_addr(boot_addr), .boot_bus_wdata(boot_wdata),
         .boot_bus_ready(boot_ready), .boot_bus_rdata(boot_rdata),
         .sd_bridge_ready(sd_ready), .sd_bridge_rdata(sd_rdata),
+        .loader_regs_ready(1'b1), .loader_regs_rdata(8'hff),
         .boot_mem_req(mem_req), .boot_mem_accept(mem_accept), .boot_mem_we(mem_we),
         .boot_mem_addr(mem_addr), .boot_mem_wdata(mem_wdata),
         .boot_mem_rvalid(1'b0), .boot_mem_rdata(8'd0)

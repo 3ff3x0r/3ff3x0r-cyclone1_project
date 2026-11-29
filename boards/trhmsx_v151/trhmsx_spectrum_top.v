@@ -1,5 +1,5 @@
 module trhmsx_spectrum_top #(
-    parameter BOOT_ROM_FILE = ""
+    parameter BOOT_ROM_FILE = "../../firmware/boot_raw_tk90x.hex"
 ) (
     input  wire clk_21m,
     input  wire cart_reset_n,
@@ -178,9 +178,10 @@ module trhmsx_spectrum_top #(
     end
 
     // Native line doubling uses the c0 fabric clock for VGA scanout.
-    // The board has no external loader port. Until the loader producer is
-    // integrated, keep DMA and commit idle and retain boot ownership.
-    spectrum_top #(.BOOT_ROM_FILE(BOOT_ROM_FILE)) spectrum (
+    // The boot ROM programs the internal loader registers over the Z80 bus.
+    spectrum_top #(
+        .BOOT_ROM_FILE(BOOT_ROM_FILE), .USE_INTERNAL_LOADER_REGS(1'b1)
+    ) spectrum (
         .clk_sys(clk_sys), .clk_cpu(clk_cpu), .rst_n(rst_n),
         .clk_vga(clk_sys), .rst_vga_n(rst_n),
         .sdram_cke(sdram_cke), .sdram_cs_n(sdram_cs_n),

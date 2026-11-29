@@ -1,7 +1,8 @@
 module spectrum_top #(
     parameter integer CLK_SYS_HZ = 85909080,
     parameter BOOT_ROM_FILE = "",
-    parameter [14:0] ROM_SLOT_BYTES = 15'd16384
+    parameter [14:0] ROM_SLOT_BYTES = 15'd16384,
+    parameter USE_INTERNAL_LOADER_REGS = 1'b0
 ) (
     input  wire        clk_sys,
     input  wire        clk_cpu,
@@ -42,7 +43,7 @@ module spectrum_top #(
     output wire        sd_mosi,
     input  wire        sd_miso,
 
-    // Loader/boot configuration & commit interface (driven by Ticket E firmware / TB)
+    // External loader configuration and commit interface
     input  wire [3:0]  pending_profile_id,
     input  wire [1:0]  pending_ram_size_id,
     input  wire [2:0]  pending_timing_id,
@@ -93,7 +94,9 @@ module spectrum_top #(
     wire        sd_idle;
     wire        boot_sd_idle;
     wire        tap_idle;
-    wire        media_idle = sd_idle && boot_sd_idle && tap_idle;
+    wire        loader_regs_idle;
+    wire        media_idle = sd_idle && boot_sd_idle && tap_idle &&
+                            (!USE_INTERNAL_LOADER_REGS || loader_regs_idle);
 
     wire        sd_owner_boot;
     wire        cpu_reset_n;
@@ -109,6 +112,53 @@ module spectrum_top #(
     wire [1:0]  cfg_input_map_id;
     wire [1:0]  cfg_joy1_b_map;
     wire [1:0]  cfg_joy2_b_map;
+
+    // Select the loader producer at elaboration.
+    wire [3:0]  regs_pending_profile_id;
+    wire [1:0]  regs_pending_ram_size_id;
+    wire [2:0]  regs_pending_timing_id;
+    wire [2:0]  regs_pending_paging_id;
+    wire [15:0] regs_pending_rom_set_id;
+    wire [3:0]  regs_pending_rom_valid_mask;
+    wire        regs_pending_psg_enable;
+    wire [1:0]  regs_pending_disk_kind;
+    wire [1:0]  regs_pending_input_map_id;
+    wire [1:0]  regs_pending_joy1_b_map;
+    wire [1:0]  regs_pending_joy2_b_map;
+    wire        regs_pending_tap_mounted;
+    wire [21:0] regs_pending_tap_base;
+    wire [31:0] regs_pending_tap_length;
+    wire        regs_boot_commit_valid;
+    wire        regs_boot_stage_ok;
+    wire        regs_boot_ram_init_ok;
+    wire        regs_loader_diag_active;
+    wire [7:0]  regs_loader_diag_code;
+    wire        regs_ext_ld_mem_req;
+    wire [21:0] regs_ext_ld_mem_addr;
+    wire        regs_ext_ld_mem_we;
+    wire [7:0]  regs_ext_ld_mem_wdata;
+
+    wire [3:0]  loader_pending_profile_id = USE_INTERNAL_LOADER_REGS ? regs_pending_profile_id : pending_profile_id;
+    wire [1:0]  loader_pending_ram_size_id = USE_INTERNAL_LOADER_REGS ? regs_pending_ram_size_id : pending_ram_size_id;
+    wire [2:0]  loader_pending_timing_id = USE_INTERNAL_LOADER_REGS ? regs_pending_timing_id : pending_timing_id;
+    wire [2:0]  loader_pending_paging_id = USE_INTERNAL_LOADER_REGS ? regs_pending_paging_id : pending_paging_id;
+    wire [15:0] loader_pending_rom_set_id = USE_INTERNAL_LOADER_REGS ? regs_pending_rom_set_id : pending_rom_set_id;
+    wire [3:0]  loader_pending_rom_valid_mask = USE_INTERNAL_LOADER_REGS ? regs_pending_rom_valid_mask : pending_rom_valid_mask;
+    wire        loader_pending_psg_enable = USE_INTERNAL_LOADER_REGS ? regs_pending_psg_enable : pending_psg_enable;
+    wire [1:0]  loader_pending_disk_kind = USE_INTERNAL_LOADER_REGS ? regs_pending_disk_kind : pending_disk_kind;
+    wire [1:0]  loader_pending_input_map_id = USE_INTERNAL_LOADER_REGS ? regs_pending_input_map_id : pending_input_map_id;
+    wire [1:0]  loader_pending_joy1_b_map = USE_INTERNAL_LOADER_REGS ? regs_pending_joy1_b_map : pending_joy1_b_map;
+    wire [1:0]  loader_pending_joy2_b_map = USE_INTERNAL_LOADER_REGS ? regs_pending_joy2_b_map : pending_joy2_b_map;
+    wire        loader_pending_tap_mounted = USE_INTERNAL_LOADER_REGS ? regs_pending_tap_mounted : pending_tap_mounted;
+    wire [21:0] loader_pending_tap_base = USE_INTERNAL_LOADER_REGS ? regs_pending_tap_base : pending_tap_base;
+    wire [31:0] loader_pending_tap_length = USE_INTERNAL_LOADER_REGS ? regs_pending_tap_length : pending_tap_length;
+    wire        loader_boot_commit_valid = USE_INTERNAL_LOADER_REGS ? regs_boot_commit_valid : boot_commit_valid;
+    wire        loader_boot_stage_ok = USE_INTERNAL_LOADER_REGS ? regs_boot_stage_ok : boot_stage_ok;
+    wire        loader_boot_ram_init_ok = USE_INTERNAL_LOADER_REGS ? regs_boot_ram_init_ok : boot_ram_init_ok;
+    wire        loader_ext_ld_mem_req = USE_INTERNAL_LOADER_REGS ? regs_ext_ld_mem_req : ext_ld_mem_req;
+    wire [21:0] loader_ext_ld_mem_addr = USE_INTERNAL_LOADER_REGS ? regs_ext_ld_mem_addr : ext_ld_mem_addr;
+    wire        loader_ext_ld_mem_we = USE_INTERNAL_LOADER_REGS ? regs_ext_ld_mem_we : ext_ld_mem_we;
+    wire [7:0]  loader_ext_ld_mem_wdata = USE_INTERNAL_LOADER_REGS ? regs_ext_ld_mem_wdata : ext_ld_mem_wdata;
 
     // ROM promotion DMA wires
     wire        promo_active;
@@ -160,7 +210,7 @@ module spectrum_top #(
             tap_addr_ready <= 1'b0;
         end else begin
             if (boot_publish)
-                tap_cache_base <= pending_tap_base[18:0];
+                tap_cache_base <= loader_pending_tap_base[18:0];
             if (!tap_rd_req || tap_rd_accept) begin
                 tap_addr_ready <= 1'b0;
             end else if (!tap_addr_ready) begin
@@ -170,31 +220,31 @@ module spectrum_top #(
         end
     end
 
-    // Promotion is exclusive. TAP prefetch has priority over external DMA.
+    // Promotion is exclusive. TAP prefetch has priority over loader DMA.
     // Route read completions by the accepted owner even after quiesce or
     // rewind withdraws the TAP request.
     localparam [1:0] LD_NONE = 2'd0, LD_PROMO = 2'd1,
-                     LD_TAP = 2'd2, LD_EXTERNAL = 2'd3;
+                     LD_TAP = 2'd2, LD_LOADER = 2'd3;
     reg  [1:0]  ld_read_owner;
     wire        ld_can_issue = ld_read_owner == LD_NONE;
     wire        select_tap = !promo_active && tap_mem_req;
-    wire        select_external = !promo_active && !tap_mem_req && !media_quiesce;
+    wire        select_loader = !promo_active && !tap_mem_req && !media_quiesce;
     wire        ld_mem_req = ld_can_issue && (promo_active ? promo_mem_req :
-                                            (select_tap || (select_external && ext_ld_mem_req)));
+                                            (select_tap || (select_loader && loader_ext_ld_mem_req)));
     wire [21:0] ld_mem_addr = promo_active ? promo_mem_addr :
-                             select_tap ? {3'b001, tap_cache_addr} : ext_ld_mem_addr;
-    wire        ld_mem_we = promo_active ? promo_mem_we : select_external && ext_ld_mem_we;
-    wire [7:0]  ld_mem_wdata = promo_active ? promo_mem_wdata : ext_ld_mem_wdata;
+                             select_tap ? {3'b001, tap_cache_addr} : loader_ext_ld_mem_addr;
+    wire        ld_mem_we = promo_active ? promo_mem_we : select_loader && loader_ext_ld_mem_we;
+    wire [7:0]  ld_mem_wdata = promo_active ? promo_mem_wdata : loader_ext_ld_mem_wdata;
     wire        ld_mem_accept;
     wire        ld_mem_rvalid;
     wire [7:0]  ld_mem_rdata;
 
     assign promo_mem_accept  = ld_can_issue && promo_active && ld_mem_accept;
     assign tap_rd_accept     = ld_can_issue && select_tap && ld_mem_accept;
-    assign ext_ld_mem_accept = ld_can_issue && select_external && ld_mem_accept;
+    assign ext_ld_mem_accept = ld_can_issue && select_loader && ld_mem_accept;
     assign promo_mem_rvalid  = ld_mem_rvalid && ld_read_owner == LD_PROMO;
     assign tap_rd_valid      = ld_mem_rvalid && ld_read_owner == LD_TAP;
-    assign ext_ld_mem_rvalid = ld_mem_rvalid && ld_read_owner == LD_EXTERNAL;
+    assign ext_ld_mem_rvalid = ld_mem_rvalid && ld_read_owner == LD_LOADER;
     assign promo_mem_rdata   = ld_mem_rdata;
     assign ext_ld_mem_rdata  = ld_mem_rdata;
 
@@ -204,7 +254,7 @@ module spectrum_top #(
         else if (ld_mem_rvalid)
             ld_read_owner <= LD_NONE;
         else if (ld_mem_req && ld_mem_accept && !ld_mem_we)
-            ld_read_owner <= promo_active ? LD_PROMO : select_tap ? LD_TAP : LD_EXTERNAL;
+            ld_read_owner <= promo_active ? LD_PROMO : select_tap ? LD_TAP : LD_LOADER;
     end
 
     // Boot CPU bus & SD bridge wires
@@ -213,6 +263,8 @@ module spectrum_top #(
     wire [7:0]  boot_bus_wdata, boot_bus_rdata;
     wire        sd_bridge_ready;
     wire [7:0]  sd_bridge_rdata;
+    wire        loader_regs_ready;
+    wire [7:0]  loader_regs_rdata;
 
     wire        sd_blk_req, sd_blk_ready, sd_blk_we;
     wire [31:0] sd_blk_lba;
@@ -224,14 +276,29 @@ module spectrum_top #(
     wire [3:0]  sd_blk_error;
 
     // Video, input, audio wires
+    localparam [2:0] BOOT_TIMING_ID = 3'd4; // TK90X 60 Hz
     wire        ce_cpu, ce_ula, ce_psg, psg_ce;
+    wire        boot_raster = USE_INTERNAL_LOADER_REGS && boot_overlay;
+    wire [2:0]  video_timing_id = boot_raster ? BOOT_TIMING_ID : cfg_timing_id;
     wire        screen_rd_req, screen_rd_bank7, screen_rd_valid;
     wire [12:0] screen_rd_offset;
     wire [7:0]  screen_rd_data;
-    wire        ula_px_ce, ula_hs_n, ula_vs_n, ula_blank;
-    wire [3:0]  ula_color;
-    wire [9:0]  ula_x;
-    wire [8:0]  ula_y;
+    wire        core_screen_rd_req, core_screen_rd_bank7;
+    wire [12:0] core_screen_rd_offset;
+    wire        core_ula_px_ce, core_ula_hs_n, core_ula_vs_n, core_ula_blank;
+    wire [3:0]  core_ula_color;
+    wire [9:0]  core_ula_x;
+    wire [8:0]  core_ula_y;
+    wire        boot_screen_rd_req;
+    wire [12:0] boot_screen_rd_offset;
+    wire        boot_ula_px_ce, boot_ula_hs_n, boot_ula_vs_n, boot_ula_blank;
+    wire [3:0]  boot_ula_color;
+    wire [9:0]  boot_ula_x;
+    wire [8:0]  boot_ula_y;
+
+    assign screen_rd_req = boot_raster ? boot_screen_rd_req : core_screen_rd_req;
+    assign screen_rd_bank7 = !boot_raster && core_screen_rd_bank7;
+    assign screen_rd_offset = boot_raster ? boot_screen_rd_offset : core_screen_rd_offset;
 
     wire [39:0] key_matrix_n;
     wire [5:0]  joy1, joy2;
@@ -261,14 +328,21 @@ module spectrum_top #(
         .clocks_ready(clocks_ready), .mem_ready(mem_ready), .mem_idle(mem_idle),
         .cpu_quiesced(cpu_quiesced), .media_idle(media_idle),
         .soft_reset_key(soft_reset_key), .recovery_key(recovery_key),
-        .pending_profile_id(pending_profile_id), .pending_ram_size_id(pending_ram_size_id),
-        .pending_timing_id(pending_timing_id), .pending_paging_id(pending_paging_id),
-        .pending_rom_set_id(pending_rom_set_id), .pending_rom_valid_mask(pending_rom_valid_mask),
-        .pending_psg_enable(pending_psg_enable), .pending_disk_kind(pending_disk_kind),
-        .pending_input_map_id(pending_input_map_id), .pending_joy1_b_map(pending_joy1_b_map),
-        .pending_joy2_b_map(pending_joy2_b_map),
-        .boot_commit_valid(boot_commit_valid), .boot_commit_ready(boot_commit_ready),
-        .boot_stage_ok(boot_stage_ok), .boot_ram_init_ok(boot_ram_init_ok),
+        .pending_profile_id(loader_pending_profile_id),
+        .pending_ram_size_id(loader_pending_ram_size_id),
+        .pending_timing_id(loader_pending_timing_id),
+        .pending_paging_id(loader_pending_paging_id),
+        .pending_rom_set_id(loader_pending_rom_set_id),
+        .pending_rom_valid_mask(loader_pending_rom_valid_mask),
+        .pending_psg_enable(loader_pending_psg_enable),
+        .pending_disk_kind(loader_pending_disk_kind),
+        .pending_input_map_id(loader_pending_input_map_id),
+        .pending_joy1_b_map(loader_pending_joy1_b_map),
+        .pending_joy2_b_map(loader_pending_joy2_b_map),
+        .boot_commit_valid(loader_boot_commit_valid),
+        .boot_stage_ok(loader_boot_stage_ok),
+        .boot_ram_init_ok(loader_boot_ram_init_ok),
+        .boot_commit_ready(boot_commit_ready),
         .boot_publish(boot_publish), .boot_commit_done(boot_commit_done),
         .boot_error(boot_error), .boot_recovery(boot_recovery),
         .cfg_valid(cfg_valid), .cfg_profile_id(cfg_profile_id),
@@ -296,10 +370,47 @@ module spectrum_top #(
         .boot_bus_wdata(boot_bus_wdata),
         .boot_bus_ready(boot_bus_ready), .boot_bus_rdata(boot_bus_rdata),
         .sd_bridge_ready(sd_bridge_ready), .sd_bridge_rdata(sd_bridge_rdata),
+        .loader_regs_ready(USE_INTERNAL_LOADER_REGS ? loader_regs_ready : 1'b1),
+        .loader_regs_rdata(USE_INTERNAL_LOADER_REGS ? loader_regs_rdata : 8'hff),
         .boot_mem_req(boot_mem_req), .boot_mem_accept(boot_mem_accept),
         .boot_mem_addr(boot_mem_addr), .boot_mem_we(boot_mem_we),
         .boot_mem_wdata(boot_mem_wdata),
         .boot_mem_rvalid(boot_mem_rvalid), .boot_mem_rdata(boot_mem_rdata)
+    );
+
+    boot_loader_regs loader_regs (
+        .clk_sys(clk_sys), .rst_n(rst_n),
+        .boot_overlay(boot_overlay), .media_quiesce(media_quiesce),
+        .mem_ready(mem_ready), .clocks_ready(clocks_ready),
+        .loader_regs_idle(loader_regs_idle),
+        .boot_bus_req(USE_INTERNAL_LOADER_REGS && boot_bus_req),
+        .boot_bus_io(boot_bus_io), .boot_bus_we(boot_bus_we),
+        .boot_bus_addr(boot_bus_addr), .boot_bus_wdata(boot_bus_wdata),
+        .boot_bus_ready(loader_regs_ready), .boot_bus_rdata(loader_regs_rdata),
+        .ext_ld_mem_req(regs_ext_ld_mem_req), .ext_ld_mem_accept(ext_ld_mem_accept),
+        .ext_ld_mem_addr(regs_ext_ld_mem_addr), .ext_ld_mem_we(regs_ext_ld_mem_we),
+        .ext_ld_mem_wdata(regs_ext_ld_mem_wdata),
+        .ext_ld_mem_rvalid(ext_ld_mem_rvalid), .ext_ld_mem_rdata(ext_ld_mem_rdata),
+        .pending_profile_id(regs_pending_profile_id),
+        .pending_ram_size_id(regs_pending_ram_size_id),
+        .pending_timing_id(regs_pending_timing_id),
+        .pending_paging_id(regs_pending_paging_id),
+        .pending_rom_set_id(regs_pending_rom_set_id),
+        .pending_rom_valid_mask(regs_pending_rom_valid_mask),
+        .pending_psg_enable(regs_pending_psg_enable),
+        .pending_disk_kind(regs_pending_disk_kind),
+        .pending_input_map_id(regs_pending_input_map_id),
+        .pending_joy1_b_map(regs_pending_joy1_b_map),
+        .pending_joy2_b_map(regs_pending_joy2_b_map),
+        .pending_tap_mounted(regs_pending_tap_mounted),
+        .pending_tap_base(regs_pending_tap_base),
+        .pending_tap_length(regs_pending_tap_length),
+        .boot_commit_valid(regs_boot_commit_valid),
+        .boot_stage_ok(regs_boot_stage_ok),
+        .boot_ram_init_ok(regs_boot_ram_init_ok),
+        .boot_commit_ready(boot_commit_ready), .boot_commit_done(boot_commit_done),
+        .boot_error(boot_error), .boot_recovery(boot_recovery),
+        .loader_diag_active(regs_loader_diag_active), .loader_diag_code(regs_loader_diag_code)
     );
 
     mem_subsystem memory (
@@ -342,12 +453,12 @@ module spectrum_top #(
         .boot_bus_we(boot_bus_we), .boot_bus_addr(boot_bus_addr),
         .boot_bus_wdata(boot_bus_wdata),
         .boot_bus_ready(boot_bus_ready), .boot_bus_rdata(boot_bus_rdata),
-        .screen_rd_req(screen_rd_req), .screen_rd_bank7(screen_rd_bank7),
-        .screen_rd_offset(screen_rd_offset),
-        .screen_rd_valid(screen_rd_valid), .screen_rd_data(screen_rd_data),
-        .ula_px_ce(ula_px_ce), .ula_color(ula_color),
-        .ula_x(ula_x), .ula_y(ula_y),
-        .ula_hs_n(ula_hs_n), .ula_vs_n(ula_vs_n), .ula_blank(ula_blank),
+        .screen_rd_req(core_screen_rd_req), .screen_rd_bank7(core_screen_rd_bank7),
+        .screen_rd_offset(core_screen_rd_offset),
+        .screen_rd_valid(screen_rd_valid && !boot_raster), .screen_rd_data(screen_rd_data),
+        .ula_px_ce(core_ula_px_ce), .ula_color(core_ula_color),
+        .ula_x(core_ula_x), .ula_y(core_ula_y),
+        .ula_hs_n(core_ula_hs_n), .ula_vs_n(core_ula_vs_n), .ula_blank(core_ula_blank),
         .key_matrix_n(key_matrix_n), .joy1(joy1), .joy2(joy2),
         .ear_bit(ear_bit), .mic_bit(mic_bit), .beeper_bit(beeper_bit),
         .ay_req(ay_req), .ay_op(ay_op), .ay_wdata(ay_wdata), .ay_rdata(ay_rdata),
@@ -355,15 +466,47 @@ module spectrum_top #(
         .disk_wdata(disk_wdata), .disk_rdata(8'hff), .disk_motor(disk_motor)
     );
 
+    // The core's overlay raster is fixed to PAL. During internal SD boot,
+    // use a fixed TK90X ULA on the same bank 5 mirror and scan doubler.
+    generate if (USE_INTERNAL_LOADER_REGS) begin : gen_boot_raster
+        wire unused_bank7, unused_int_n, unused_bus_contended;
+        wire [2:0] unused_raster_delay;
+        wire [7:0] unused_floating_bus, unused_asic_bus;
+        spectrum_ula ula (
+            .clk_sys(clk_sys), .rst_n(rst_n), .run(boot_raster),
+            .ce_cpu(ce_cpu), .ce_ula(ce_ula), .timing_id(BOOT_TIMING_ID),
+            .border(3'd0), .screen_bank7(1'b0),
+            .screen_rd_req(boot_screen_rd_req), .screen_rd_bank7(unused_bank7),
+            .screen_rd_offset(boot_screen_rd_offset),
+            .screen_rd_valid(screen_rd_valid), .screen_rd_data(screen_rd_data),
+            .ula_px_ce(boot_ula_px_ce), .ula_color(boot_ula_color),
+            .ula_x(boot_ula_x), .ula_y(boot_ula_y),
+            .ula_hs_n(boot_ula_hs_n), .ula_vs_n(boot_ula_vs_n), .ula_blank(boot_ula_blank),
+            .int_n(unused_int_n), .ula_bus_valid(1'b0), .ula_bus_is_ram(1'b0),
+            .ula_bus_ram_bank(3'd0), .ula_contend_id(3'd0), .contended_transfer(1'b0),
+            .transfer_data(8'd0), .bus_contended(unused_bus_contended), .raster_delay(unused_raster_delay),
+            .floating_bus(unused_floating_bus), .asic_bus(unused_asic_bus)
+        );
+    end else begin : gen_no_boot_raster
+        assign {boot_screen_rd_req, boot_screen_rd_offset, boot_ula_px_ce,
+                boot_ula_color, boot_ula_x, boot_ula_y,
+                boot_ula_hs_n, boot_ula_vs_n, boot_ula_blank} = 41'd0;
+    end endgenerate
+
     video_subsystem #(.CLK_SYS_HZ(CLK_SYS_HZ)) video (
         .clk_sys(clk_sys), .rst_n(rst_n),
-        .cfg_timing_id(cfg_timing_id), .cfg_psg_enable(cfg_psg_enable),
+        .cfg_timing_id(video_timing_id), .cfg_psg_enable(cfg_psg_enable),
         .clocks_ready(clocks_ready),
         .ce_cpu(ce_cpu), .ce_ula(ce_ula), .ce_psg(ce_psg),
-        .ula_px_ce(ula_px_ce), .ula_color(ula_color),
-        .ula_x(ula_x), .ula_y(ula_y),
-        .ula_hs_n(ula_hs_n), .ula_vs_n(ula_vs_n), .ula_blank(ula_blank),
-        .loader_diag_active(loader_diag_active), .loader_diag_code(loader_diag_code),
+        .ula_px_ce(boot_raster ? boot_ula_px_ce : core_ula_px_ce),
+        .ula_color(boot_raster ? boot_ula_color : core_ula_color),
+        .ula_x(boot_raster ? boot_ula_x : core_ula_x),
+        .ula_y(boot_raster ? boot_ula_y : core_ula_y),
+        .ula_hs_n(boot_raster ? boot_ula_hs_n : core_ula_hs_n),
+        .ula_vs_n(boot_raster ? boot_ula_vs_n : core_ula_vs_n),
+        .ula_blank(boot_raster ? boot_ula_blank : core_ula_blank),
+        .loader_diag_active(USE_INTERNAL_LOADER_REGS ? regs_loader_diag_active : loader_diag_active),
+        .loader_diag_code(USE_INTERNAL_LOADER_REGS ? regs_loader_diag_code : loader_diag_code),
         .clk_vga(clk_vga), .rst_vga_n(rst_vga_n),
         .vga_r(vga_r), .vga_g(vga_g), .vga_b(vga_b),
         .vga_hs_n(vga_hs_n), .vga_vs_n(vga_vs_n), .vga_blank(vga_blank)
@@ -383,8 +526,8 @@ module spectrum_top #(
         .clk_sys(clk_sys), .rst_n(rst_n), .guest_reset_n(guest_reset_n),
         .boot_overlay(boot_overlay), .media_quiesce(media_quiesce),
         .ce_cpu(ce_cpu), .cfg_timing_id(cfg_timing_id),
-        .tap_mount_update(boot_publish), .tap_mounted(pending_tap_mounted),
-        .tap_base(pending_tap_base), .tap_length(pending_tap_length),
+        .tap_mount_update(boot_publish), .tap_mounted(loader_pending_tap_mounted),
+        .tap_base(loader_pending_tap_base), .tap_length(loader_pending_tap_length),
         .tap_rd_req(tap_rd_req), .tap_rd_offset(tap_rd_offset),
         .tap_rd_accept(tap_rd_accept), .tap_rd_valid(tap_rd_valid), .tap_rd_data(ld_mem_rdata),
         .tap_play_toggle(tap_play_toggle), .tap_rewind(tap_rewind),
@@ -428,7 +571,7 @@ module spectrum_top #(
         .sd_blk_rx_valid(sd_blk_rx_valid), .sd_blk_rx_data(sd_blk_rx_data),
         .sd_blk_rx_ready(sd_blk_rx_ready),
         .sd_blk_done(sd_blk_done), .sd_blk_error(sd_blk_error),
-        .media_quiesce(media_quiesce), .sd_idle(sd_idle),
+        .media_quiesce(media_quiesce && (!sd_owner_boot || boot_sd_idle)), .sd_idle(sd_idle),
         .sd_cs_n(sd_cs_n), .sd_sck(sd_sck), .sd_mosi(sd_mosi), .sd_miso(sd_miso)
     );
 endmodule

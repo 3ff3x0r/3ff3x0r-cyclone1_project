@@ -55,6 +55,7 @@ rtl=(
     rtl/audio/audio_subsystem.v
     rtl/audio/ay_3_8912.v
     rtl/storage/boot_sd_bridge.v
+    rtl/storage/boot_loader_regs.v
     rtl/storage/sd_spi_reader.v
     rtl/media/tap_player.v
 )
@@ -62,12 +63,14 @@ rtl=(
 # 3. Verilator Verilog-2001 lint across the full hierarchy
 verilator --lint-only -Wall --language 1364-2001 --top-module spectrum_top \
     "${rtl[@]}" "$build/spectrum_cpu.v"
-printf 'PASS spectrum_top Verilog-2001 lint\n'
+verilator --lint-only -Wall --language 1364-2001 --top-module spectrum_top \
+    "-GUSE_INTERNAL_LOADER_REGS=1'b1" "${rtl[@]}" "$build/spectrum_cpu.v"
+printf 'PASS spectrum_top Verilog-2001 lint (external and internal loader)\n'
 
 # 4. Yosys full-system structural check (zero loops, zero latches)
 yosys -q -p "
     read_verilog ${rtl[*]} $build/cpu_netlist.v;
-    hierarchy -check -top spectrum_top;
+    hierarchy -check -top spectrum_top -chparam USE_INTERNAL_LOADER_REGS 1;
     proc; flatten; opt;
     check -assert;
     scc -expect 0;
@@ -96,3 +99,13 @@ iverilog -g2012 -s spectrum_top_tb -o "$build/spectrum_top.vvp" \
     "${rtl[@]}" "$build/cpu_netlist.v" rtl/memory/tb/sdram_x16_model.v \
     rtl/core/tb/cpu_clock_model.v rtl/top/tb/spectrum_top_tb.v
 vvp -N "$build/spectrum_top.vvp" "+cpu_align=${CPU_ALIGNMENT:-0}"
+
+# Compile the long raw-SD boot in Verilator to run at production clock ratios.
+verilator --binary --timing --top-module sd_boot_tk90x_tb --Mdir "$build/sd_boot" -j 4 \
+    -Wno-TIMESCALEMOD -Wno-WIDTH -Wno-ZERODLY \
+    "${rtl[@]}" "$build/cpu_netlist.v" rtl/memory/tb/sdram_x16_model.v \
+    rtl/core/tb/cpu_clock_model.v rtl/top/tb/sd_boot_tk90x_tb.v > "$build/sd_boot_build.log" 2>&1 || {
+    cat "$build/sd_boot_build.log" >&2
+    exit 1
+}
+"$build/sd_boot/Vsd_boot_tk90x_tb" "+cpu_align=${CPU_ALIGNMENT:-0}"

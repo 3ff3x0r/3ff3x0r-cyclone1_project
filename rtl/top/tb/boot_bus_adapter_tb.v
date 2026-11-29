@@ -17,6 +17,9 @@ module boot_bus_adapter_tb;
 
     reg        sd_bridge_ready = 1'b1;
     reg [7:0]  sd_bridge_rdata = 8'h5a;
+    reg        loader_regs_ready = 1'b0;
+    reg [7:0]  loader_regs_rdata = 8'hc3;
+    integer port_number;
 
     wire        boot_mem_req;
     wire        boot_mem_accept;
@@ -34,6 +37,7 @@ module boot_bus_adapter_tb;
         .boot_bus_wdata(boot_bus_wdata),
         .boot_bus_ready(boot_bus_ready), .boot_bus_rdata(boot_bus_rdata),
         .sd_bridge_ready(sd_bridge_ready), .sd_bridge_rdata(sd_bridge_rdata),
+        .loader_regs_ready(loader_regs_ready), .loader_regs_rdata(loader_regs_rdata),
         .boot_mem_req(boot_mem_req), .boot_mem_accept(boot_mem_accept),
         .boot_mem_addr(boot_mem_addr), .boot_mem_we(boot_mem_we),
         .boot_mem_wdata(boot_mem_wdata),
@@ -72,56 +76,68 @@ module boot_bus_adapter_tb;
         // 1. Boot ROM read at 0000 (expects default 76h on next cycle)
         boot_bus_req = 1'b1; boot_bus_io = 1'b0; boot_bus_we = 1'b0; boot_bus_addr = 16'h0000;
         #1;
-        if (boot_bus_ready) begin $display("FAIL ROM ready too early"); $finish; end
+        if (boot_bus_ready)
+            $fatal(1, "ROM ready too early");
         tick;
-        if (!boot_bus_ready || boot_bus_rdata !== 8'h76) begin
-            $display("FAIL ROM read: ready=%b data=%h", boot_bus_ready, boot_bus_rdata);
-            $finish;
-        end
+        if (!boot_bus_ready || boot_bus_rdata !== 8'h76)
+            $fatal(1, "ROM read: ready=%b data=%h", boot_bus_ready, boot_bus_rdata);
         boot_bus_req = 1'b0; tick;
 
         // 2. Unmapped 1000-3FFF returns FF immediately
         boot_bus_req = 1'b1; boot_bus_addr = 16'h2345;
         #1;
-        if (!boot_bus_ready || boot_bus_rdata !== 8'hff) begin
-            $display("FAIL unmapped read: ready=%b data=%h", boot_bus_ready, boot_bus_rdata);
-            $finish;
-        end
+        if (!boot_bus_ready || boot_bus_rdata !== 8'hff)
+            $fatal(1, "Unmapped read: ready=%b data=%h", boot_bus_ready, boot_bus_rdata);
         boot_bus_req = 1'b0; tick;
 
         // 3. Bank 5 write at 4123 -> fabric 014123
         boot_bus_req = 1'b1; boot_bus_we = 1'b1; boot_bus_addr = 16'h4123; boot_bus_wdata = 8'haa;
         #1;
-        if (!boot_bus_ready || boot_mem_addr !== 22'h014123) begin
-            $display("FAIL bank5 write: ready=%b addr=%h", boot_bus_ready, boot_mem_addr);
-            $finish;
-        end
+        if (!boot_bus_ready || boot_mem_addr !== 22'h014123)
+            $fatal(1, "Bank 5 write: ready=%b addr=%h", boot_bus_ready, boot_mem_addr);
         tick;
         boot_bus_req = 1'b0; tick;
 
         // 4. Loader RAM read at 6005 -> fabric 040005
         boot_bus_req = 1'b1; boot_bus_we = 1'b0; boot_bus_addr = 16'h6005;
         #1;
-        if (boot_mem_addr !== 22'h040005) begin
-            $display("FAIL lram addr: %h", boot_mem_addr);
-            $finish;
-        end
+        if (boot_mem_addr !== 22'h040005)
+            $fatal(1, "Loader RAM addr: %h", boot_mem_addr);
         tick;
-        if (!boot_bus_ready || boot_bus_rdata !== (8'h05 ^ 8'h3c)) begin
-            $display("FAIL lram read: ready=%b data=%h", boot_bus_ready, boot_bus_rdata);
-            $finish;
-        end
+        if (!boot_bus_ready || boot_bus_rdata !== (8'h05 ^ 8'h3c))
+            $fatal(1, "Loader RAM read: ready=%b data=%h", boot_bus_ready, boot_bus_rdata);
         boot_bus_req = 1'b0; tick;
 
-        // 5. SD I/O port D4h routes to sd_bridge
-        boot_bus_req = 1'b1; boot_bus_io = 1'b1; boot_bus_we = 1'b0; boot_bus_addr = 16'h00d4;
+        // 5. SD I/O port D5h routes to sd_bridge
+        boot_bus_req = 1'b1; boot_bus_io = 1'b1; boot_bus_we = 1'b0; boot_bus_addr = 16'ha5d5;
         #1;
-        if (!boot_bus_ready || boot_bus_rdata !== 8'h5a) begin
-            $display("FAIL SD IO route: ready=%b data=%h", boot_bus_ready, boot_bus_rdata);
-            $finish;
+        if (!boot_bus_ready || boot_bus_rdata !== 8'h5a)
+            $fatal(1, "SD IO route: ready=%b data=%h", boot_bus_ready, boot_bus_rdata);
+
+        // 6. Every loader register forwards its own wait and response.
+        for (port_number = 'hd6; port_number <= 'hde; port_number = port_number + 1) begin
+            boot_bus_addr = {8'ha5, port_number[7:0]};
+            loader_regs_ready = 1'b0;
+            #1;
+            if (boot_bus_ready !== 1'b0 || boot_mem_req !== 1'b0)
+                $fatal(1, "Loader IO port %h did not wait for the registers", boot_bus_addr);
+            loader_regs_ready = 1'b1;
+            #1;
+            if (boot_bus_ready !== 1'b1 || boot_bus_rdata !== loader_regs_rdata)
+                $fatal(1, "Loader IO port %h did not forward the response", boot_bus_addr);
         end
 
-        $display("PASS boot_bus_adapter: ROM, unmapped, bank5, loader RAM, and SD IO routing");
+        boot_bus_addr = 16'ha5df;
+        #1;
+        if (boot_bus_ready !== 1'b1 || boot_bus_rdata !== 8'hff)
+            $fatal(1, "DFh should remain unmapped");
+        boot_overlay = 1'b0;
+        boot_bus_addr = 16'ha5de;
+        #1;
+        if (boot_bus_ready !== 1'b0 || boot_bus_rdata !== 8'hff)
+            $fatal(1, "Loader IO answered outside the boot overlay");
+
+        $display("PASS boot_bus_adapter: ROM, unmapped, bank5, loader RAM, SD and loader IO routing");
         $finish;
     end
 endmodule
