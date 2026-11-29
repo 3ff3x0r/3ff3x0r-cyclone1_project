@@ -20,8 +20,7 @@ module boot_raw_tk90x_tb;
 
     wire boot_req, boot_io, boot_we, boot_ready;
     wire [15:0] boot_addr;
-    wire [7:0] boot_wdata, boot_rdata, adapter_rdata;
-    wire adapter_ready;
+    wire [7:0] boot_wdata, boot_rdata;
     core_subsystem core (
         .clk_sys(clk_sys), .clk_cpu(clk_cpu), .rst_n(rst_n),
         .cpu_reset_n(rst_n && boot_overlay), .guest_reset_n(1'b0),
@@ -46,6 +45,8 @@ module boot_raw_tk90x_tb;
 
     wire sd_ready;
     wire [7:0] sd_rdata;
+    wire loader_ready;
+    wire [7:0] loader_rdata;
     wire mem_req, mem_we;
     wire [21:0] mem_addr;
     wire [7:0] mem_wdata;
@@ -56,8 +57,9 @@ module boot_raw_tk90x_tb;
         .clk_sys(clk_sys), .rst_n(rst_n), .boot_overlay(boot_overlay), .mem_ready(mem_ready),
         .boot_bus_req(boot_req), .boot_bus_io(boot_io), .boot_bus_we(boot_we),
         .boot_bus_addr(boot_addr), .boot_bus_wdata(boot_wdata),
-        .boot_bus_ready(adapter_ready), .boot_bus_rdata(adapter_rdata),
+        .boot_bus_ready(boot_ready), .boot_bus_rdata(boot_rdata),
         .sd_bridge_ready(sd_ready), .sd_bridge_rdata(sd_rdata),
+        .loader_regs_ready(loader_ready), .loader_regs_rdata(loader_rdata),
         .boot_mem_req(mem_req), .boot_mem_accept(mem_accept), .boot_mem_addr(mem_addr),
         .boot_mem_we(mem_we), .boot_mem_wdata(mem_wdata),
         .boot_mem_rvalid(mem_rvalid), .boot_mem_rdata(mem_rdata)
@@ -197,14 +199,12 @@ module boot_raw_tk90x_tb;
     reg [15:0] halt_fetch_addr;
 
     wire [7:0] port_number = boot_addr[7:0];
-    wire loader_io = boot_req && boot_io && port_number >= 8'hd6 && port_number <= 8'hde;
     wire commit_ready = commit_ready_delay == 3000;
     wire dma_accept = mem_ready && !dma_pending && tick % 7 == 1;
-    wire [7:0] loader_rdata = port_number == 8'hda
+    assign loader_ready = port_number != 8'hd9 || dma_accept;
+    assign loader_rdata = port_number == 8'hda
         ? {1'b0, commit_done, commit_ready, mem_ready, clocks_ready, 3'b000}
         : port_number == 8'hdb ? boot_error : 8'hff;
-    assign boot_ready = loader_io ? port_number != 8'hd9 || dma_accept : adapter_ready;
-    assign boot_rdata = loader_io ? loader_rdata : adapter_rdata;
 
     always @(posedge clk_sys) begin
         if (!rst_n) begin
