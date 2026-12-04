@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "source_sha": "13a91c819fed03176b82368ec5808b66f57172fb",
+  "source_type": "datasheet_default",
+  "clk_sys_mhz": 85.90908,
+  "t_clk_ps": 11640,
+  "e0_phase_lead_ps": -2909,
+  "fpga_tco_min_ps": 2500,
+  "fpga_tco_max_ps": 5200,
+  "board_tflight_ps": 400,
+  "sdram_t_ds_ps": 1500,
+  "sdram_t_dh_ps": 800,
+  "sdram_setup_slack_ps": null,
+  "sdram_hold_slack_ps": null,
+  "cpu_clock_slack_ps": null
+}
