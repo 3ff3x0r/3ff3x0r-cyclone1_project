@@ -59,8 +59,8 @@ module core_subsystem (
     output wire        mic_bit,
     output wire        beeper_bit,
     output wire        ay_req,
-    output wire [1:0]  ay_op,
-    output wire [7:0]  ay_wdata,
+    output reg  [1:0]  ay_op,
+    output reg  [7:0]  ay_wdata,
     input  wire [7:0]  ay_rdata,
 
     output wire        disk_req,
@@ -231,10 +231,14 @@ module core_subsystem (
     wire mem_write_due = mem_write && neg_phase && mem_age == 2'd1;
     wire mem_result_ready = read_done || live_response;
     wire late_read = guest_access && mem_read_due && !mem_result_ready;
-    wire late_write = guest_access && mem_write_due && !access_taken && !mem_take;
+    wire late_write = guest_access && mem_write_due && !access_taken &&
+                      (read_pending || !cpu_mem_accept);
+    // Only the positive phase has a read deadline. While guest I/O is
+    // active the bus is busy and the boot bus cannot stall the CPU.
+    wire neg_ready = phase_ready && neg_phase && !io_delay && !late_write;
     assign cpu_ce_p = cpu_clock_run && pos_phase && !mem_delay && !boot_wait && !late_read;
-    assign cpu_ce_n = cpu_clock_run && neg_phase && !io_delay && !boot_wait && !late_read && !late_write;
-    assign io_done = guest_on && io_cycle && cpu_ce_n && io_age == 2'd2;
+    assign cpu_ce_n = neg_ready && !hold_idle && !boot_wait;
+    assign io_done = guest_on && io_cycle && neg_ready && io_age == 2'd2;
 
     always @(posedge clk_sys or negedge rst_n) begin
         if (!rst_n) begin
@@ -353,8 +357,26 @@ module core_subsystem (
     );
 
     assign psg_ce = ce_psg && rst_n && guest_run && cfg_valid && cfg_psg_enable;
-    assign ay_wdata = cpu_DO;
     assign disk_wdata = cpu_DO;
+    wire decoded_ay_req;
+    wire [1:0] decoded_ay_op;
+    reg ay_pending;
+
+    // Isolate CPU port decode from the AY register and envelope enables.
+    // I/O completes on a negative phase, leaving a fabric cycle to deliver
+    // the command before the next possible PSG tick. Readback stays live.
+    always @(posedge clk_sys or negedge rst_n) begin
+        if (!rst_n)
+            ay_pending <= 1'b0;
+        else
+            ay_pending <= guest_run && decoded_ay_req;
+    end
+    always @(posedge clk_sys) begin
+        ay_op <= decoded_ay_op;
+        ay_wdata <= cpu_DO;
+    end
+    assign ay_req = ay_pending && guest_run;
+
     spectrum_io io (
         .clk_sys(clk_sys), .rst_n(rst_n), .run(guest_run), .addr(addr), .wdata(cpu_DO[4:0]),
         .cycle_done(io_done), .write_cycle(!wr_n), .is_tk(is_tk), .is_plus3(is_plus3),
@@ -362,7 +384,8 @@ module core_subsystem (
         .key_matrix_n(key_matrix_n), .joy1(joy1), .joy2(joy2), .cfg_input_map_id(cfg_input_map_id),
         .cfg_joy1_b_map(cfg_joy1_b_map), .cfg_joy2_b_map(cfg_joy2_b_map), .ear_bit(ear_bit),
         .border(border), .mic_bit(mic_bit), .beeper_bit(beeper_bit), .cfg_psg_enable(cfg_psg_enable),
-        .ay_req(ay_req), .ay_op(ay_op), .ay_rdata(ay_rdata), .plus3_disk(is_plus3 && cfg_disk_kind == 2'd1),
+        .ay_req(decoded_ay_req), .ay_op(decoded_ay_op), .ay_rdata(ay_rdata),
+        .plus3_disk(is_plus3 && cfg_disk_kind == 2'd1),
         .beta_active(beta_active), .disk_req(disk_req), .disk_we(disk_we), .disk_reg(disk_reg),
         .disk_rdata(disk_rdata), .rdata(io_rdata)
     );
