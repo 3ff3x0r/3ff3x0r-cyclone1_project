@@ -32,15 +32,16 @@ module spectrum_mmu (
     wire select_1ffd = (addr & 16'hf002) == 16'h1000;
     wire beta_entry = beta_enable && page_7ffd[4] && addr[15:8] == 8'h3d;
     wire beta_exit = addr[15:14] != 2'b00;
-    wire [1:0] rom_slot = beta_active ? 2'd2 :
-                          {plus3 && page_1ffd[2], paged && page_7ffd[4]};
+    wire [1:0] normal_rom_slot = {plus3 && page_1ffd[2], paged && page_7ffd[4]};
+    wire [1:0] rom_slot = beta_active ? 2'd2 : normal_rom_slot;
+    wire rom_mapped = beta_active ? rom_valid_mask[2] : rom_valid_mask[normal_rom_slot];
 
     assign beta_active = beta_enable &&
                          (opcode_read ? (!beta_exit && (beta_rom || beta_entry)) : beta_rom);
     assign screen_bank7 = paged && page_7ffd[3];
     assign paging_locked = page_7ffd[5];
     assign disk_motor = plus3 && page_1ffd[3];
-    assign mapped = is_ram || ((addr[15:14] == 2'b00) && rom_valid_mask[rom_slot]);
+    assign mapped = is_ram || ((addr[15:14] == 2'b00) && rom_mapped);
     assign physical_addr = is_ram ? {5'd0, ram_bank, addr[13:0]} :
                                     {6'd2, rom_slot, addr[13:0]};
 

@@ -185,6 +185,20 @@ module sdram_x16 #(
     assign write_addr = active_addr;
     assign write_data = active_wdata;
 
+    // Capture the payload whenever the controller can accept a request.
+    // The request qualifies the state change and write commit separately.
+    always @(posedge clk_sys or negedge rst_n) begin
+        if (!rst_n) begin
+            active_addr <= 22'b0;
+            active_we <= 1'b0;
+            active_wdata <= 8'b0;
+        end else if (accept) begin
+            active_addr <= addr;
+            active_we <= we;
+            active_wdata <= wdata;
+        end
+    end
+
     // The board PLL drives the SDRAM clock. All pad outputs and the DQ
     // output enable register use the fabric rising edge.
     reg [3:0] pin_command;
@@ -266,9 +280,6 @@ module sdram_x16 #(
             powerup_left <= POWER_WAIT;
             refresh_age <= {REFRESH_BITS{1'b0}};
             initialized <= 1'b0;
-            active_addr <= 22'b0;
-            active_we <= 1'b0;
-            active_wdata <= 8'b0;
             transfer_pending <= 1'b0;
             read_pipeline <= {READ_RETURN{1'b0}};
             read_high_lane <= 1'b0;
@@ -295,9 +306,6 @@ module sdram_x16 #(
             if ((state == POWERUP) && (powerup_left != 0)) begin
                 powerup_left <= powerup_left - 1'b1;
             end else if (req && accept) begin
-                active_addr <= addr;
-                active_we <= we;
-                active_wdata <= wdata;
                 transfer_pending <= 1'b1;
                 state <= ACTIVATE;
             end else if (timing_done) begin
