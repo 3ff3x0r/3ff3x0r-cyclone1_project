@@ -120,10 +120,21 @@ module core_subsystem (
     wire mapped, screen_bank7, paging_locked, beta_active;
     wire [21:0] physical_addr;
     wire io_done;
+    reg io_write_done;
+
+    // The clock bridge holds address and data through the next fabric edge.
+    // Commit FE and paging writes on that edge, before the next ULA tick.
+    always @(posedge clk_sys or negedge rst_n) begin
+        if (!rst_n)
+            io_write_done <= 1'b0;
+        else
+            io_write_done <= guest_run && io_done && !wr_n;
+    end
+
     spectrum_mmu mmu (
         .clk_sys(clk_sys), .rst_n(rst_n), .run(guest_run), .paging_id(cfg_paging_id),
         .rom_valid_mask(cfg_rom_valid_mask), .addr(addr),
-        .port_write(io_done && !wr_n), .port_data(cpu_DO[5:0]),
+        .port_write(io_write_done), .port_data(cpu_DO[5:0]),
         .beta_enable(cfg_disk_kind == 2'd2 && cfg_paging_id == 3'd4 &&
                      cfg_rom_valid_mask[2]),
         .opcode_read(guest_on && mem_read && !m1_n),
@@ -155,7 +166,7 @@ module core_subsystem (
     assign cpu_mem_req = guest_access && !access_taken && !read_pending;
     assign cpu_mem_addr = physical_addr;
     assign cpu_mem_we = cpu_mem_req && mem_write;
-    assign cpu_mem_wdata = mem_write ? cpu_DO : 8'd0;
+    assign cpu_mem_wdata = cpu_DO;
     assign boot_bus_req = boot_access && !access_taken;
     assign boot_bus_io = boot_bus_req && io_cycle;
     assign boot_bus_we = boot_bus_req && !wr_n;
@@ -379,7 +390,8 @@ module core_subsystem (
 
     spectrum_io io (
         .clk_sys(clk_sys), .rst_n(rst_n), .run(guest_run), .addr(addr), .wdata(cpu_DO[4:0]),
-        .cycle_done(io_done), .write_cycle(!wr_n), .is_tk(is_tk), .is_plus3(is_plus3),
+        .cycle_done(io_done), .write_cycle(!wr_n), .write_done(io_write_done),
+        .is_tk(is_tk), .is_plus3(is_plus3),
         .paging_locked(paging_locked), .floating_bus(floating_bus), .asic_bus(asic_bus),
         .key_matrix_n(key_matrix_n), .joy1(joy1), .joy2(joy2), .cfg_input_map_id(cfg_input_map_id),
         .cfg_joy1_b_map(cfg_joy1_b_map), .cfg_joy2_b_map(cfg_joy2_b_map), .ear_bit(ear_bit),

@@ -6,6 +6,7 @@ module spectrum_io (
     input  wire [4:0]  wdata,
     input  wire        cycle_done,
     input  wire        write_cycle,
+    input  wire        write_done,
     input  wire        is_tk,
     input  wire        is_plus3,
     input  wire        paging_locked,
@@ -113,7 +114,7 @@ module spectrum_io (
             border <= 3'd0;
             mic_bit <= 1'b0;
             beeper_bit <= 1'b0;
-        end else if (cycle_done && write_cycle && fe_select) begin
+        end else if (write_done && fe_select) begin
             border <= wdata[2:0];
             mic_bit <= wdata[3];
             beeper_bit <= wdata[4];

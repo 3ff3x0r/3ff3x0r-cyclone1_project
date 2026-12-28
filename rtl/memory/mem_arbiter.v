@@ -44,11 +44,15 @@ module mem_arbiter (
     assign ld_mem_accept = mem_ready && issue_accept && !pending;
     wire take_cpu = cpu_mem_req && cpu_mem_accept;
     wire take_loader = ld_mem_req && ld_mem_accept;
+    wire queue_cpu = pending || !issue_accept;
+    wire queue_request = take_cpu && (queue_cpu || take_loader);
 
     assign issue_req = pending || take_cpu || take_loader;
-    assign issue_addr = pending ? pending_addr : (take_cpu ? cpu_mem_addr : ld_mem_addr);
-    assign issue_we = pending ? pending_we : (take_cpu ? cpu_mem_we : ld_mem_we);
-    assign issue_wdata = pending ? pending_wdata : (take_cpu ? cpu_mem_wdata : ld_mem_wdata);
+    // When dispatching without a queued request, the controller is ready
+    // and a live CPU request takes priority. Ready only qualifies capture.
+    assign issue_addr = pending ? pending_addr : (cpu_mem_req ? cpu_mem_addr : ld_mem_addr);
+    assign issue_we = pending ? pending_we : (cpu_mem_req ? cpu_mem_we : ld_mem_we);
+    assign issue_wdata = pending ? pending_wdata : (cpu_mem_req ? cpu_mem_wdata : ld_mem_wdata);
 
     assign cpu_mem_rvalid = issue_rvalid && !active_loader;
     assign ld_mem_rvalid = issue_rvalid && active_loader;
@@ -66,22 +70,16 @@ module mem_arbiter (
             active_loader <= 1'b0;
         end else begin
             if (issue_accept && issue_req) begin
-                active_loader <= pending ? pending_loader : !take_cpu;
+                active_loader <= pending ? pending_loader : !cpu_mem_req;
                 pending <= 1'b0;
             end
 
-            if (take_cpu && (pending || !issue_accept)) begin
+            if (queue_request) begin
                 pending <= 1'b1;
-                pending_loader <= 1'b0;
-                pending_addr <= cpu_mem_addr;
-                pending_we <= cpu_mem_we;
-                pending_wdata <= cpu_mem_wdata;
-            end else if (take_cpu && take_loader) begin
-                pending <= 1'b1;
-                pending_loader <= 1'b1;
-                pending_addr <= ld_mem_addr;
-                pending_we <= ld_mem_we;
-                pending_wdata <= ld_mem_wdata;
+                pending_loader <= !queue_cpu;
+                pending_addr <= queue_cpu ? cpu_mem_addr : ld_mem_addr;
+                pending_we <= queue_cpu ? cpu_mem_we : ld_mem_we;
+                pending_wdata <= queue_cpu ? cpu_mem_wdata : ld_mem_wdata;
             end
         end
     end
