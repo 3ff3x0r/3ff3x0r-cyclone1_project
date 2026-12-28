@@ -91,9 +91,7 @@ module video_scandoubler (
 
     always @(posedge clk_sys) begin
         capture_x <= ula_x;
-        // Reserve BLANK_PIXEL by folding both visible blacks into zero.
-        capture_color <= ula_blank ? BLANK_PIXEL :
-                         (ula_color[2:0] == 3'd0 ? 4'd0 : ula_color);
+        capture_color <= ula_color;
         starts_line <= (ula_x == 10'd0);
         starts_frame <= (ula_y == 9'd0);
         capture_hs_n <= ula_hs_n;
@@ -104,6 +102,9 @@ module video_scandoubler (
 
     wire write_pixel = capture_reset_n && capture_valid && (capturing || starts_line);
     wire pixel_write_bank = write_bank ^ starts_line;
+    // Reserve BLANK_PIXEL by folding both visible blacks into zero.
+    wire [3:0] write_color = capture_blank ? BLANK_PIXEL :
+                             (capture_color[2:0] == 3'd0 ? 4'd0 : capture_color);
     reg [9:0] read_x;
 
     (* ramstyle = "M4K, no_rw_check" *) reg [3:0] line_a [0:1023];
@@ -114,9 +115,9 @@ module video_scandoubler (
 
     always @(posedge clk_sys) begin
         if (write_pixel && !pixel_write_bank)
-            line_a[capture_x] <= capture_color;
+            line_a[capture_x] <= write_color;
         if (write_pixel && pixel_write_bank)
-            line_b[capture_x] <= capture_color;
+            line_b[capture_x] <= write_color;
     end
     always @(posedge clk_vga) begin
         ram_address <= read_x;

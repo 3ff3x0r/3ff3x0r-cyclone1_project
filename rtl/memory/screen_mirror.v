@@ -37,15 +37,16 @@ module screen_mirror (
             read_sampled <= 1'b0;
             screen_rd_valid <= 1'b0;
             forwarded <= 1'b0;
-            forwarded_data <= 8'b0;
         end else begin
             read_sampled <= mirror_read;
             screen_rd_valid <= read_sampled;
             forwarded <= forward_write;
-            if (forward_write)
-                forwarded_data <= write_data;
         end
     end
+
+    // The collision flag qualifies this sample on the read response edge.
+    always @(posedge clk_sys)
+        forwarded_data <= write_data;
 
     reg [4:0] read_block;
     always @(posedge clk_sys)

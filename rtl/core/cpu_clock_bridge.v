@@ -19,9 +19,14 @@ module cpu_clock_bridge (
     output reg        rd_n,
     output reg        wr_n,
     output reg        rfsh_n,
-    output reg        read_on_neg
+    output reg        read_on_neg,
+    output reg        strobed_memory,
+    output reg        strobed_read,
+    output reg        strobed_write,
+    output reg        strobed_io
 );
     localparam [5:0] BUS_INACTIVE = 6'b111111;
+    localparam [34:0] BUS_RESET = {24'b0, BUS_INACTIVE, 5'b0};
     localparam [1:0] IDLE = 2'd0, EXECUTE = 2'd1, PUBLISH = 2'd2;
 
     reg request_id, accepted_id, published_id;
@@ -33,7 +38,7 @@ module cpu_clock_bridge (
     assign phase_pending = busy || reset_requested;
     assign phase_ready = run && !phase_pending;
 
-    reg [30:0] cpu_bus;
+    reg [34:0] cpu_bus;
     always @(posedge clk_sys or negedge rst_n) begin
         if (!rst_n) begin
             request_id <= 1'b0;
@@ -44,8 +49,8 @@ module cpu_clock_bridge (
             request_data <= 8'hff;
             was_running <= 1'b0;
             reset_owed <= 1'b0;
-            {addr, data_out, m1_n, mreq_n, iorq_n, rd_n, wr_n, rfsh_n, read_on_neg}
-                <= {24'b0, BUS_INACTIVE, 1'b0};
+            {addr, data_out, m1_n, mreq_n, iorq_n, rd_n, wr_n, rfsh_n, read_on_neg,
+             strobed_memory, strobed_read, strobed_write, strobed_io} <= BUS_RESET;
         end else begin
             was_running <= run;
             if (reset_requested) begin
@@ -72,10 +77,11 @@ module cpu_clock_bridge (
             if (published_id != accepted_id)
                 accepted_id <= published_id;
             if (!run || reset_requested)
-                {addr, data_out, m1_n, mreq_n, iorq_n, rd_n, wr_n, rfsh_n, read_on_neg}
-                    <= {24'b0, BUS_INACTIVE, 1'b0};
+                {addr, data_out, m1_n, mreq_n, iorq_n, rd_n, wr_n, rfsh_n, read_on_neg,
+                 strobed_memory, strobed_read, strobed_write, strobed_io} <= BUS_RESET;
             else if (published_id != accepted_id)
-                {addr, data_out, m1_n, mreq_n, iorq_n, rd_n, wr_n, rfsh_n, read_on_neg} <= cpu_bus;
+                {addr, data_out, m1_n, mreq_n, iorq_n, rd_n, wr_n, rfsh_n, read_on_neg,
+                 strobed_memory, strobed_read, strobed_write, strobed_io} <= cpu_bus;
         end
     end
 
@@ -87,6 +93,11 @@ module cpu_clock_bridge (
     wire [15:0] cpu_addr;
     wire [7:0] cpu_data_out;
     wire cpu_m1_n, cpu_mreq_n, cpu_iorq_n, cpu_rd_n, cpu_wr_n, cpu_rfsh_n, cpu_read_on_neg;
+    // Decode stable T80 strobes when publishing their bus snapshot.
+    wire cpu_memory = !cpu_mreq_n && cpu_rfsh_n;
+    wire cpu_read = cpu_memory && !cpu_rd_n;
+    wire cpu_write = cpu_memory && !cpu_wr_n;
+    wire cpu_io = !cpu_iorq_n && cpu_m1_n && (!cpu_rd_n || !cpu_wr_n);
 
     always @(posedge clk_cpu or negedge rst_n) begin
         if (!rst_n) begin
@@ -97,7 +108,7 @@ module cpu_clock_bridge (
             cpu_int_n <= 1'b1;
             cpu_reset_n <= 1'b0;
             cpu_data_in <= 8'hff;
-            cpu_bus <= {24'b0, BUS_INACTIVE, 1'b0};
+            cpu_bus <= BUS_RESET;
         end else begin
             case (stage)
                 IDLE: if (request_id != published_id) begin
@@ -113,7 +124,8 @@ module cpu_clock_bridge (
                 EXECUTE: stage <= PUBLISH;
                 PUBLISH: begin
                     cpu_bus <= {cpu_addr, cpu_data_out, cpu_m1_n, cpu_mreq_n,
-                                cpu_iorq_n, cpu_rd_n, cpu_wr_n, cpu_rfsh_n, cpu_read_on_neg};
+                                cpu_iorq_n, cpu_rd_n, cpu_wr_n, cpu_rfsh_n, cpu_read_on_neg,
+                                cpu_memory, cpu_read, cpu_write, cpu_io};
                     published_id <= captured_id;
                     stage <= IDLE;
                 end

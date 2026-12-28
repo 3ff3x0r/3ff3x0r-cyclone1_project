@@ -91,15 +91,13 @@ module core_subsystem (
     wire cpu_ce_p, cpu_ce_n, ula_int_n;
     wire phase_ready, phase_pending;
     wire read_on_neg;
+    wire strobed_memory, strobed_read, mem_write, io_cycle;
+    wire unused_raw_strobes = &{mreq_n, rd_n};
     reg confirmed_read;
-    wire strobed_memory = !mreq_n && rfsh_n;
-    wire strobed_read = strobed_memory && !rd_n;
     wire guest_read_before_strobes = guest_on && confirmed_read;
     wire memory_cycle = strobed_memory || guest_read_before_strobes;
     wire mem_read = strobed_read || guest_read_before_strobes;
-    wire mem_write = strobed_memory && !wr_n;
-    wire io_cycle = !iorq_n && m1_n && (!rd_n || !wr_n);
-    wire bus_busy = memory_cycle || io_cycle || !iorq_n;
+    wire bus_busy = memory_cycle || !iorq_n;
     wire access_cycle = mem_read || mem_write || io_cycle;
 
     wire ula_bus_valid = guest_on && (memory_cycle || io_cycle);
@@ -162,7 +160,7 @@ module core_subsystem (
     reg read_done;
     reg [7:0] read_data;
     wire guest_access = guest_on && mapped && (mem_read || (mem_write && ula_bus_is_ram));
-    wire boot_access = cpu_on && boot_overlay && access_cycle;
+    wire boot_access = cpu_on && boot_overlay && (strobed_read || mem_write || io_cycle);
     assign cpu_mem_req = guest_access && !access_taken && !read_pending;
     assign cpu_mem_addr = physical_addr;
     assign cpu_mem_we = cpu_mem_req && mem_write;
@@ -241,8 +239,8 @@ module core_subsystem (
     // the following negative half, so use this earlier deadline for all.
     wire mem_read_due = mem_read && pos_phase && mem_age == 2'd1;
     wire mem_write_due = mem_write && neg_phase && mem_age == 2'd1;
-    wire mem_result_ready = read_done || live_response;
-    wire late_read = guest_access && mem_read_due && !mem_result_ready;
+    wire mem_result_ready = read_done || response_available;
+    wire late_read = guest_on && mapped && mem_read_due && !mem_result_ready;
     wire late_write = guest_access && mem_write_due && !access_taken &&
                       (read_pending || !cpu_mem_accept);
     // Only the positive phase has a read deadline. While guest I/O is
@@ -342,7 +340,9 @@ module core_subsystem (
         .phase_ready(phase_ready), .phase_pending(phase_pending),
         .int_n(boot_overlay || ula_int_n), .m1_n(m1_n), .mreq_n(mreq_n),
         .iorq_n(iorq_n), .rd_n(rd_n), .wr_n(wr_n), .rfsh_n(rfsh_n), .addr(addr),
-        .data_in(cpu_DI), .data_out(cpu_DO), .read_on_neg(read_on_neg)
+        .data_in(cpu_DI), .data_out(cpu_DO), .read_on_neg(read_on_neg),
+        .strobed_memory(strobed_memory), .strobed_read(strobed_read),
+        .strobed_write(mem_write), .strobed_io(io_cycle)
     );
 
     wire [2:0] border;
