@@ -70,13 +70,40 @@ module video_scandoubler (
     reg [3:0] ready_visible_row;
     reg [8:0] ready_diag;
 
-    wire starts_line = (ula_x == 10'd0);
-    wire write_pixel = capture_reset_n && ula_px_ce && (capturing || starts_line);
+    reg capture_valid;
+    reg [9:0] capture_x;
+    reg [3:0] capture_color;
+    reg starts_line;
+    reg starts_frame;
+    reg capture_hs_n;
+    reg capture_vs_n;
+    reg capture_blank;
+    reg [8:0] capture_diag;
+
+    // Keep the ULA select and palette logic off the M4K inputs. The pixel
+    // and line metadata travel together, including across a raster switch.
+    always @(posedge clk_sys or negedge capture_reset_n) begin
+        if (!capture_reset_n)
+            capture_valid <= 1'b0;
+        else
+            capture_valid <= ula_px_ce;
+    end
+
+    always @(posedge clk_sys) begin
+        capture_x <= ula_x;
+        // Reserve BLANK_PIXEL by folding both visible blacks into zero.
+        capture_color <= ula_blank ? BLANK_PIXEL :
+                         (ula_color[2:0] == 3'd0 ? 4'd0 : ula_color);
+        starts_line <= (ula_x == 10'd0);
+        starts_frame <= (ula_y == 9'd0);
+        capture_hs_n <= ula_hs_n;
+        capture_vs_n <= ula_vs_n;
+        capture_blank <= ula_blank;
+        capture_diag <= {loader_diag_active, loader_diag_code};
+    end
+
+    wire write_pixel = capture_reset_n && capture_valid && (capturing || starts_line);
     wire pixel_write_bank = write_bank ^ starts_line;
-    // Blanking has its own code without widening either RAM. Both incoming
-    // black encodings collapse to ordinary black on visible pixels.
-    wire [3:0] write_color = ula_blank ? BLANK_PIXEL :
-                             (ula_color[2:0] == 3'd0 ? 4'd0 : ula_color);
     reg [9:0] read_x;
 
     (* ramstyle = "M4K, no_rw_check" *) reg [3:0] line_a [0:1023];
@@ -87,9 +114,9 @@ module video_scandoubler (
 
     always @(posedge clk_sys) begin
         if (write_pixel && !pixel_write_bank)
-            line_a[ula_x] <= write_color;
+            line_a[capture_x] <= capture_color;
         if (write_pixel && pixel_write_bank)
-            line_b[ula_x] <= write_color;
+            line_b[capture_x] <= capture_color;
     end
     always @(posedge clk_vga) begin
         ram_address <= read_x;
@@ -122,7 +149,7 @@ module video_scandoubler (
             ready_visible_x <= 10'd0;
             ready_visible_row <= 4'd8;
             ready_diag <= 9'd0;
-        end else if (ula_px_ce) begin
+        end else if (capture_valid) begin
             if (starts_line) begin
                 capturing <= 1'b1;
                 write_bank <= ~write_bank;
@@ -136,31 +163,31 @@ module video_scandoubler (
                 ready_diag <= frame_diag;
 
                 last_x <= 10'd0;
-                hs_initial_n <= ula_hs_n;
-                hs_previous_n <= ula_hs_n;
+                hs_initial_n <= capture_hs_n;
+                hs_previous_n <= capture_hs_n;
                 hs_edge_a <= 10'd0;
                 hs_edge_b <= 10'd0;
-                vs_initial_n <= ula_vs_n;
-                visible_line <= !ula_blank;
+                vs_initial_n <= capture_vs_n;
+                visible_line <= !capture_blank;
                 visible_x <= 10'd0;
-                if (ula_y == 9'd0) begin
+                if (starts_frame) begin
                     visible_row <= 4'd0;
-                    frame_diag <= {loader_diag_active, loader_diag_code};
+                    frame_diag <= capture_diag;
                 end else if (visible_line && (visible_row < 4'd8)) begin
                     visible_row <= visible_row + 4'd1;
                 end
             end else if (capturing) begin
-                last_x <= ula_x;
-                hs_previous_n <= ula_hs_n;
-                if (hs_previous_n != ula_hs_n) begin
+                last_x <= capture_x;
+                hs_previous_n <= capture_hs_n;
+                if (hs_previous_n != capture_hs_n) begin
                     if (hs_edge_a == 10'd0)
-                        hs_edge_a <= ula_x;
+                        hs_edge_a <= capture_x;
                     else
-                        hs_edge_b <= ula_x;
+                        hs_edge_b <= capture_x;
                 end
-                if (!visible_line && !ula_blank) begin
+                if (!visible_line && !capture_blank) begin
                     visible_line <= 1'b1;
-                    visible_x <= ula_x;
+                    visible_x <= capture_x;
                 end
             end
         end
