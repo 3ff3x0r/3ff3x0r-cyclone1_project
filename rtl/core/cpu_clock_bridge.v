@@ -5,8 +5,8 @@ module cpu_clock_bridge (
     input  wire       clk_cpu,
     input  wire       rst_n,
     input  wire       run,
-    input  wire       ce_p,
-    input  wire       ce_n,
+    input  wire       advance,
+    input  wire       phase_pos,
     input  wire       int_n,
     input  wire [7:0] data_in,
     output wire       phase_ready,
@@ -56,10 +56,15 @@ module cpu_clock_bridge (
                     request_id <= !request_id;
                     request_reset <= 1'b1;
                 end
-            end else if (phase_ready && (ce_p || ce_n)) begin
+            end else if (phase_ready && advance) begin
                 request_id <= !request_id;
                 request_reset <= 1'b0;
-                request_pos <= ce_p;
+            end
+
+            // Track payload while the mailbox is empty. The request edge
+            // captures its final value and makes the mailbox busy.
+            if (phase_ready) begin
+                request_pos <= phase_pos;
                 request_int_n <= int_n;
                 request_data <= data_in;
             end

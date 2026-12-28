@@ -86,7 +86,7 @@ module core_subsystem (
 
     wire [15:0] addr;
     wire [7:0] cpu_DO;
-    reg [7:0] cpu_DI;
+    wire [7:0] cpu_DI;
     wire m1_n, mreq_n, iorq_n, rd_n, wr_n, rfsh_n;
     wire cpu_ce_p, cpu_ce_n, ula_int_n;
     wire phase_ready, phase_pending;
@@ -174,7 +174,8 @@ module core_subsystem (
     assign boot_bus_wdata = boot_bus_we ? cpu_DO : 8'd0;
     wire mem_take = cpu_mem_req && cpu_mem_accept;
     wire boot_take = boot_bus_req && boot_bus_ready;
-    wire live_response = guest_access && access_taken && read_pending && cpu_mem_rvalid;
+    wire response_available = access_taken && read_pending && cpu_mem_rvalid;
+    wire live_response = guest_access && response_available;
 
     always @(posedge clk_sys or negedge rst_n) begin
         if (!rst_n)
@@ -321,28 +322,23 @@ module core_subsystem (
         end
     end
 
-    always @* begin
-        cpu_DI = 8'hff;
-        if (boot_access && (mem_read || (io_cycle && wr_n))) begin
-            if (read_done)
-                cpu_DI = read_data;
-        end else if (guest_on) begin
-            if (mem_read) begin
-                if (!mapped)
-                    cpu_DI = is_plus3 ? 8'hff : floating_bus;
-                else if (live_response)
-                    cpu_DI = cpu_mem_rdata;
-                else if (read_done)
-                    cpu_DI = read_data;
-            end else if (io_cycle && wr_n) begin
-                cpu_DI = io_rdata;
-            end
-        end
-    end
+    wire boot_read = cpu_on && boot_overlay && (strobed_read || (io_cycle && wr_n));
+    wire guest_mem_read = guest_on && mem_read;
+    wire mapped_read = guest_mem_read && mapped;
+    wire live_data = mapped_read && response_available;
+    wire saved_data = read_done && (boot_read || (mapped_read && !response_available));
+    wire float_data = guest_mem_read && !mapped && !is_plus3;
+    wire port_data = guest_on && !mem_read && io_cycle && wr_n;
+
+    // The read sources are mutually exclusive. An idle bus reads as FF.
+    assign cpu_DI = ~(({8{live_data}} & ~cpu_mem_rdata) |
+                      ({8{saved_data}} & ~read_data) |
+                      ({8{float_data}} & ~floating_bus) |
+                      ({8{port_data}} & ~io_rdata));
 
     cpu_clock_bridge cpu_bridge (
         .clk_sys(clk_sys), .clk_cpu(clk_cpu), .rst_n(rst_n), .run(cpu_on),
-        .ce_p(cpu_ce_p), .ce_n(cpu_ce_n),
+        .advance(cpu_ce_p || cpu_ce_n), .phase_pos(pos_phase),
         .phase_ready(phase_ready), .phase_pending(phase_pending),
         .int_n(boot_overlay || ula_int_n), .m1_n(m1_n), .mreq_n(mreq_n),
         .iorq_n(iorq_n), .rd_n(rd_n), .wr_n(wr_n), .rfsh_n(rfsh_n), .addr(addr),

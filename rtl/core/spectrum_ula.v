@@ -122,6 +122,8 @@ module spectrum_ula (
     reg [15:0] pixel_pair;
     reg [7:0] active_attr_even, active_attr_odd;
     reg [7:0] last_asic_bus;
+    reg [7:0] cpu_bus_sample;
+    reg cpu_bus_sample_valid;
     wire [7:0] attr = draw_x[3] ? active_attr_odd : active_attr_even;
     wire ink = pixel_pair[~draw_x[3:0]] ^ (attr[7] && flash_phase);
     wire float_active = picture_line && bus_x < 10'd256 && !bus_x[3];
@@ -133,7 +135,13 @@ module spectrum_ula (
                        picture_line && draw_x < 10'd256 ?
                            {attr[6], ink ? attr[2:0] : attr[5:3]} : {1'b0, border};
     assign floating_bus = float_active ? video_bus : 8'hff;
-    assign asic_bus = video_transfer ? video_bus : last_asic_bus;
+    wire [7:0] retained_asic_bus = cpu_bus_sample_valid ? cpu_bus_sample : last_asic_bus;
+    assign asic_bus = video_transfer ? video_bus : retained_asic_bus;
+
+    // A CPU transfer is visible from the sample register immediately.
+    // Only its valid bit depends on the CPU phase and contention logic.
+    always @(posedge clk_sys)
+        cpu_bus_sample <= transfer_data;
 
     always @(posedge clk_sys or negedge rst_n) begin
         if (!rst_n) begin
@@ -153,6 +161,7 @@ module spectrum_ula (
             active_attr_even <= 8'd0;
             active_attr_odd <= 8'd0;
             last_asic_bus <= 8'hff;
+            cpu_bus_sample_valid <= 1'b0;
         end else if (!run) begin
             running <= 1'b0;
             ula_x <= 10'd0;
@@ -161,6 +170,7 @@ module spectrum_ula (
             flash_count <= 4'd0;
             read_pending <= 2'b0;
             last_asic_bus <= 8'hff;
+            cpu_bus_sample_valid <= 1'b0;
         end else begin
             // Keep the destination tag aligned with the registered mirror byte.
             read_pending <= {read_pending[0], screen_rd_req};
@@ -176,10 +186,11 @@ module spectrum_ula (
                     2'd3: attr_odd <= screen_rd_data;
                 endcase
             end
-            if (contended_transfer)
-                last_asic_bus <= transfer_data;
-            else if (video_transfer)
+            cpu_bus_sample_valid <= contended_transfer;
+            if (video_transfer)
                 last_asic_bus <= video_bus;
+            else if (cpu_bus_sample_valid)
+                last_asic_bus <= cpu_bus_sample;
 
             if (ula_px_ce) begin
                 running <= 1'b1;
