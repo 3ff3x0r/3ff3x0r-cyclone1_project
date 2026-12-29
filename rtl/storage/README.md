@@ -14,7 +14,7 @@ an error. Writes complete with error 3 and leave the card untouched.
 The server pauses SCK between bytes under backpressure. It times out a
 stalled client, an unresponsive command and a missing data token. A
 communication failure invalidates initialization, so the next read retries
-it. Pulse reset while idle to force reinitialization following an explicit
+it. Pulse `remount` while idle to force reinitialization following an explicit
 card swap. There is no hardware card-detect input. Media quiesce prevents new
 accepts while any accepted command drains. Use sd_idle for the ownership
 handoff.

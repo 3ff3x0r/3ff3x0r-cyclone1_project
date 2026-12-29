@@ -2,7 +2,7 @@
 
 `boot_loader_regs` provides SDRAM byte access, pending machine configuration
 and diagnostic lamps to the Z80 loader. It uses the boot bus and the
-loader memory client in `clk_sys`. Route its response for `D6h–DEh` while
+loader memory client in `clk_sys`. Route its response for `D6h–DEh` and `E0h–F0h` while
 `boot_overlay` is high. The SD bridge uses `D0h–D5h`. See the
 [boot bus](../../docs/contracts/interfaces.md#6-boot-and-diagnostics),
 [memory client](../../docs/contracts/interfaces.md#2-memory) and
@@ -27,13 +27,39 @@ cycles and other I/O ports receive no acknowledgement from this block.
 | `DCh` | Diagnostic code | PSG enable `[7]`, disk kind `[6:5]`, input map `[4:3]`, P1 button B map `[2:1]` |
 | `DDh` | `00h` | Diagnostic code. Any nonzero value enables the lamps. |
 | `DEh` | `00h` | RAM init OK `[2]`, stage OK `[1]`, request commit `[0]` |
+| `E0h–E7h` | Keyboard rows 0–7, one bit per key in `[4:0]`, pressed = 1 | Ignored |
+| `E8h–E9h` | Joysticks 1 and 2, pressed = 1. Bits 0–5 are up, down, left, right, A, B | Ignored |
+| `EAh–ECh` | Pending tape length, least significant byte first | Set length in bytes |
+| `EDh` | P2 button B map | Set mapping from bits 1:0 |
+| `EEh–EFh` | ROM set ID, least significant byte first | Set ROM set ID |
+| `F0h` | SD path idle `[1]`, speaker level `[0]` | Request SD remount `[1]`, set speaker level `[0]` |
 
 `DAh` reads recovery in bit 7, sticky commit completion in bit 6, commit
 ready in bit 5, SDRAM ready in bit 4 and clocks ready in bit 3. Bits 2:0
 read zero. `D8h[7:6]`, `DCh[0]` and `DEh[7:3]` writes are ignored.
-Reset clears the writable fields and sticky completion. The fixed ROM set
-ID is `0001h`, P2 button B is disabled, and the TAP descriptor is unmounted
-with base and length zero.
+Reset clears the writable fields and sticky completion except for the
+ROM set ID, which defaults to `0001h` for the original TK90X loader.
+`DFh` remains unmapped.
+
+## Menu and media
+
+The keyboard rows use the [Spectrum matrix order](../../docs/contracts/interfaces.md#4-input-and-audio).
+The loader reads physical inputs independently of guest joystick mapping.
+To test audio, alternate `01h` and `00h` on `F0h` to drive both DACs at
+levels 32 and 0. The hardware clears the speaker bit on leaving the loader.
+
+For a card swap, wait for `F0h` bit 1 and write `02h` there. The reader
+forgets its current card addressing mode and initializes the card on the
+next sector request. Start a fresh read of sector zero via `D0h–D5h`
+before consuming any bytes. Remount requests during a transfer or media
+quiesce are ignored.
+
+Stage a tape at `080000h`. Write all three length bytes before each
+commit, including a zero high byte for short files. Lengths from 1 through
+524,288 publish a mounted descriptor. Zero ejects the tape. An oversized
+length publishes an empty descriptor, preventing wrap into other memory.
+Firmware must reject oversized files before staging any bytes. The menu
+descriptor registers share the commit lock with the machine settings.
 
 ## SDRAM handshake and drain
 

@@ -7,6 +7,7 @@ module sd_spi_reader #(
     parameter [23:0] CLIENT_WAIT_CYCLES = 8580000
 ) (
     input wire clk_sys, rst_n,
+    input wire remount,
     input wire sd_blk_req,
     output wire sd_blk_ready,
     input wire [31:0] sd_blk_lba,
@@ -56,7 +57,7 @@ module sd_spi_reader #(
                     state == DATA || state == CRC_HI || state == CRC_LO;
 
     assign sd_mosi = shifting ? outgoing[7] : 1'b1;
-    assign sd_blk_ready = (state == IDLE) && !media_quiesce && rst_n;
+    assign sd_blk_ready = (state == IDLE) && !media_quiesce && !remount && rst_n;
     assign sd_idle = state == IDLE && !sd_blk_done;
     assign sd_blk_tx_ready = 1'b0;
     wire unused_extension_bits = &{1'b0, extension[29:24]};
@@ -189,7 +190,9 @@ module sd_spi_reader #(
         end else begin
             sd_blk_done <= 0;
             case (state)
-                IDLE: if (sd_blk_req && sd_blk_ready) begin
+                IDLE: if (remount) begin
+                    initialized <= 1'b0;
+                end else if (sd_blk_req && sd_blk_ready) begin
                     lba <= sd_blk_lba;
                     if (sd_blk_we) begin
                         sd_blk_error <= 3;

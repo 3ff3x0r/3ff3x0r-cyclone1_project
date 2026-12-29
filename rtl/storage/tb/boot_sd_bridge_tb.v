@@ -43,7 +43,7 @@ module boot_sd_bridge_tb;
     sd_spi_reader #(.INIT_HALF_CYCLES(16'd3), .DATA_HALF_CYCLES(16'd2),
         .INIT_RETRIES(13'd3), .TOKEN_WAIT_BYTES(24'd9),
         .CLIENT_WAIT_CYCLES(24'd25)) reader (
-        .clk_sys(clk), .rst_n(rst_n), .sd_blk_req(server_req),
+        .clk_sys(clk), .rst_n(rst_n), .remount(1'b0), .sd_blk_req(server_req),
         .sd_blk_ready(sd_ready), .sd_blk_lba(sd_lba), .sd_blk_we(sd_we),
         .sd_blk_tx_valid(sd_tx_valid), .sd_blk_tx_data(sd_tx_data), .sd_blk_tx_ready(),
         .sd_blk_rx_valid(sd_rx_valid), .sd_blk_rx_data(sd_rx_data),

@@ -132,6 +132,7 @@ module spectrum_top #(
     wire        regs_boot_stage_ok;
     wire        regs_boot_ram_init_ok;
     wire        regs_loader_diag_active;
+    wire        sd_remount, speaker_level;
     wire [7:0]  regs_loader_diag_code;
     wire        regs_ext_ld_mem_req;
     wire [21:0] regs_ext_ld_mem_addr;
@@ -383,6 +384,9 @@ module spectrum_top #(
         .boot_overlay(boot_overlay), .media_quiesce(media_quiesce),
         .mem_ready(mem_ready), .clocks_ready(clocks_ready),
         .loader_regs_idle(loader_regs_idle),
+        .key_matrix_n(key_matrix_n), .joy1(joy1), .joy2(joy2),
+        .sd_path_idle(sd_owner_boot && sd_idle && boot_sd_idle),
+        .sd_remount(sd_remount), .speaker_level(speaker_level),
         .boot_bus_req(USE_INTERNAL_LOADER_REGS && boot_bus_req),
         .boot_bus_io(boot_bus_io), .boot_bus_we(boot_bus_we),
         .boot_bus_addr(boot_bus_addr), .boot_bus_wdata(boot_bus_wdata),
@@ -535,6 +539,10 @@ module spectrum_top #(
         .tap_ear_bit(tap_ear_bit), .tap_idle(tap_idle)
     );
 
+    wire [5:0] guest_audio_l, guest_audio_r;
+    assign audio_l = boot_raster ? {speaker_level, 5'd0} : guest_audio_l;
+    assign audio_r = boot_raster ? {speaker_level, 5'd0} : guest_audio_r;
+
     audio_subsystem audio (
         .clk_sys(clk_sys), .rst_n(rst_n),
         .guest_reset_n(guest_reset_n), .cfg_psg_enable(cfg_psg_enable),
@@ -543,7 +551,7 @@ module spectrum_top #(
         .beeper_bit(beeper_bit), .mic_bit(mic_bit),
         .mic_record(1'b0), .mic_out(mic_out),
         .ear_idle_bit(1'b1), .tap_ear_valid(tap_ear_valid), .tap_ear_bit(tap_ear_bit),
-        .ear_bit(ear_bit), .audio_l(audio_l), .audio_r(audio_r)
+        .ear_bit(ear_bit), .audio_l(guest_audio_l), .audio_r(guest_audio_r)
     );
 
     boot_sd_bridge sd_bridge (
@@ -563,7 +571,7 @@ module spectrum_top #(
     );
 
     sd_spi_reader sd_reader (
-        .clk_sys(clk_sys), .rst_n(rst_n),
+        .clk_sys(clk_sys), .rst_n(rst_n), .remount(sd_remount),
         .sd_blk_req(sd_blk_req), .sd_blk_ready(sd_blk_ready),
         .sd_blk_lba(sd_blk_lba), .sd_blk_we(sd_blk_we),
         .sd_blk_tx_valid(sd_blk_tx_valid), .sd_blk_tx_data(sd_blk_tx_data),

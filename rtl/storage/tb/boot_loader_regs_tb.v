@@ -7,6 +7,9 @@ module boot_loader_regs_tb;
     reg rst_n = 1, boot_overlay = 1, media_quiesce = 0;
     reg mem_ready = 0, clocks_ready = 0;
     wire loader_regs_idle;
+    reg sd_path_idle = 1;
+    wire sd_remount, speaker_level;
+    wire [39:0] keys_n = ~{5'd31, 5'd16, 5'd9, 5'd8, 5'd4, 5'd2, 5'd1, 5'd0};
     reg boot_bus_req = 0, boot_bus_io = 0, boot_bus_we = 0;
     reg [15:0] boot_bus_addr = 0;
     reg [7:0] boot_bus_wdata = 0;
@@ -36,6 +39,8 @@ module boot_loader_regs_tb;
         .clk_sys(clk_sys), .rst_n(rst_n), .boot_overlay(boot_overlay),
         .media_quiesce(media_quiesce), .mem_ready(mem_ready), .clocks_ready(clocks_ready),
         .loader_regs_idle(loader_regs_idle),
+        .key_matrix_n(keys_n), .joy1(6'h23), .joy2(6'h14),
+        .sd_path_idle(sd_path_idle), .sd_remount(sd_remount), .speaker_level(speaker_level),
         .boot_bus_req(boot_bus_req), .boot_bus_io(boot_bus_io), .boot_bus_we(boot_bus_we),
         .boot_bus_addr(boot_bus_addr), .boot_bus_wdata(boot_bus_wdata),
         .boot_bus_ready(boot_bus_ready), .boot_bus_rdata(boot_bus_rdata),
@@ -136,13 +141,14 @@ module boot_loader_regs_tb;
                    pending_joy1_b_map} == options, "PSG, disk, inputs and joystick fields");
             check(pending_rom_set_id == 16'h0001 && pending_joy2_b_map == 0 &&
                   !pending_tap_mounted && pending_tap_base == 0 && pending_tap_length == 0,
-                  "unmapped descriptor fields must hold their defaults");
+                  "menu descriptor fields must hold their defaults");
         end
     endtask
 
     task check_reset;
         begin
             check_config(0, 0, 0);
+            check(!sd_remount && !speaker_level, "reset menu tools");
             check(!boot_commit_valid && !boot_stage_ok && !boot_ram_init_ok &&
                   !loader_diag_active && loader_diag_code == 0, "reset commit and diagnostics");
             check(loader_regs_idle && !boot_bus_ready && !ext_ld_mem_req &&
@@ -255,7 +261,34 @@ module boot_loader_regs_tb;
         expect_unselected;
         drive_bus(1, 0, 16'h45df, 0);
         expect_unselected;
+        drive_bus(1, 0, 16'h45f1, 0);
+        expect_unselected;
+        read_reg(16'ha5e0, 0);
+        read_reg(16'ha5e1, 1);
+        read_reg(16'ha5e2, 2);
+        read_reg(16'ha5e3, 4);
+        read_reg(16'ha5e4, 8);
+        read_reg(16'ha5e5, 9);
+        read_reg(16'ha5e6, 16);
+        read_reg(16'ha5e7, 31);
+        read_reg(16'ha5e8, 8'h23);
+        read_reg(16'ha5e9, 8'h14);
+        write_reg(16'h78f0, 3);
+        check(speaker_level && sd_remount, "speaker high and SD retry");
+        read_reg(16'h78f0, 3);
+        check(!sd_remount, "SD retry must be a single clock");
+        sd_path_idle = 0;
+        write_reg(16'h78f0, 2);
+        check(!speaker_level && !sd_remount, "busy SD retry ignored");
+        sd_path_idle = 1;
+        media_quiesce = 1;
+        write_reg(16'h78f0, 3);
+        check(!sd_remount, "quiesce gates SD retry");
+        media_quiesce = 0;
         boot_overlay = 0;
+        drive_bus(1, 1, 16'h78f0, 3);
+        expect_unselected;
+        check(!speaker_level && !sd_remount, "guest must silence speaker and ignore tools");
         drive_bus(1, 1, 16'h56dd, 8'hff);
         expect_unselected;
         drive_bus(1, 1, 16'h67d9, 8'hff);
@@ -472,8 +505,29 @@ module boot_loader_regs_tb;
         boot_bus_req = 0;
         read_reg(16'h15da, 8'hd8);
 
+        write_reg(16'h33ea, 8'h01);
+        write_reg(16'h33eb, 8'h00);
+        write_reg(16'h33ec, 8'h08);
+        check(!pending_tap_mounted && pending_tap_length == 0, "oversize tape rejected");
+        write_reg(16'h33ea, 8'h00);
+        check(pending_tap_mounted && pending_tap_base == 22'h080000 &&
+              pending_tap_length == 32'h80000, "full cache uses inclusive last byte");
+        write_reg(16'h33ec, 8'h00);
+        check(!pending_tap_mounted && pending_tap_base == 0, "zero length unmounts");
+        write_reg(16'h33ea, 8'h45);
+        write_reg(16'h33eb, 8'h23);
+        write_reg(16'h33ec, 8'h01);
+        write_reg(16'h33ed, 8'h02);
+        write_reg(16'h33ee, 8'hcd);
+        write_reg(16'h33ef, 8'hab);
         write_reg(16'h11dd, 8'hc3);
         write_reg(16'h12de, 8'h07);
+        write_reg(16'h33ea, 0);
+        write_reg(16'h33ed, 0);
+        write_reg(16'h33ef, 0);
+        check(pending_tap_mounted && pending_tap_length == 32'h12345 &&
+              pending_joy2_b_map == 2 && pending_rom_set_id == 16'habcd,
+              "commit locks tape, joystick and ROM metadata");
         drive_bus(1, 0, 16'h13d9, 0);
         expect_dma_offer(0, 22'h014003, 0);
         // Reset clears pending work, commit and lamps before the next clock edge.

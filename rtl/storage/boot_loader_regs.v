@@ -6,6 +6,12 @@ module boot_loader_regs (
     input  wire        mem_ready,
     input  wire        clocks_ready,
     output wire        loader_regs_idle,
+    input  wire [39:0] key_matrix_n,
+    input  wire [5:0]  joy1,
+    input  wire [5:0]  joy2,
+    input  wire        sd_path_idle,
+    output reg         sd_remount,
+    output reg         speaker_level,
 
     input  wire        boot_bus_req,
     input  wire        boot_bus_io,
@@ -27,13 +33,13 @@ module boot_loader_regs (
     output reg  [1:0]  pending_ram_size_id,
     output reg  [2:0]  pending_timing_id,
     output reg  [2:0]  pending_paging_id,
-    output wire [15:0] pending_rom_set_id,
+    output reg  [15:0] pending_rom_set_id,
     output reg  [3:0]  pending_rom_valid_mask,
     output reg         pending_psg_enable,
     output reg  [1:0]  pending_disk_kind,
     output reg  [1:0]  pending_input_map_id,
     output reg  [1:0]  pending_joy1_b_map,
-    output wire [1:0]  pending_joy2_b_map,
+    output reg  [1:0]  pending_joy2_b_map,
     output wire        pending_tap_mounted,
     output wire [21:0] pending_tap_base,
     output wire [31:0] pending_tap_length,
@@ -51,10 +57,15 @@ module boot_loader_regs (
     localparam [7:0] PORT_ADDR0 = 8'hd6, PORT_ADDR1 = 8'hd7,
         PORT_ADDR2 = 8'hd8, PORT_DATA = 8'hd9, PORT_CONFIG = 8'hda,
         PORT_PROFILE = 8'hdb, PORT_OPTIONS = 8'hdc, PORT_DIAG = 8'hdd,
-        PORT_COMMIT = 8'hde;
+        PORT_COMMIT = 8'hde, PORT_KEYS = 8'he0,
+        PORT_JOY1 = 8'he8, PORT_JOY2 = 8'he9,
+        PORT_TAP0 = 8'hea, PORT_TAP1 = 8'heb, PORT_TAP2 = 8'hec,
+        PORT_JOY2_B = 8'hed, PORT_ROM0 = 8'hee, PORT_ROM1 = 8'hef,
+        PORT_TOOLS = 8'hf0;
     localparam [1:0] DMA_IDLE = 2'd0, DMA_READ_WAIT = 2'd1, DMA_READ_DRAIN = 2'd2;
 
     reg [21:0] dma_addr;
+    reg [23:0] tape_bytes;
     reg [1:0] dma_state;
     reg commit_pending, commit_accepted, commit_done_latched;
 
@@ -62,7 +73,8 @@ module boot_loader_regs (
     wire [7:0] port_number = boot_bus_addr[7:0];
     wire unused_high_addr = &{1'b0, boot_bus_addr[15:8]};
     wire selected = rst_n && boot_overlay && boot_bus_req && boot_bus_io &&
-                    port_number >= PORT_ADDR0 && port_number <= PORT_COMMIT;
+                    ((port_number >= PORT_ADDR0 && port_number <= PORT_COMMIT) ||
+                     (port_number >= PORT_KEYS && port_number <= PORT_TOOLS));
     wire dma_selected = selected && port_number == PORT_DATA;
     wire dma_cpu_read = dma_selected && !boot_bus_we;
     wire dma_mem_take = ext_ld_mem_req && ext_ld_mem_accept;
@@ -81,11 +93,10 @@ module boot_loader_regs (
     assign boot_bus_ready = selected &&
         (port_number != PORT_DATA || dma_write_take || dma_read_take || dma_skip);
 
-    assign pending_rom_set_id = 16'h0001;
-    assign pending_joy2_b_map = 2'd0;
-    assign pending_tap_mounted = 1'b0;
-    assign pending_tap_base = 22'd0;
-    assign pending_tap_length = 32'd0;
+    // Check all three bytes before narrowing to the 512 KiB media cache.
+    assign pending_tap_mounted = tape_bytes != 0 && tape_bytes <= 24'h080000;
+    assign pending_tap_base = pending_tap_mounted ? 22'h080000 : 22'd0;
+    assign pending_tap_length = pending_tap_mounted ? {8'd0, tape_bytes} : 32'd0;
     assign boot_commit_valid = rst_n && boot_overlay && commit_pending;
     assign loader_diag_active = |loader_diag_code;
 
@@ -102,6 +113,23 @@ module boot_loader_regs (
                 PORT_PROFILE: boot_bus_rdata = boot_error;
                 PORT_OPTIONS: boot_bus_rdata = loader_diag_code;
                 PORT_DIAG, PORT_COMMIT: boot_bus_rdata = 8'h00;
+                PORT_JOY1: boot_bus_rdata = {2'd0, joy1};
+                PORT_JOY2: boot_bus_rdata = {2'd0, joy2};
+                PORT_TAP0: boot_bus_rdata = tape_bytes[7:0];
+                PORT_TAP1: boot_bus_rdata = tape_bytes[15:8];
+                PORT_TAP2: boot_bus_rdata = tape_bytes[23:16];
+                PORT_JOY2_B: boot_bus_rdata = {6'd0, pending_joy2_b_map};
+                PORT_ROM0: boot_bus_rdata = pending_rom_set_id[7:0];
+                PORT_ROM1: boot_bus_rdata = pending_rom_set_id[15:8];
+                PORT_TOOLS: boot_bus_rdata = {6'd0, sd_path_idle, speaker_level};
+                8'he0: boot_bus_rdata = {3'd0, ~key_matrix_n[4:0]};
+                8'he1: boot_bus_rdata = {3'd0, ~key_matrix_n[9:5]};
+                8'he2: boot_bus_rdata = {3'd0, ~key_matrix_n[14:10]};
+                8'he3: boot_bus_rdata = {3'd0, ~key_matrix_n[19:15]};
+                8'he4: boot_bus_rdata = {3'd0, ~key_matrix_n[24:20]};
+                8'he5: boot_bus_rdata = {3'd0, ~key_matrix_n[29:25]};
+                8'he6: boot_bus_rdata = {3'd0, ~key_matrix_n[34:30]};
+                8'he7: boot_bus_rdata = {3'd0, ~key_matrix_n[39:35]};
                 default: ;
             endcase
         end
@@ -120,6 +148,11 @@ module boot_loader_regs (
             pending_disk_kind <= 2'd0;
             pending_input_map_id <= 2'd0;
             pending_joy1_b_map <= 2'd0;
+            pending_joy2_b_map <= 2'd0;
+            pending_rom_set_id <= 16'h0001;
+            tape_bytes <= 24'd0;
+            speaker_level <= 1'b0;
+            sd_remount <= 1'b0;
             boot_stage_ok <= 1'b0;
             boot_ram_init_ok <= 1'b0;
             commit_pending <= 1'b0;
@@ -127,6 +160,9 @@ module boot_loader_regs (
             commit_done_latched <= 1'b0;
             loader_diag_code <= 8'd0;
         end else begin
+            sd_remount <= 1'b0;
+            if (!boot_overlay)
+                speaker_level <= 1'b0;
             case (dma_state)
                 DMA_IDLE: if (dma_mem_take && !boot_bus_we) dma_state <= DMA_READ_WAIT;
                 DMA_READ_WAIT: begin
@@ -165,6 +201,16 @@ module boot_loader_regs (
                         {pending_psg_enable, pending_disk_kind, pending_input_map_id,
                          pending_joy1_b_map} <= boot_bus_wdata[7:1];
                     PORT_DIAG: loader_diag_code <= boot_bus_wdata;
+                    PORT_TAP0: if (!descriptor_locked) tape_bytes[7:0] <= boot_bus_wdata;
+                    PORT_TAP1: if (!descriptor_locked) tape_bytes[15:8] <= boot_bus_wdata;
+                    PORT_TAP2: if (!descriptor_locked) tape_bytes[23:16] <= boot_bus_wdata;
+                    PORT_JOY2_B: if (!descriptor_locked) pending_joy2_b_map <= boot_bus_wdata[1:0];
+                    PORT_ROM0: if (!descriptor_locked) pending_rom_set_id[7:0] <= boot_bus_wdata;
+                    PORT_ROM1: if (!descriptor_locked) pending_rom_set_id[15:8] <= boot_bus_wdata;
+                    PORT_TOOLS: begin
+                        speaker_level <= boot_bus_wdata[0];
+                        sd_remount <= boot_bus_wdata[1] && sd_path_idle && !media_quiesce;
+                    end
                     PORT_COMMIT: if (!descriptor_locked) begin
                         boot_stage_ok <= boot_bus_wdata[1];
                         boot_ram_init_ok <= boot_bus_wdata[2];

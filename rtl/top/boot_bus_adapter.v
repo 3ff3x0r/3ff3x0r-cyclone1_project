@@ -19,7 +19,7 @@ module boot_bus_adapter #(
     input  wire        sd_bridge_ready,
     input  wire [7:0]  sd_bridge_rdata,
 
-    // Loader register I/O response (ports D6h-DEh)
+    // Loader register I/O response (ports D6h-DEh and E0h-F0h)
     input  wire        loader_regs_ready,
     input  wire [7:0]  loader_regs_rdata,
 
@@ -49,7 +49,9 @@ module boot_bus_adapter #(
     wire is_io       = active && boot_bus_io;
     wire is_mem      = active && !boot_bus_io;
     wire is_sd_io    = is_io && (boot_bus_addr[7:0] >= 8'hd0) && (boot_bus_addr[7:0] <= 8'hd5);
-    wire is_loader_io = is_io && (boot_bus_addr[7:0] >= 8'hd6) && (boot_bus_addr[7:0] <= 8'hde);
+    wire is_loader_io = is_io &&
+                        ((boot_bus_addr[7:0] >= 8'hd6 && boot_bus_addr[7:0] <= 8'hde) ||
+                         (boot_bus_addr[7:0] >= 8'he0 && boot_bus_addr[7:0] <= 8'hf0));
     wire is_rom      = is_mem && (boot_bus_addr[15:12] == 4'h0);
     wire is_bank5    = is_mem && (boot_bus_addr[15:13] == 3'b010);
     wire is_lram     = is_mem && (boot_bus_addr >= 16'h6000);

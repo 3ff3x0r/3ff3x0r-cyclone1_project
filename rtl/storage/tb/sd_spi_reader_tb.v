@@ -3,6 +3,7 @@ module sd_spi_reader_tb;
     reg clk = 0;
     always #5 clk = !clk;
     reg reset_n = 0, req = 0, we = 0, rx_ready = 0, quiesce = 0;
+    reg remount = 0;
     reg [31:0] lba = 0;
     wire ready, rx_valid, done, idle, cs, sclk, mosi, tx_ready;
     wire [7:0] rx_data;
@@ -12,7 +13,7 @@ module sd_spi_reader_tb;
     sd_spi_reader #(.INIT_HALF_CYCLES(16'd3), .DATA_HALF_CYCLES(16'd2),
         .INIT_RETRIES(13'd3), .TOKEN_WAIT_BYTES(TOKEN_WAIT_BYTES),
         .CLIENT_WAIT_CYCLES(CLIENT_WAIT_CYCLES)) dut (
-        .clk_sys(clk), .rst_n(reset_n), .sd_blk_req(req),
+        .clk_sys(clk), .rst_n(reset_n), .remount(remount), .sd_blk_req(req),
         .sd_blk_ready(ready), .sd_blk_lba(lba), .sd_blk_we(we),
         .sd_blk_tx_valid(1'b0), .sd_blk_tx_data(8'd0), .sd_blk_tx_ready(tx_ready),
         .sd_blk_rx_valid(rx_valid), .sd_blk_rx_data(rx_data),
@@ -178,13 +179,20 @@ module sd_spi_reader_tb;
         // Ready on the terminal wait edge still accepts the byte.
         read_block(32'd123, 0, 0, 512, CLIENT_WAIT_CYCLES);
         if (starts != 1) $fatal(1, "Second read must reuse initialization");
+        remount = 1;
+        @(posedge clk);
+        if (ready) $fatal(1, "Remount must block new commands");
+        @(negedge clk);
+        remount = 0;
+        read_block(32'd124, 0, 0, 512, 0);
+        if (starts != 2) $fatal(1, "Explicit card swap must reinitialize");
         read_block(32'd0, 1, 3, 0, 0);
         bad_crc = 1;
         read_block(32'd7, 0, 5, 512, 0);
         bad_crc = 0;
         legacy = 1;
         read_block(32'd8, 0, 0, 512, 0);
-        if (starts != 2) $fatal(1, "CRC failure must invalidate initialization");
+        if (starts != 3) $fatal(1, "CRC failure must invalidate initialization");
         read_block(32'h00800000, 0, 2, 0, 0);
         no_token = 1;
         read_block(32'd9, 0, 4, 0, 0);

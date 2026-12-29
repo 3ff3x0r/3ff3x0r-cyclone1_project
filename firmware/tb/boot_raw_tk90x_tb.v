@@ -85,7 +85,7 @@ module boot_raw_tk90x_tb;
     );
     sd_spi_reader #(.INIT_HALF_CYCLES(16'd3), .DATA_HALF_CYCLES(16'd2),
                     .INIT_RETRIES(13'd3), .TOKEN_WAIT_BYTES(24'd9)) reader (
-        .clk_sys(clk_sys), .rst_n(rst_n), .media_quiesce(1'b0), .sd_idle(),
+        .clk_sys(clk_sys), .rst_n(rst_n), .remount(1'b0), .media_quiesce(1'b0), .sd_idle(),
         .sd_blk_req(block_req), .sd_blk_ready(block_ready), .sd_blk_lba(block_lba),
         .sd_blk_we(block_we), .sd_blk_tx_valid(block_tx_valid),
         .sd_blk_tx_data(block_tx_data), .sd_blk_tx_ready(),
