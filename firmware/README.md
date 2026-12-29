@@ -1,9 +1,9 @@
 # Raw TK90X boot ROM
 
 Milestone 1 stages one 16 KiB TK90X ROM from SD, clears physical RAM bank 5,
-and requests the fixed 48K, 60 Hz profile. The FPGA boot bus integration must
-load `boot_raw_tk90x.hex` through `BOOT_ROM_FILE` and route the loader registers
-and FEh border writes. The generated image contains only the bootloader.
+and requests the fixed 48K, 60 Hz profile. The TRHMSX Quartus project embeds
+`boot_raw_tk90x.hex` through `BOOT_ROM_FILE`. The hex file contains the bootloader,
+and the SD card supplies the guest ROM.
 
 ## Build and simulate
 
@@ -38,9 +38,9 @@ test "$(wc -c < "$rom")" -eq 16384 &&
 
 ## Diagnostic lamps
 
-The boot border starts blue (`01h`) with the lamps cleared (`DDh = 00h`). On
-failure, the loader sets the border red (`02h`), writes the code to `DDh`,
-and halts. Each lamp represents one bit of the byte.
+The loader clears `DDh` at startup. On failure, it writes an error code to
+`DDh` and halts. The board's boot raster displays the code as eight lamps,
+most significant bit first.
 
 | Lamp code | Meaning |
 | --- | --- |

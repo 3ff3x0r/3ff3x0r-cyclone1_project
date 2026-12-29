@@ -3,7 +3,7 @@
 
 **Base the port on Sorgelig’s ZX_Spectrum-128K_MIST, with a new TRHMSX top level.** It provides a common CPU/ULA implementation, 128K and +3 paging, a Pentagon timing path, tape logic, and both families of disk controller. Its MiST host, RAM layout and clock tree all require work. A direct recompile cannot fit. Build a separate Spectrum configuration selectable by reprogramming the board. Switching Spectrum machines and ROMs happens inside that one configuration. Co-resident MSX and Spectrum cores or a flash multiboot menu would be separate projects.
 
-This is a source-based design and work breakdown. There is no fitted TRHMSX bitstream or measured hardware result. The electrical reference is the published v1.51 production board. Check the silkscreen, U5 marking and any owner modifications before using its pin map on another revision.
+This document records the November engineering handoff. The [timing and board log](../results/ep1c12-timing.md) tracks the fitted builds and physical bring-up. The electrical reference is the published v1.51 production board. Check the silkscreen, U5 marking and any owner modifications before using its pin map on another revision.
 
 ### 1. Reproducible starting point
 

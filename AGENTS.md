@@ -29,7 +29,7 @@ Edit ONLY files inside your assigned ticket directory. Only Ticket A (Integratio
 - `vendor/` — Pinned upstream donor trees (read-only)
 - `boards/trhmsx_v151/` — **Ticket A:** Quartus 11.0 SP1 project, top module, `pins.csv`, PLLs, constraints, integration
 - `rtl/memory/` — **Ticket B:** x16 SDRAM controller, DQM byte lanes, loader arbitration, screen mirror snoop
-- `rtl/machine/` — **Ticket C:** T80pa integration, FE port, ULA, 16/48/128/+2/+2A/+3/TK/Pentagon MMU & contention
+- `rtl/core/` — **Ticket C:** T80pa integration, FE port, ULA, 16/48/128/+2/+2A/+3/TK/Pentagon MMU & contention
 - `rtl/video/` — **Ticket D:** Clock enables, line-doubled VGA (6-bit RGB), optional 60 Hz LCD framebuffer
 - `rtl/storage/` & `firmware/` — **Ticket E:** SPI SD controller, Z80 boot loader, FAT16/32 reader, ROM/media staging
 - `rtl/io/` & `rtl/audio/` — **Ticket F:** PS/2 Set 2 decoder, dual DE-9 joysticks, AY-3-8912 wrapper, beeper/MIC mixer
