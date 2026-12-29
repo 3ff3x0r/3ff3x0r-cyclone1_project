@@ -58,6 +58,7 @@ rtl=(
     rtl/storage/boot_loader_regs.v
     rtl/storage/sd_spi_reader.v
     rtl/media/tap_player.v
+    rtl/media/beta_disk.v
 )
 
 # 3. Verilator Verilog-2001 lint across the full hierarchy
@@ -79,6 +80,10 @@ yosys -q -p "
 printf 'PASS spectrum_top Yosys check (0 loops, 0 latches)\n'
 
 # 5. Unit testbenches
+iverilog -g2012 -s beta_disk_tb -o "$build/beta_disk.vvp" \
+    rtl/media/beta_disk.v rtl/media/tb/beta_disk_tb.v
+vvp -N "$build/beta_disk.vvp"
+
 iverilog -g2001 -s boot_orchestrator_tb -o "$build/boot_orchestrator.vvp" \
     rtl/top/boot_orchestrator.v rtl/top/tb/boot_orchestrator_tb.v
 vvp -N "$build/boot_orchestrator.vvp"

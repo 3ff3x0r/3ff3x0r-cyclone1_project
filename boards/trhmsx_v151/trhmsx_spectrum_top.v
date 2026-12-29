@@ -1,5 +1,5 @@
 module trhmsx_spectrum_top #(
-    parameter BOOT_ROM_FILE = "../../firmware/boot_raw_tk90x.hex"
+    parameter BOOT_ROM_FILE = "../../firmware/menu/boot.hex"
 ) (
     input  wire clk_21m,
     input  wire cart_reset_n,

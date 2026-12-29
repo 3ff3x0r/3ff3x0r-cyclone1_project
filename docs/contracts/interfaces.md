@@ -143,8 +143,8 @@ and ROM slots are zero-based and 16 KiB each.
 | `000000–01FFFF` | Guest RAM. Bank i starts at `i << 14`. C maps only the banks populated by the profile. |
 | `020000–02FFFF` | Active ROM. Slot i starts at `020000 + (i << 14)`. Guest read-only. Only boot promotion writes here. |
 | `030000–03FFFF` | Staging ROM. Same slot offsets as active ROM. Loader writes and validates here before promotion. |
-| `040000–07FFFF` | Loader workspace and media metadata. |
-| `080000–0FFFFF` | Optional media cache and staged TAP/disk bytes. |
+| `040000–07FFFF` | Loader workspace and media metadata. Reserve `060000–07FFFF` for the first 128 KiB of a mounted Beta disk. |
+| `080000–0FFFFF` | TAP cache, or remaining 512 KiB of a read-only TRD spanning `060000–0FFFFF`. The two mounts are mutually exclusive. |
 | `100000–3FFFFF` | Unallocated within the lower 4 MiB validation ceiling. Bench diagnostics may test this range under exclusive ownership. |
 | `400000` and above | Outside the ceiling. Reject before address narrowing. |
 

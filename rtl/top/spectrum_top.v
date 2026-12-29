@@ -93,9 +93,9 @@ module spectrum_top #(
     wire        media_quiesce;
     wire        sd_idle;
     wire        boot_sd_idle;
-    wire        tap_idle;
+    wire        tap_idle, disk_idle;
     wire        loader_regs_idle;
-    wire        media_idle = sd_idle && boot_sd_idle && tap_idle &&
+    wire        media_idle = sd_idle && boot_sd_idle && tap_idle && disk_idle &&
                             (!USE_INTERNAL_LOADER_REGS || loader_regs_idle);
 
     wire        sd_owner_boot;
@@ -195,6 +195,8 @@ module spectrum_top #(
     assign boot_mem_rdata  = mem_cpu_rdata;
     assign core_mem_rdata  = mem_cpu_rdata;
 
+    wire        disk_rd_req, disk_rd_accept, disk_rd_valid;
+    wire [21:0] disk_rd_addr;
     wire        tap_rd_req, tap_rd_accept, tap_rd_valid;
     wire [31:0] tap_rd_offset;
     reg  [18:0] tap_cache_base, tap_cache_addr;
@@ -221,19 +223,21 @@ module spectrum_top #(
         end
     end
 
-    // Promotion is exclusive. TAP prefetch has priority over loader DMA.
-    // Route read completions by the accepted owner even after quiesce or
-    // rewind withdraws the TAP request.
-    localparam [1:0] LD_NONE = 2'd0, LD_PROMO = 2'd1,
-                     LD_TAP = 2'd2, LD_LOADER = 2'd3;
-    reg  [1:0]  ld_read_owner;
+    // Promotion is exclusive. Only one staged media type can be mounted.
+    // Remember each accepted read's owner across quiesce, rewind and abort.
+    localparam [2:0] LD_NONE = 3'd0, LD_PROMO = 3'd1,
+                     LD_TAP = 3'd2, LD_LOADER = 3'd3, LD_DISK = 3'd4;
+    reg  [2:0]  ld_read_owner;
     wire        ld_can_issue = ld_read_owner == LD_NONE;
     wire        select_tap = !promo_active && tap_mem_req;
-    wire        select_loader = !promo_active && !tap_mem_req && !media_quiesce;
+    wire        select_disk = !promo_active && !tap_mem_req && disk_rd_req;
+    wire        select_loader = !promo_active && !tap_mem_req && !disk_rd_req && !media_quiesce;
     wire        ld_mem_req = ld_can_issue && (promo_active ? promo_mem_req :
-                                            (select_tap || (select_loader && loader_ext_ld_mem_req)));
+                                            (select_tap || select_disk ||
+                                             (select_loader && loader_ext_ld_mem_req)));
     wire [21:0] ld_mem_addr = promo_active ? promo_mem_addr :
-                             select_tap ? {3'b001, tap_cache_addr} : loader_ext_ld_mem_addr;
+                             select_tap ? {3'b001, tap_cache_addr} :
+                             select_disk ? disk_rd_addr : loader_ext_ld_mem_addr;
     wire        ld_mem_we = promo_active ? promo_mem_we : select_loader && loader_ext_ld_mem_we;
     wire [7:0]  ld_mem_wdata = promo_active ? promo_mem_wdata : loader_ext_ld_mem_wdata;
     wire        ld_mem_accept;
@@ -242,9 +246,11 @@ module spectrum_top #(
 
     assign promo_mem_accept  = ld_can_issue && promo_active && ld_mem_accept;
     assign tap_rd_accept     = ld_can_issue && select_tap && ld_mem_accept;
+    assign disk_rd_accept    = ld_can_issue && select_disk && ld_mem_accept;
     assign ext_ld_mem_accept = ld_can_issue && select_loader && ld_mem_accept;
     assign promo_mem_rvalid  = ld_mem_rvalid && ld_read_owner == LD_PROMO;
     assign tap_rd_valid      = ld_mem_rvalid && ld_read_owner == LD_TAP;
+    assign disk_rd_valid     = ld_mem_rvalid && ld_read_owner == LD_DISK;
     assign ext_ld_mem_rvalid = ld_mem_rvalid && ld_read_owner == LD_LOADER;
     assign promo_mem_rdata   = ld_mem_rdata;
     assign ext_ld_mem_rdata  = ld_mem_rdata;
@@ -255,7 +261,8 @@ module spectrum_top #(
         else if (ld_mem_rvalid)
             ld_read_owner <= LD_NONE;
         else if (ld_mem_req && ld_mem_accept && !ld_mem_we)
-            ld_read_owner <= promo_active ? LD_PROMO : select_tap ? LD_TAP : LD_LOADER;
+            ld_read_owner <= promo_active ? LD_PROMO : select_tap ? LD_TAP :
+                             select_disk ? LD_DISK : LD_LOADER;
     end
 
     // Boot CPU bus & SD bridge wires
@@ -312,13 +319,14 @@ module spectrum_top #(
 
     wire        disk_req, disk_we, disk_motor;
     wire [2:0]  disk_reg;
-    wire [7:0]  disk_wdata;
+    wire [7:0]  disk_wdata, disk_rdata;
+    wire        beta_enabled = guest_reset_n && !boot_overlay && cfg_disk_kind == 2'd2;
 
     // Tie off unused future Ticket G / profile metadata wires cleanly
     wire unused_signals = &{
         1'b0, cfg_profile_id, cfg_ram_size_id, cfg_rom_set_id,
         tap_playing, tap_rd_offset[31:19], mic_out,
-        disk_req, disk_we, disk_reg, disk_wdata, disk_motor,
+        disk_motor,
         sd_blk_tx_ready
     };
 
@@ -467,7 +475,8 @@ module spectrum_top #(
         .ear_bit(ear_bit), .mic_bit(mic_bit), .beeper_bit(beeper_bit),
         .ay_req(ay_req), .ay_op(ay_op), .ay_wdata(ay_wdata), .ay_rdata(ay_rdata),
         .disk_req(disk_req), .disk_we(disk_we), .disk_reg(disk_reg),
-        .disk_wdata(disk_wdata), .disk_rdata(8'hff), .disk_motor(disk_motor)
+        .disk_wdata(disk_wdata), .disk_rdata(beta_enabled ? disk_rdata : 8'hff),
+        .disk_motor(disk_motor)
     );
 
     // The core's overlay raster is fixed to PAL. During internal SD boot,
@@ -525,12 +534,22 @@ module spectrum_top #(
         .tap_play_toggle(tap_play_toggle), .tap_rewind(tap_rewind)
     );
 
+    beta_disk disk (
+        .clk_sys(clk_sys), .rst_n(rst_n), .ce_cpu(ce_cpu),
+        .enabled(beta_enabled), .media_quiesce(media_quiesce),
+        .disk_req(disk_req), .disk_we(disk_we), .disk_reg(disk_reg),
+        .disk_wdata(disk_wdata), .disk_rdata(disk_rdata),
+        .rd_req(disk_rd_req), .rd_addr(disk_rd_addr), .rd_accept(disk_rd_accept),
+        .rd_valid(disk_rd_valid), .rd_data(ld_mem_rdata), .idle(disk_idle)
+    );
+
     // Publish the mount while guest reset and media quiesce are asserted.
     tap_player tape (
         .clk_sys(clk_sys), .rst_n(rst_n), .guest_reset_n(guest_reset_n),
         .boot_overlay(boot_overlay), .media_quiesce(media_quiesce),
         .ce_cpu(ce_cpu), .cfg_timing_id(cfg_timing_id),
-        .tap_mount_update(boot_publish), .tap_mounted(loader_pending_tap_mounted),
+        .tap_mount_update(boot_publish),
+        .tap_mounted(loader_pending_tap_mounted && loader_pending_disk_kind != 2'd2),
         .tap_base(loader_pending_tap_base), .tap_length(loader_pending_tap_length),
         .tap_rd_req(tap_rd_req), .tap_rd_offset(tap_rd_offset),
         .tap_rd_accept(tap_rd_accept), .tap_rd_valid(tap_rd_valid), .tap_rd_data(ld_mem_rdata),
