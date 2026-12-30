@@ -26,7 +26,7 @@ module core_subsystem #(
     input  wire        ce_ula,
     input  wire        ce_psg,
     output wire        psg_ce,
-    output wire        cpu_tstate_ce,
+    output reg         cpu_tstate_ce,
 
     input  wire        mem_ready,
     output wire        cpu_mem_req,
@@ -301,8 +301,14 @@ module core_subsystem #(
     assign mem_ce_n = phase_ready && neg_phase && !late_write && !hold_idle && !boot_wait;
     assign cpu_ce_p = cpu_clock_run && pos_phase && !mem_delay && !boot_wait && !late_read;
     assign cpu_ce_n = neg_ready && !hold_idle && !boot_wait;
-    assign cpu_tstate_ce = cpu_ce_p && guest_on;
     assign io_done = guest_on && io_cycle && neg_ready && io_age == 2'd2;
+
+    always @(posedge clk_sys or negedge rst_n) begin
+        if (!rst_n)
+            cpu_tstate_ce <= 1'b0;
+        else
+            cpu_tstate_ce <= cpu_ce_p && guest_on;
+    end
 
     always @(posedge clk_sys or negedge rst_n) begin
         if (!rst_n) begin

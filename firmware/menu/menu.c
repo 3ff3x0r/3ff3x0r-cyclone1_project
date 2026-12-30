@@ -268,7 +268,7 @@ static void select_snapshot(const File *picked, byte is_z80) {
         state.psg_enable = 1;
         rom_clear_all(&state);
         if (sd_ready) scan_default_roms(&state);
-    } else if (!is_128k && profiles[state.machine].ram_size_id == 0) {
+    } else if (!is_128k && profiles[state.machine].ram_size_id != 1) {
         state.machine = PROFILE_48K;
         rom_clear_all(&state);
         if (sd_ready) scan_default_roms(&state);

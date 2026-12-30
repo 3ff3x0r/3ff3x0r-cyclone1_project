@@ -337,13 +337,16 @@ module spectrum_top #(
     wire        ear_bit, mic_bit, beeper_bit, mic_out;
     wire        tap_playing, tap_ear_valid, tap_ear_bit;
     reg         tap_fast_ce_sel;
+    reg         tap_ce;
     always @(posedge clk_sys or negedge rst_n) begin
-        if (!rst_n)
+        if (!rst_n) begin
             tap_fast_ce_sel <= 1'b0;
-        else
+            tap_ce <= 1'b0;
+        end else begin
             tap_fast_ce_sel <= cfg_fast_tap && tap_playing;
+            tap_ce <= tap_fast_ce_sel ? cpu_tstate_ce : ce_cpu;
+        end
     end
-    wire        tap_ce = tap_fast_ce_sel ? cpu_tstate_ce : ce_cpu;
     wire        ay_req;
     wire [1:0]  ay_op;
     wire [7:0]  ay_wdata, ay_rdata;

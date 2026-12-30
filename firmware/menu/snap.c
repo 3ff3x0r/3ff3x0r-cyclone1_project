@@ -351,7 +351,12 @@ static uint8_t stage_sna(const File *file, uint8_t allow_128k) {
         r.pc = (uint16_t)read_guest_byte_48k(r.sp) |
                ((uint16_t)read_guest_byte_48k((uint16_t)(r.sp + 1)) << 8);
         r.sp = (uint16_t)(r.sp + 2);
-        r.is_128k = 0;
+        if (allow_128k) {
+            r.is_128k = 1;
+            r.port_7ffd = 0x30; /* 48K BASIC ROM (slot 1) + lock 128K paging */
+        } else {
+            r.is_128k = 0;
+        }
     } else {
         uint8_t foot[4];
         uint8_t mapped_bank;
@@ -422,6 +427,10 @@ static uint8_t stage_z80(const File *file, uint8_t allow_128k, uint8_t allow_plu
         copy_sdram_bank(0x080000UL, bank_sdram_addr(5));
         copy_sdram_bank(0x084000UL, bank_sdram_addr(2));
         copy_sdram_bank(0x088000UL, bank_sdram_addr(0));
+        if (allow_128k) {
+            r.is_128k = 1;
+            r.port_7ffd = 0x30;
+        }
     } else {
         /* Version 2 (ext_len=23) or Version 3 (ext_len=54 or 55) */
         uint8_t ext[55];
@@ -476,6 +485,10 @@ static uint8_t stage_z80(const File *file, uint8_t allow_128k, uint8_t allow_plu
                 if (!decode_z80_rle(bank_sdram_addr(bank), clen, 0, BANK_SIZE))
                     return SNAP_ERR_FORMAT;
             }
+        }
+        if (!r.is_128k && allow_128k) {
+            r.is_128k = 1;
+            r.port_7ffd = 0x30;
         }
     }
 
