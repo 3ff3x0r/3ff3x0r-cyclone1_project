@@ -177,7 +177,7 @@ module boot_orchestrator #(
     assign promo_mem_wdata = promo_byte;
 
     // The loader samples this enable on the edge that latches cfg_*.
-    assign boot_publish = rst_n && (state == ST_PROMO_DRAIN) && clocks_ready && mem_ready && mem_idle;
+    assign boot_publish = (state == ST_PROMO_DRAIN) && clocks_ready && mem_ready && mem_idle;
 
     always @(posedge clk_sys or negedge rst_n) begin
         if (!rst_n) begin

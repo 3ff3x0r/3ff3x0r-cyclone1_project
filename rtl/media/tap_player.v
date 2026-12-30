@@ -61,11 +61,11 @@ module tap_player (
     reg [21:0] ticks_left;
     reg [21:0] gap_ticks;
 
-    wire transport_enabled = rst_n && guest_reset_n && mounted &&
+    wire transport_enabled = guest_reset_n && mounted &&
                              !boot_overlay && !media_quiesce;
     wire restart = !guest_reset_n || tap_mount_update ||
                    (transport_enabled && tap_rewind);
-    wire run = tap_playing && !tap_play_toggle && !restart;
+    wire run = tap_playing && !tap_play_toggle && !tap_rewind;
     wire tick = run && ce_cpu;
     wire pulse_end = tick && (ticks_left == 22'd1);
 
