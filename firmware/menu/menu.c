@@ -2,6 +2,7 @@
 #include "ui.h"
 #include "fat.h"
 #include "stage.h"
+#include "snap.h"
 #include <string.h>
 
 #define MAX_ENTRIES 64
@@ -9,10 +10,12 @@
 #define MAX_DEPTH   8
 
 enum {
-    FILTER_ALL = 0,
-    FILTER_TAP = 1,
-    FILTER_ROM = 2,
-    FILTER_TRD = 3
+    FILTER_ALL  = 0,
+    FILTER_SNAP = 1,
+    FILTER_TAP  = 2,
+    FILTER_ROM  = 3,
+    FILTER_TRD  = 4,
+    FILTER_BIN  = 5
 };
 
 static MenuState state;
@@ -61,15 +64,20 @@ static void show_stage_error(byte err) {
     else if (err == STAGE_ERR_TRD_SIZE) msg = "TRD must be 640K (655360B)";
     else if (err == STAGE_ERR_TRD_READ) msg = "TRD file read failed";
     else if (err == STAGE_ERR_TRD_PROFILE) msg = "TRD needs Pentagon 128";
+    else if (err == STAGE_ERR_SNAP_FORMAT) msg = "Unsupported SNA/Z80 format";
+    else if (err == STAGE_ERR_SNAP_READ) msg = "Snapshot file read failed";
+    else if (err == STAGE_ERR_SNAP_PROFILE) msg = "Snapshot needs 48K or 128K";
     notice(msg);
 }
 
 static byte matches_filter(const File *f, byte filter) {
     if (f->dir) return 1;
     if (filter == FILTER_ALL) return 1;
+    if (filter == FILTER_SNAP) return has_ext(f->name, "SNA") || has_ext(f->name, "Z80");
     if (filter == FILTER_TAP) return has_ext(f->name, "TAP");
     if (filter == FILTER_ROM) return has_ext(f->name, "ROM");
     if (filter == FILTER_TRD) return has_ext(f->name, "TRD");
+    if (filter == FILTER_BIN) return has_ext(f->name, "BIN");
     return 1;
 }
 
@@ -110,13 +118,13 @@ static byte load_directory(uint32_t cluster, byte filter, byte has_parent,
     return res == 2 ? 0xff : count;
 }
 
-static const char *const filter_names[] = {"ALL", "TAP", "ROM", "TRD"};
+static const char *const filter_names[] = {"ALL", "SNAP", "TAP", "ROM", "TRD", "BIN"};
 
-/* Browse FAT directories. Returns 1 and writes *picked if a file is chosen. */
-static byte browse_files(const char *heading, byte filter, byte allow_filter_cycle,
-                         File *picked) {
+/* Browse FAT directories starting at start_cluster (0 = root). */
+static byte browse_files_at(const char *heading, uint32_t start_cluster,
+                            byte filter, byte allow_filter_cycle, File *picked) {
     byte depth = 0;
-    dir_stack[0] = 0;
+    dir_stack[0] = start_cluster;
     if (!sd_ready) {
         sd_ready = sd_remount_fat();
         if (!sd_ready) {
@@ -196,7 +204,7 @@ static byte browse_files(const char *heading, byte filter, byte allow_filter_cyc
                 return 0;
             }
             if (allow_filter_cycle && k == 'F') {
-                filter = (filter + 1) & 3;
+                filter = (filter + 1) % 5;
                 break;
             }
             if (!count) continue;
@@ -244,11 +252,41 @@ static byte browse_files(const char *heading, byte filter, byte allow_filter_cyc
     }
 }
 
+static byte browse_files(const char *heading, byte filter, byte allow_filter_cycle,
+                         File *picked) {
+    return browse_files_at(heading, 0, filter, allow_filter_cycle, picked);
+}
+
+static void select_snapshot(const File *picked, byte is_z80) {
+    byte is_128k = 0;
+    if (!snap_probe(picked, is_z80, &is_128k)) {
+        notice("Unsupported SNA/Z80 file");
+        return;
+    }
+    if (is_128k && profiles[state.machine].ram_size_id < 2) {
+        state.machine = PROFILE_128K;
+        state.psg_enable = 1;
+        rom_clear_all(&state);
+        if (sd_ready) scan_default_roms(&state);
+    } else if (!is_128k && profiles[state.machine].ram_size_id == 0) {
+        state.machine = PROFILE_48K;
+        rom_clear_all(&state);
+        if (sd_ready) scan_default_roms(&state);
+    }
+    state.media_kind = is_z80 ? MEDIA_Z80 : MEDIA_SNA;
+    state.media_file = *picked;
+    notice(is_128k ? "128K snapshot ready: Start" : "48K snapshot ready: Start");
+}
+
 static void browse_sd_menu(void) {
     File picked;
     if (!browse_files("Browse SD card", FILTER_ALL, 1, &picked)) return;
 
-    if (has_ext(picked.name, "TAP")) {
+    if (has_ext(picked.name, "SNA")) {
+        select_snapshot(&picked, 0);
+    } else if (has_ext(picked.name, "Z80")) {
+        select_snapshot(&picked, 1);
+    } else if (has_ext(picked.name, "TAP")) {
         if (picked.size == 0 || picked.size > TAP_MAX_BYTES) {
             notice("TAP must be 1 to 512K");
             return;
@@ -276,8 +314,12 @@ static void browse_sd_menu(void) {
             return;
         }
         notice("ROM selected for slot 0");
+    } else if (has_ext(picked.name, "BIN")) {
+        if (!run_sd_app(&picked, show_progress)) {
+            notice("Invalid or corrupt .BIN app");
+        }
     } else {
-        notice("Use .TAP, .ROM or .TRD files");
+        notice("Use SNA/Z80/TAP/ROM/TRD/BIN");
     }
 }
 
@@ -454,6 +496,34 @@ static const char *const btn_b_names[] = {
     "Off", "Space", "Sym Shift", "Kempston B2"
 };
 
+static void apps_menu(void) {
+    File entry, picked;
+    uint32_t apps_cluster = 0;
+    byte res;
+    if (!sd_ready) {
+        sd_ready = sd_remount_fat();
+        if (!sd_ready) {
+            notice("No readable FAT SD card");
+            return;
+        }
+    }
+    if (dir_open(0)) {
+        while ((res = dir_next(&entry)) == 1) {
+            if (entry.dir && strcmp(entry.name, "APPS") == 0) {
+                apps_cluster = entry.cluster;
+                break;
+            }
+        }
+    }
+    if (!browse_files_at(apps_cluster ? "SD apps (/APPS)" : "SD apps (Root)",
+                         apps_cluster, FILTER_BIN, 0, &picked)) {
+        return;
+    }
+    if (!run_sd_app(&picked, show_progress)) {
+        notice("Bad .BIN size or CRC error");
+    }
+}
+
 void tools(void) {
     byte sel = 0;
     for (;;) {
@@ -479,11 +549,21 @@ void tools(void) {
         text(2, 12, WHITE, "Retry SD card");
         text(2, 13, WHITE, "Core recovery guide");
 
-        text(2, 16, DIM, "In guest: F9 play  F10 rewind");
-        text(2, 17, DIM, "F11 reset  F12 return to menu");
+        text(2, 14, WHITE, "Tape sound");
+        text(14, 14, GOLD, state.tape_sound ? "On" : "Off");
+
+        text(2, 15, WHITE, "CPU speed");
+        text(14, 15, GOLD, state.turbo_mode ? "Turbo" : "Normal 3.5M");
+
+        text(2, 16, WHITE, "TAP speed");
+        text(14, 16, GOLD, state.fast_tap ? "Fast turbo" : "Classic 1x");
+
+        text(2, 17, WHITE, "SD apps (/APPS)");
+
+        text(2, 19, DIM, "F9 play F10 rew F11 rst F12 mnu");
         footer("Enter toggle/run   Esc back");
 
-        sel = choose(4, 10, sel);
+        sel = choose(4, 14, sel);
         if (sel == 255) return;
 
         if (sel == 0) {
@@ -517,6 +597,14 @@ void tools(void) {
             }
         } else if (sel == 9) {
             recovery();
+        } else if (sel == 10) {
+            state.tape_sound = !state.tape_sound;
+        } else if (sel == 11) {
+            state.turbo_mode = !state.turbo_mode;
+        } else if (sel == 12) {
+            state.fast_tap = !state.fast_tap;
+        } else if (sel == 13) {
+            apps_menu();
         }
     }
 }
@@ -548,6 +636,12 @@ void main(void) {
         } else if (state.media_kind == MEDIA_TRD) {
             text(12, 6, GOLD, state.media_file.name);
             text(26, 6, DIM, "TRD");
+        } else if (state.media_kind == MEDIA_SNA) {
+            text(12, 6, MINT, state.media_file.name);
+            text(26, 6, DIM, "SNA");
+        } else if (state.media_kind == MEDIA_Z80) {
+            text(12, 6, MINT, state.media_file.name);
+            text(26, 6, DIM, "Z80");
         } else {
             text(12, 6, DIM, "None");
         }
@@ -565,6 +659,8 @@ void main(void) {
             text(2, 18, DIM, "Guest: LOAD \"\" then F9 play");
         } else if (state.media_kind == MEDIA_TRD) {
             text(2, 18, DIM, "Guest: RANDOMIZE USR 15616");
+        } else if (state.media_kind == MEDIA_SNA || state.media_kind == MEDIA_Z80) {
+            text(2, 18, MINT, "Instant snapshot: Start machine");
         }
         footer("Up/Down  Enter select  Esc back");
 

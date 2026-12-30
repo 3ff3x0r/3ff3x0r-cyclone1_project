@@ -120,6 +120,10 @@ module spectrum_top #(
     wire [1:0]  cfg_input_map_id;
     wire [1:0]  cfg_joy1_b_map;
     wire [1:0]  cfg_joy2_b_map;
+    wire        cfg_tape_sound;
+    wire        cfg_turbo;
+    wire        cfg_fast_tap;
+    wire        cfg_snap_boot;
 
     // Select the loader producer at elaboration.
     wire [3:0]  regs_pending_profile_id;
@@ -133,6 +137,10 @@ module spectrum_top #(
     wire [1:0]  regs_pending_input_map_id;
     wire [1:0]  regs_pending_joy1_b_map;
     wire [1:0]  regs_pending_joy2_b_map;
+    wire        regs_pending_tape_sound;
+    wire        regs_pending_turbo;
+    wire        regs_pending_fast_tap;
+    wire        regs_pending_snap_boot;
     wire        regs_pending_tap_mounted;
     wire [21:0] regs_pending_tap_base;
     wire [31:0] regs_pending_tap_length;
@@ -158,6 +166,10 @@ module spectrum_top #(
     wire [1:0]  loader_pending_input_map_id = USE_INTERNAL_LOADER_REGS ? regs_pending_input_map_id : pending_input_map_id;
     wire [1:0]  loader_pending_joy1_b_map = USE_INTERNAL_LOADER_REGS ? regs_pending_joy1_b_map : pending_joy1_b_map;
     wire [1:0]  loader_pending_joy2_b_map = USE_INTERNAL_LOADER_REGS ? regs_pending_joy2_b_map : pending_joy2_b_map;
+    wire        loader_pending_tape_sound = USE_INTERNAL_LOADER_REGS && regs_pending_tape_sound;
+    wire        loader_pending_turbo = USE_INTERNAL_LOADER_REGS && regs_pending_turbo;
+    wire        loader_pending_fast_tap = USE_INTERNAL_LOADER_REGS && regs_pending_fast_tap;
+    wire        loader_pending_snap_boot = USE_INTERNAL_LOADER_REGS && regs_pending_snap_boot;
     wire        loader_pending_tap_mounted = USE_INTERNAL_LOADER_REGS ? regs_pending_tap_mounted : pending_tap_mounted;
     wire [21:0] loader_pending_tap_base = USE_INTERNAL_LOADER_REGS ? regs_pending_tap_base : pending_tap_base;
     wire [31:0] loader_pending_tap_length = USE_INTERNAL_LOADER_REGS ? regs_pending_tap_length : pending_tap_length;
@@ -313,28 +325,25 @@ module spectrum_top #(
     wire        screen_rd_req, screen_rd_bank7, screen_rd_valid;
     wire [12:0] screen_rd_offset;
     wire [7:0]  screen_rd_data;
-    wire        core_screen_rd_req, core_screen_rd_bank7;
-    wire [12:0] core_screen_rd_offset;
     wire        core_ula_px_ce, core_ula_hs_n, core_ula_vs_n, core_ula_blank;
     wire [3:0]  core_ula_color;
     wire [9:0]  core_ula_x;
     wire [8:0]  core_ula_y;
-    wire        boot_screen_rd_req;
-    wire [12:0] boot_screen_rd_offset;
-    wire        boot_ula_px_ce, boot_ula_hs_n, boot_ula_vs_n, boot_ula_blank;
-    wire [3:0]  boot_ula_color;
-    wire [9:0]  boot_ula_x;
-    wire [8:0]  boot_ula_y;
-
-    assign screen_rd_req = boot_raster ? boot_screen_rd_req : core_screen_rd_req;
-    assign screen_rd_bank7 = !boot_raster && core_screen_rd_bank7;
-    assign screen_rd_offset = boot_raster ? boot_screen_rd_offset : core_screen_rd_offset;
+    wire        cpu_tstate_ce;
 
     wire [39:0] key_matrix_n;
     wire [5:0]  joy1, joy2;
     wire        soft_reset_key, recovery_key, tap_play_toggle, tap_rewind;
     wire        ear_bit, mic_bit, beeper_bit, mic_out;
     wire        tap_playing, tap_ear_valid, tap_ear_bit;
+    reg         tap_fast_ce_sel;
+    always @(posedge clk_sys or negedge rst_n) begin
+        if (!rst_n)
+            tap_fast_ce_sel <= 1'b0;
+        else
+            tap_fast_ce_sel <= cfg_fast_tap && tap_playing;
+    end
+    wire        tap_ce = tap_fast_ce_sel ? cpu_tstate_ce : ce_cpu;
     wire        ay_req;
     wire [1:0]  ay_op;
     wire [7:0]  ay_wdata, ay_rdata;
@@ -370,6 +379,10 @@ module spectrum_top #(
         .pending_input_map_id(loader_pending_input_map_id),
         .pending_joy1_b_map(loader_pending_joy1_b_map),
         .pending_joy2_b_map(loader_pending_joy2_b_map),
+        .pending_tape_sound(loader_pending_tape_sound),
+        .pending_turbo(loader_pending_turbo),
+        .pending_fast_tap(loader_pending_fast_tap),
+        .pending_snap_boot(loader_pending_snap_boot),
         .boot_commit_valid(loader_boot_commit_valid),
         .boot_stage_ok(loader_boot_stage_ok),
         .boot_ram_init_ok(loader_boot_ram_init_ok),
@@ -382,6 +395,8 @@ module spectrum_top #(
         .cfg_rom_valid_mask(cfg_rom_valid_mask), .cfg_psg_enable(cfg_psg_enable),
         .cfg_disk_kind(cfg_disk_kind), .cfg_input_map_id(cfg_input_map_id),
         .cfg_joy1_b_map(cfg_joy1_b_map), .cfg_joy2_b_map(cfg_joy2_b_map),
+        .cfg_tape_sound(cfg_tape_sound), .cfg_turbo(cfg_turbo),
+        .cfg_fast_tap(cfg_fast_tap), .cfg_snap_boot(cfg_snap_boot),
         .boot_overlay(boot_overlay), .sd_owner_boot(sd_owner_boot),
         .cpu_reset_n(cpu_reset_n), .guest_reset_n(guest_reset_n),
         .cpu_quiesce(cpu_quiesce), .media_quiesce(media_quiesce),
@@ -436,6 +451,10 @@ module spectrum_top #(
         .pending_input_map_id(regs_pending_input_map_id),
         .pending_joy1_b_map(regs_pending_joy1_b_map),
         .pending_joy2_b_map(regs_pending_joy2_b_map),
+        .pending_tape_sound(regs_pending_tape_sound),
+        .pending_turbo(regs_pending_turbo),
+        .pending_fast_tap(regs_pending_fast_tap),
+        .pending_snap_boot(regs_pending_snap_boot),
         .pending_tap_mounted(regs_pending_tap_mounted),
         .pending_tap_base(regs_pending_tap_base),
         .pending_tap_length(regs_pending_tap_length),
@@ -467,7 +486,9 @@ module spectrum_top #(
         .sdram_dqm(sdram_dqm), .sdram_dq(sdram_dq)
     );
 
-    core_subsystem core (
+    core_subsystem #(
+        .OVERLAY_TIMING_ID(USE_INTERNAL_LOADER_REGS ? BOOT_TIMING_ID : 3'd0)
+    ) core (
         .clk_sys(clk_sys), .clk_cpu(clk_cpu), .rst_n(rst_n),
         .cpu_reset_n(cpu_reset_n), .guest_reset_n(guest_reset_n),
         .cpu_quiesce(cpu_quiesce), .cpu_quiesced(cpu_quiesced),
@@ -476,7 +497,10 @@ module spectrum_top #(
         .cfg_rom_valid_mask(cfg_rom_valid_mask), .cfg_psg_enable(cfg_psg_enable),
         .cfg_disk_kind(cfg_disk_kind), .cfg_input_map_id(cfg_input_map_id),
         .cfg_joy1_b_map(cfg_joy1_b_map), .cfg_joy2_b_map(cfg_joy2_b_map),
+        .cfg_turbo(cfg_turbo), .cfg_fast_tap(cfg_fast_tap),
+        .cfg_snap_boot(cfg_snap_boot), .tap_playing(tap_playing),
         .ce_cpu(ce_cpu), .ce_ula(ce_ula), .ce_psg(ce_psg), .psg_ce(psg_ce),
+        .cpu_tstate_ce(cpu_tstate_ce),
         .mem_ready(mem_ready),
         .cpu_mem_req(core_mem_req), .cpu_mem_accept(core_mem_accept),
         .cpu_mem_addr(core_mem_addr), .cpu_mem_we(core_mem_we),
@@ -487,9 +511,9 @@ module spectrum_top #(
         .boot_bus_we(boot_bus_we), .boot_bus_addr(boot_bus_addr),
         .boot_bus_wdata(boot_bus_wdata),
         .boot_bus_ready(boot_bus_ready), .boot_bus_rdata(boot_bus_rdata),
-        .screen_rd_req(core_screen_rd_req), .screen_rd_bank7(core_screen_rd_bank7),
-        .screen_rd_offset(core_screen_rd_offset),
-        .screen_rd_valid(screen_rd_valid && !boot_raster), .screen_rd_data(screen_rd_data),
+        .screen_rd_req(screen_rd_req), .screen_rd_bank7(screen_rd_bank7),
+        .screen_rd_offset(screen_rd_offset),
+        .screen_rd_valid(screen_rd_valid), .screen_rd_data(screen_rd_data),
         .ula_px_ce(core_ula_px_ce), .ula_color(core_ula_color),
         .ula_x(core_ula_x), .ula_y(core_ula_y),
         .ula_hs_n(core_ula_hs_n), .ula_vs_n(core_ula_vs_n), .ula_blank(core_ula_blank),
@@ -501,45 +525,18 @@ module spectrum_top #(
         .disk_motor(disk_motor)
     );
 
-    // The core's overlay raster is fixed to PAL. During internal SD boot,
-    // use a fixed TK90X ULA on the same bank 5 mirror and scan doubler.
-    generate if (USE_INTERNAL_LOADER_REGS) begin : gen_boot_raster
-        wire unused_bank7, unused_int_n, unused_bus_contended;
-        wire [2:0] unused_raster_delay;
-        wire [7:0] unused_floating_bus, unused_asic_bus;
-        spectrum_ula ula (
-            .clk_sys(clk_sys), .rst_n(rst_n), .run(boot_raster),
-            .ce_cpu(ce_cpu), .ce_ula(ce_ula), .timing_id(BOOT_TIMING_ID),
-            .border(3'd0), .screen_bank7(1'b0),
-            .screen_rd_req(boot_screen_rd_req), .screen_rd_bank7(unused_bank7),
-            .screen_rd_offset(boot_screen_rd_offset),
-            .screen_rd_valid(screen_rd_valid), .screen_rd_data(screen_rd_data),
-            .ula_px_ce(boot_ula_px_ce), .ula_color(boot_ula_color),
-            .ula_x(boot_ula_x), .ula_y(boot_ula_y),
-            .ula_hs_n(boot_ula_hs_n), .ula_vs_n(boot_ula_vs_n), .ula_blank(boot_ula_blank),
-            .int_n(unused_int_n), .ula_bus_valid(1'b0), .ula_bus_is_ram(1'b0),
-            .ula_bus_ram_bank(3'd0), .ula_contend_id(3'd0), .contended_transfer(1'b0),
-            .transfer_data(8'd0), .bus_contended(unused_bus_contended), .raster_delay(unused_raster_delay),
-            .floating_bus(unused_floating_bus), .asic_bus(unused_asic_bus)
-        );
-    end else begin : gen_no_boot_raster
-        assign {boot_screen_rd_req, boot_screen_rd_offset, boot_ula_px_ce,
-                boot_ula_color, boot_ula_x, boot_ula_y,
-                boot_ula_hs_n, boot_ula_vs_n, boot_ula_blank} = 41'd0;
-    end endgenerate
-
     video_subsystem #(.CLK_SYS_HZ(CLK_SYS_HZ)) video (
         .clk_sys(clk_sys), .rst_n(rst_n),
         .cfg_timing_id(video_timing_id), .cfg_psg_enable(cfg_psg_enable),
         .clocks_ready(clocks_ready),
         .ce_cpu(ce_cpu_raw), .ce_ula(ce_ula_raw), .ce_psg(ce_psg_raw),
-        .ula_px_ce(boot_raster ? boot_ula_px_ce : core_ula_px_ce),
-        .ula_color(boot_raster ? boot_ula_color : core_ula_color),
-        .ula_x(boot_raster ? boot_ula_x : core_ula_x),
-        .ula_y(boot_raster ? boot_ula_y : core_ula_y),
-        .ula_hs_n(boot_raster ? boot_ula_hs_n : core_ula_hs_n),
-        .ula_vs_n(boot_raster ? boot_ula_vs_n : core_ula_vs_n),
-        .ula_blank(boot_raster ? boot_ula_blank : core_ula_blank),
+        .ula_px_ce(core_ula_px_ce),
+        .ula_color(core_ula_color),
+        .ula_x(core_ula_x),
+        .ula_y(core_ula_y),
+        .ula_hs_n(core_ula_hs_n),
+        .ula_vs_n(core_ula_vs_n),
+        .ula_blank(core_ula_blank),
         .loader_diag_active(USE_INTERNAL_LOADER_REGS ? regs_loader_diag_active : loader_diag_active),
         .loader_diag_code(USE_INTERNAL_LOADER_REGS ? regs_loader_diag_code : loader_diag_code),
         .clk_vga(clk_vga), .rst_vga_n(rst_vga_n),
@@ -569,7 +566,7 @@ module spectrum_top #(
     tap_player tape (
         .clk_sys(clk_sys), .rst_n(rst_n), .guest_reset_n(guest_reset_n),
         .boot_overlay(boot_overlay), .media_quiesce(media_quiesce),
-        .ce_cpu(ce_cpu), .cfg_timing_id(cfg_timing_id),
+        .ce_cpu(tap_ce), .cfg_timing_id(cfg_timing_id),
         .tap_mount_update(boot_publish),
         .tap_mounted(loader_pending_tap_mounted && loader_pending_disk_kind != 2'd2),
         .tap_base(loader_pending_tap_base), .tap_length(loader_pending_tap_length),
@@ -587,6 +584,7 @@ module spectrum_top #(
     audio_subsystem audio (
         .clk_sys(clk_sys), .rst_n(rst_n),
         .guest_reset_n(guest_reset_n), .cfg_psg_enable(cfg_psg_enable),
+        .cfg_tape_sound(cfg_tape_sound),
         .ce_psg(psg_ce), .ay_req(ay_req), .ay_op(ay_op),
         .ay_wdata(ay_wdata), .ay_rdata(ay_rdata),
         .beeper_bit(beeper_bit), .mic_bit(mic_bit),

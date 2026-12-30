@@ -209,7 +209,7 @@ static void io_out(z80 *cpu, uint8_t port, uint8_t data) {
             break;
         case 0xda: reg_cfg = data; break;
         case 0xdb: reg_prof = data; break;
-        case 0xdc: reg_opt = data & 0xfe; break;
+        case 0xdc: reg_opt = data; break;
         case 0xdd: reg_diag = data; break;
         case 0xde:
             reg_commit = data;
@@ -228,7 +228,7 @@ static void io_out(z80 *cpu, uint8_t port, uint8_t data) {
         case 0xea: reg_tap_len = (reg_tap_len & 0xffff00u) | data; break;
         case 0xeb: reg_tap_len = (reg_tap_len & 0xff00ffu) | ((uint32_t)data << 8); break;
         case 0xec: reg_tap_len = (reg_tap_len & 0x00ffffu) | ((uint32_t)data << 16); break;
-        case 0xed: reg_joy2_b = data & 3; break;
+        case 0xed: reg_joy2_b = data & 0x1f; break;
         case 0xee: reg_rom_set = (uint16_t)((reg_rom_set & 0xff00u) | data); break;
         case 0xef: reg_rom_set = (uint16_t)((reg_rom_set & 0x00ffu) | ((uint16_t)data << 8)); break;
         case 0xf0:
@@ -299,5 +299,58 @@ int main(int argc, char **argv) {
            entered_stage2, committed, boot_error, reg_diag, reg_cfg, reg_prof,
            reg_opt, reg_joy2_b, reg_rom_set, reg_tap_len, sd_remounts,
            speaker_toggles, key_pos, key_count, cpu.pc);
+
+    /* When snap_boot (EDh bit 4) was committed, execute the 256-byte restore stub
+     * at SDRAM 0x04A000..0x04A0FF on a clean Z80 (exact model of snap_overlay). */
+    if (committed && (reg_joy2_b & 0x10)) {
+        static uint8_t snap_ay[16];
+        static uint8_t snap_border, snap_7ffd, snap_1ffd, snap_aysel;
+        static int snap_ov;
+        uint8_t stub_mem_in(void *u, uint16_t a) {
+            (void)u;
+            if (snap_ov && a < 0x100)
+                return sdram[0x04a000u + a];
+            return 0x76; /* HALT once outside stub */
+        }
+        void stub_mem_out(void *u, uint16_t a, uint8_t d) {
+            (void)u; (void)a; (void)d;
+            fprintf(stderr, "ERROR: snapshot stub wrote guest RAM %04x=%02x\n", a, d);
+            exit(3);
+        }
+        uint8_t stub_io_in(z80 *c, uint8_t p) { (void)c; (void)p; return 0xff; }
+        void stub_io_out(z80 *c, uint8_t p, uint8_t d) {
+            uint16_t full = ((uint16_t)c->b << 8) | p;
+            if (p == 0xfe) snap_border = d & 7;
+            else if (full == 0x7ffd) snap_7ffd = d;
+            else if (full == 0x1ffd) snap_1ffd = d;
+            else if (full == 0xfffd) snap_aysel = d & 0x0f;
+            else if (full == 0xbffd) snap_ay[snap_aysel & 0x0f] = d;
+        }
+        memset(snap_ay, 0, sizeof snap_ay);
+        snap_border = 0; snap_7ffd = 0; snap_1ffd = 0; snap_aysel = 0;
+        snap_ov = 1;
+        z80 scpu;
+        z80_init(&scpu);
+        scpu.read_byte = stub_mem_in;
+        scpu.write_byte = stub_mem_out;
+        scpu.port_in = stub_io_in;
+        scpu.port_out = stub_io_out;
+        for (unsigned i = 0; i < 5000 && snap_ov; ++i) {
+            uint16_t prev_pc = scpu.pc;
+            z80_step(&scpu);
+            if (prev_pc == 0x00fb) snap_ov = 0; /* JP nn at 00FB..00FD finished */
+        }
+        assert(!snap_ov);
+        printf("SNAP pc=%04x sp=%04x af=%02x%02x bc=%02x%02x de=%02x%02x hl=%02x%02x "
+               "af2=%02x%02x bc2=%02x%02x de2=%02x%02x hl2=%02x%02x "
+               "ix=%04x iy=%04x i=%02x r=%02x im=%u iff1=%u "
+               "border=%u p7ffd=%02x aysel=%u ay0=%02x ay7=%02x ay15=%02x\n",
+               scpu.pc, scpu.sp,
+               scpu.a, (unsigned)((scpu.sf<<7)|(scpu.zf<<6)|(scpu.yf<<5)|(scpu.hf<<4)|(scpu.xf<<3)|(scpu.pf<<2)|(scpu.nf<<1)|scpu.cf),
+               scpu.b, scpu.c, scpu.d, scpu.e, scpu.h, scpu.l,
+               scpu.a_, scpu.f_, scpu.b_, scpu.c_, scpu.d_, scpu.e_, scpu.h_, scpu.l_,
+               scpu.ix, scpu.iy, scpu.i, scpu.r, scpu.interrupt_mode, scpu.iff1,
+               snap_border, snap_7ffd, snap_aysel, snap_ay[0], snap_ay[7], snap_ay[15]);
+    }
     return 0;
 }

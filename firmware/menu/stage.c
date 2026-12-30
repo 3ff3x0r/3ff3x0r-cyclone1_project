@@ -1,5 +1,6 @@
 /* SDRAM staging, profile validation, persistent state and commit handshake. */
 #include "stage.h"
+#include "snap.h"
 #include <string.h>
 
 __sfr __at (0xd6) dma_addr0;
@@ -28,7 +29,7 @@ __sfr __at (0xf0) tool_ctrl;
 #define SDRAM_MEDIA_END     0x100000UL
 
 #define STATE_MAGIC 0x4d485254UL /* "TRHM" */
-#define STATE_VER   1
+#define STATE_VER   2
 
 const Profile profiles[PROFILE_COUNT] = {
     {"TK90X 48K 60Hz",   7, 1, 4, 1, 1, 0, "TK90X.ROM",    "TK90X48.ROM"},
@@ -113,6 +114,9 @@ void state_clamp_inputs(MenuState *st) {
     if (st->joy1_b > 3) st->joy1_b = 0;
     if (st->joy1_b == 3 && st->input_map != 1) st->joy1_b = 0;
     st->psg_enable = st->psg_enable ? 1 : 0;
+    st->tape_sound = st->tape_sound ? 1 : 0;
+    st->turbo_mode = st->turbo_mode ? 1 : 0;
+    st->fast_tap = st->fast_tap ? 1 : 0;
 }
 
 void rom_clear_all(MenuState *st) {
@@ -124,6 +128,9 @@ void state_defaults(MenuState *st, uint8_t machine) {
     memset(st, 0, sizeof *st);
     st->machine = machine;
     st->psg_enable = profiles[machine].default_psg;
+    st->tape_sound = 1;
+    st->turbo_mode = 0;
+    st->fast_tap = 0;
     st->input_map = 0;
     st->joy1_b = 0;
     st->joy2_b = 0;
@@ -292,6 +299,7 @@ static uint8_t stream_file_to_sdram(const File *file, uint32_t base, uint32_t re
 uint8_t stage_and_commit(MenuState *st, void (*progress)(const char *msg)) {
     const Profile *p = &profiles[st->machine];
     uint8_t need_trdos = (st->media_kind == MEDIA_TRD);
+    uint8_t is_snap = (st->media_kind == MEDIA_SNA || st->media_kind == MEDIA_Z80);
     uint8_t disk_kind = 0;
     uint32_t tape_bytes = 0;
     uint8_t mask;
@@ -309,6 +317,8 @@ uint8_t stage_and_commit(MenuState *st, void (*progress)(const char *msg)) {
     } else if (st->media_kind == MEDIA_TRD) {
         if (st->media_file.size != TRD_EXACT_BYTES)
             return STAGE_ERR_TRD_SIZE;
+    } else if (is_snap && p->ram_size_id == 0) {
+        return STAGE_ERR_SNAP_PROFILE;
     }
 
     /* 1. Stage ROM slots into 0x030000..0x03FFFF. */
@@ -323,7 +333,7 @@ uint8_t stage_and_commit(MenuState *st, void (*progress)(const char *msg)) {
         }
     }
 
-    /* 2. Stage media (TAP or TRD, mutually exclusive). */
+    /* 2. Stage media (TAP, TRD, or direct-to-RAM snapshot). */
     if (st->media_kind == MEDIA_TAP) {
         if (progress) progress("Staging TAP...");
         if (!stream_file_to_sdram(&st->media_file, SDRAM_TAP_BASE, SDRAM_MEDIA_END))
@@ -336,6 +346,24 @@ uint8_t stage_and_commit(MenuState *st, void (*progress)(const char *msg)) {
             return STAGE_ERR_TRD_READ;
         tape_bytes = 0;
         disk_kind = 2;
+    } else if (is_snap) {
+        uint8_t sres;
+        if (progress) progress("Loading snapshot...");
+        /* Zero guest RAM before unpacking so unreferenced banks start clean. */
+        if (p->ram_size_id == 2) {
+            sdram_zero_region(0x000000UL, 0x014000UL);
+            sdram_zero_region(0x018000UL, 0x008000UL);
+        } else {
+            sdram_zero_region(0x000000UL, 0x004000UL);
+            sdram_zero_region(0x008000UL, 0x004000UL);
+        }
+        sres = snap_stage(&st->media_file, st->media_kind == MEDIA_Z80,
+                          p->ram_size_id == 2, p->paging_id == 3);
+        if (sres == SNAP_ERR_PROFILE) return STAGE_ERR_SNAP_PROFILE;
+        if (sres == SNAP_ERR_FORMAT) return STAGE_ERR_SNAP_FORMAT;
+        if (sres != SNAP_OK) return STAGE_ERR_SNAP_READ;
+        tape_bytes = 0;
+        disk_kind = 0;
     }
 
     /* 3. Persist state in 0x050000 so F12 returns to this setup. */
@@ -346,8 +374,12 @@ uint8_t stage_and_commit(MenuState *st, void (*progress)(const char *msg)) {
     boot_cfg_status = (uint8_t)((p->ram_size_id << 6) | (p->timing_id << 3) | p->paging_id);
     boot_profile_err = (uint8_t)((p->profile_id << 4) | mask);
     boot_options_diag = (uint8_t)((st->psg_enable << 7) | (disk_kind << 5) |
-                                  (st->input_map << 3) | (st->joy1_b << 1));
-    joy2_b_port = st->joy2_b;
+                                  (st->input_map << 3) | (st->joy1_b << 1) |
+                                  st->tape_sound);
+    joy2_b_port = (uint8_t)((is_snap ? 0x10 : 0) |
+                            (st->fast_tap ? 0x08 : 0) |
+                            (st->turbo_mode ? 0x04 : 0) |
+                            (st->joy2_b & 0x03));
     rom_set0 = (uint8_t)(st->machine + 1);
     rom_set1 = 0;
     tap_len0 = (uint8_t)tape_bytes;
@@ -355,16 +387,18 @@ uint8_t stage_and_commit(MenuState *st, void (*progress)(const char *msg)) {
     tap_len2 = (uint8_t)(tape_bytes >> 16);
     boot_diag_out = 0;
 
-    /* 5. Clear active guest RAM (clear screen bank 5 last). */
-    if (progress) progress("Clearing RAM...");
-    if (p->ram_size_id == 2) {
-        sdram_zero_region(0x000000UL, 0x014000UL); /* Banks 0..4 */
-        sdram_zero_region(0x018000UL, 0x008000UL); /* Banks 6..7 (incl. bank 7 screen) */
-    } else if (p->ram_size_id == 1) {
-        sdram_zero_region(0x000000UL, 0x004000UL); /* Bank 0 */
-        sdram_zero_region(0x008000UL, 0x004000UL); /* Bank 2 */
+    /* 5. Clear active guest RAM for non-snapshot boots (screen bank 5 last). */
+    if (!is_snap) {
+        if (progress) progress("Clearing RAM...");
+        if (p->ram_size_id == 2) {
+            sdram_zero_region(0x000000UL, 0x014000UL); /* Banks 0..4 */
+            sdram_zero_region(0x018000UL, 0x008000UL); /* Banks 6..7 */
+        } else if (p->ram_size_id == 1) {
+            sdram_zero_region(0x000000UL, 0x004000UL); /* Bank 0 */
+            sdram_zero_region(0x008000UL, 0x004000UL); /* Bank 2 */
+        }
+        sdram_zero_region(0x014000UL, 0x004000UL);     /* Bank 5 */
     }
-    sdram_zero_region(0x014000UL, 0x004000UL);     /* Bank 5 (screen + upper 8 KiB) */
 
     /* Read back one byte to drain SDRAM write pipeline before commit. */
     sdram_seek(0x017fffUL);
@@ -377,4 +411,83 @@ uint8_t stage_and_commit(MenuState *st, void (*progress)(const char *msg)) {
     /* Only reached if commit failed and the boot overlay stayed active. */
     last_boot_error = boot_profile_err;
     return STAGE_ERR_COMMIT;
+}
+
+static uint16_t crc16_update(uint16_t crc, const uint8_t *data, uint16_t len) {
+    while (len--) {
+        crc ^= (uint16_t)(*data++) << 8;
+        for (uint8_t b = 8; b; --b) {
+            crc = (crc & 0x8000) ? (uint16_t)((crc << 1) ^ 0x1021) : (uint16_t)(crc << 1);
+        }
+    }
+    return crc;
+}
+
+/* Copy a verified on-SD Z80 app from SDRAM 0x080000 to 0x6000 and jump to it.
+ * Lives in stage-1 scratch RAM at 0xF000 so it can safely overwrite MENU.BIN. */
+static void jump_app_trampoline(uint16_t payload_len) {
+    static const uint8_t tramp[] = {
+        0xf3,                         /* DI */
+        0x31, 0xff, 0xff,             /* LD SP, 0FFFFh */
+        0x3e, 0x00, 0xd3, 0xd6,       /* OUT (D6h), 00h */
+        0x3e, 0x00, 0xd3, 0xd7,       /* OUT (D7h), 00h */
+        0x3e, 0x08, 0xd3, 0xd8,       /* OUT (D8h), 08h -> SDRAM 0x080000 */
+        0x21, 0x00, 0x60,             /* LD HL, 6000h */
+        /* DE holds payload_len (set below before jump): */
+        0x11, 0x00, 0x00,             /* LD DE, payload_len (patched at +20,+21) */
+        /* loop (+22): */
+        0xdb, 0xd9,                   /* IN A, (D9h) */
+        0x77,                         /* LD (HL), A */
+        0x23,                         /* INC HL */
+        0x1b,                         /* DEC DE */
+        0x7a,                         /* LD A, D */
+        0xb3,                         /* OR E */
+        0x20, 0xf7,                   /* JR NZ, loop (-9) */
+        0xc3, 0x00, 0x60              /* JP 6000h */
+    };
+    uint8_t *dst = (uint8_t *)0xf000;
+    memcpy(dst, tramp, sizeof tramp);
+    dst[20] = (uint8_t)payload_len;
+    dst[21] = (uint8_t)(payload_len >> 8);
+    __asm
+        jp 0xf000
+    __endasm;
+}
+
+uint8_t run_sd_app(const File *file, void (*progress)(const char *msg)) {
+    uint32_t remaining;
+    uint16_t payload_len;
+    uint16_t crc = 0xffff;
+    uint8_t trailer[2];
+    uint8_t trailer_pos = 0;
+
+    if (file->dir || file->size < 3 || file->size > APP_MAX_BYTES) return 0;
+    if (!file_open(file)) return 0;
+    if (progress) progress("Loading SD app...");
+
+    payload_len = (uint16_t)(file->size - 2);
+    remaining = file->size;
+    sdram_seek(SDRAM_TAP_BASE);
+    while (remaining) {
+        uint16_t chunk = remaining > 512 ? 512 : (uint16_t)remaining;
+        uint16_t data_part;
+        if (file_next() != 1) return 0;
+        if (remaining > 2) {
+            data_part = (remaining - 2) < chunk ? (uint16_t)(remaining - 2) : chunk;
+            crc = crc16_update(crc, sector, data_part);
+            sdram_write_bytes(sector, data_part);
+            for (uint16_t i = data_part; i < chunk; ++i)
+                trailer[trailer_pos++] = sector[i];
+        } else {
+            for (uint16_t i = 0; i < chunk; ++i)
+                trailer[trailer_pos++] = sector[i];
+        }
+        remaining -= chunk;
+    }
+
+    if (trailer_pos != 2) return 0;
+    if (((uint16_t)trailer[0] | ((uint16_t)trailer[1] << 8)) != crc) return 0;
+
+    jump_app_trampoline(payload_len);
+    return 1;
 }

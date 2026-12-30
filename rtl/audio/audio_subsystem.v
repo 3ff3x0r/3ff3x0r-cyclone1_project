@@ -3,6 +3,7 @@ module audio_subsystem (
     input  wire       rst_n,
     input  wire       guest_reset_n,
     input  wire       cfg_psg_enable,
+    input  wire       cfg_tape_sound,
     input  wire       ce_psg,
     input  wire       ay_req,
     input  wire [1:0] ay_op,
@@ -35,6 +36,9 @@ module audio_subsystem (
     wire [8:0] ay_l = {1'b0, psg_a} + {1'b0, psg_b};
     wire [8:0] ay_r = {1'b0, psg_c} + {1'b0, psg_b};
     wire unused_ay_lsb = &{ay_l[3:0], ay_r[3:0]};
+    wire tape_mon = cfg_tape_sound && tap_ear_valid && tap_ear_bit;
+    wire [6:0] mix_l = {1'b0, beeper_bit, ay_l[8:4]} + (tape_mon ? 7'd16 : 7'd0);
+    wire [6:0] mix_r = {1'b0, beeper_bit, ay_r[8:4]} + (tape_mon ? 7'd16 : 7'd0);
     always @(posedge clk_sys or negedge rst_n) begin
         if (!rst_n) begin
             audio_l <= 0;
@@ -43,8 +47,8 @@ module audio_subsystem (
             audio_l <= 0;
             audio_r <= 0;
         end else begin
-            audio_l <= mic_record ? {6{mic_bit}} : {beeper_bit, ay_l[8:4]};
-            audio_r <= {beeper_bit, ay_r[8:4]};
+            audio_l <= mic_record ? {6{mic_bit}} : (mix_l[6] ? 6'd63 : mix_l[5:0]);
+            audio_r <= mix_r[6] ? 6'd63 : mix_r[5:0];
         end
     end
 endmodule

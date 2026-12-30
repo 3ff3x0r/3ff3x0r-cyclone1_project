@@ -119,7 +119,7 @@ def check_map_ram(map_text: str, data_loc: int) -> tuple[int, int]:
 
 def main():
     flags = ["-mz80", "--opt-code-size"]
-    modules = ("fat", "ui", "tools", "stage", "menu")
+    modules = ("fat", "ui", "tools", "snap", "stage", "menu")
     with tempfile.TemporaryDirectory() as tmp:
         build = Path(tmp)
         (build / "menu_start.s").write_text(START)

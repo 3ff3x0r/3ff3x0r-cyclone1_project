@@ -5,16 +5,21 @@
 #include "fat.h"
 
 #define PROFILE_COUNT 9
+#define PROFILE_48K   3
+#define PROFILE_128K  5
 #define PROFILE_PENTAGON 8
 
 #define ROM_SLOT_SIZE 16384UL
 #define TAP_MAX_BYTES 524288UL
 #define TRD_EXACT_BYTES 655360UL
+#define APP_MAX_BYTES 36864UL
 
 enum {
     MEDIA_NONE = 0,
     MEDIA_TAP = 1,
-    MEDIA_TRD = 2
+    MEDIA_TRD = 2,
+    MEDIA_SNA = 3,
+    MEDIA_Z80 = 4
 };
 
 enum {
@@ -27,6 +32,9 @@ enum {
     STAGE_ERR_TRD_SIZE,
     STAGE_ERR_TRD_READ,
     STAGE_ERR_TRD_PROFILE,
+    STAGE_ERR_SNAP_FORMAT,
+    STAGE_ERR_SNAP_READ,
+    STAGE_ERR_SNAP_PROFILE,
     STAGE_ERR_COMMIT
 };
 
@@ -51,10 +59,13 @@ typedef struct {
 typedef struct {
     uint8_t machine;       /* Index into profiles[] */
     uint8_t psg_enable;    /* 0 or 1 */
+    uint8_t tape_sound;    /* 0 = silent, 1 = classic audible tape loading */
+    uint8_t turbo_mode;    /* 0 = normal 3.5 MHz, 1 = turbo */
+    uint8_t fast_tap;      /* 0 = classic 1x TAP, 1 = fast turbo TAP */
     uint8_t input_map;     /* 0 dual IF2, 1 P1 Kempston + P2 IF2, 2 keyboard */
     uint8_t joy1_b;        /* 0 off, 1 Space, 2 Sym, 3 Kempston B2 (map 1 only) */
     uint8_t joy2_b;        /* 0 off, 1 Space, 2 Sym */
-    uint8_t media_kind;    /* MEDIA_NONE, MEDIA_TAP, MEDIA_TRD */
+    uint8_t media_kind;    /* MEDIA_NONE..MEDIA_Z80 */
     File media_file;
     RomSlot roms[4];
 } MenuState;
@@ -77,5 +88,9 @@ uint8_t rom_valid_mask(const MenuState *st);
 const char *rom_slot_label(const MenuState *st, uint8_t slot);
 
 uint8_t stage_and_commit(MenuState *st, void (*progress)(const char *msg));
+
+/* Stage, CRC-verify, and launch an on-SD modular Z80 app from /APPS at 0x6000.
+ * Returns 0 on failure (size, read, or CRC error); never returns on success. */
+uint8_t run_sd_app(const File *file, void (*progress)(const char *msg));
 
 #endif

@@ -1,4 +1,6 @@
-module core_subsystem (
+module core_subsystem #(
+    parameter [2:0] OVERLAY_TIMING_ID = 3'd0
+) (
     input  wire        clk_sys,
     input  wire        clk_cpu,
     input  wire        rst_n,
@@ -16,10 +18,15 @@ module core_subsystem (
     input  wire [1:0]  cfg_input_map_id,
     input  wire [1:0]  cfg_joy1_b_map,
     input  wire [1:0]  cfg_joy2_b_map,
+    input  wire        cfg_turbo,
+    input  wire        cfg_fast_tap,
+    input  wire        cfg_snap_boot,
+    input  wire        tap_playing,
     input  wire        ce_cpu,
     input  wire        ce_ula,
     input  wire        ce_psg,
     output wire        psg_ce,
+    output wire        cpu_tstate_ce,
 
     input  wire        mem_ready,
     output wire        cpu_mem_req,
@@ -83,9 +90,9 @@ module core_subsystem (
     reg  [2:0] timing_id;
     always @(posedge clk_sys or negedge rst_n) begin
         if (!rst_n)
-            timing_id <= 3'd0;
+            timing_id <= OVERLAY_TIMING_ID;
         else
-            timing_id <= cfg_valid && !boot_overlay ? cfg_timing_id : 3'd0;
+            timing_id <= cfg_valid && !boot_overlay ? cfg_timing_id : OVERLAY_TIMING_ID;
     end
     wire is_plus3 = cfg_paging_id == 3'd3;
     wire is_tk = timing_id == 3'd3 || timing_id == 3'd4;
@@ -168,11 +175,15 @@ module core_subsystem (
     reg read_pending;
     reg read_done;
     reg [7:0] read_data;
-    wire guest_access = guest_on && mapped && (mem_read || (mem_write && ula_bus_is_ram));
+    reg snap_overlay;
+    reg turbo_active;
+    wire snap_read_ok = snap_overlay && mem_read && !mem_write && (addr[15:8] == 8'h00);
+    wire guest_mapped = mapped || snap_read_ok;
+    wire guest_access = guest_on && (snap_read_ok || (mapped && (mem_read || (mem_write && ula_bus_is_ram))));
     wire boot_access = cpu_on && boot_overlay && (strobed_read || mem_write || io_cycle);
     assign cpu_mem_req = guest_access && !access_taken && !read_pending;
-    assign cpu_mem_addr = physical_addr;
-    assign cpu_mem_we = cpu_mem_req && mem_write;
+    assign cpu_mem_addr = snap_read_ok ? {14'h04a0, addr[7:0]} : physical_addr;
+    assign cpu_mem_we = cpu_mem_req && mem_write && !snap_read_ok;
     assign cpu_mem_wdata = cpu_DO;
     assign boot_bus_req = boot_req_r;
     assign boot_bus_io = boot_io_r;
@@ -183,6 +194,21 @@ module core_subsystem (
     wire boot_take = boot_bus_req && boot_bus_ready;
     wire response_available = access_taken && read_pending && cpu_mem_rvalid;
     wire live_response = guest_access && response_available;
+
+    always @(posedge clk_sys or negedge rst_n) begin
+        if (!rst_n) begin
+            snap_overlay <= 1'b0;
+            turbo_active <= 1'b0;
+        end else begin
+            if (!guest_reset_n || boot_overlay)
+                snap_overlay <= cfg_valid && cfg_snap_boot;
+            else if (snap_overlay && live_response && (addr == 16'h00fd))
+                snap_overlay <= 1'b0;
+
+            turbo_active <= guest_on && !snap_overlay &&
+                            (cfg_turbo || (cfg_fast_tap && tap_playing));
+        end
+    end
 
     always @(posedge clk_sys or negedge rst_n) begin
         if (!rst_n) begin
@@ -238,8 +264,8 @@ module core_subsystem (
     // ce_cpu is the positive half of T80pa's bus clock. The interleaved
     // ULA tick provides its negative half. Suppressing a half keeps the
     // phase pending and omits whole T-states from CPU time only.
-    wire pos_phase = ce_cpu && !cpu_high;
-    wire neg_phase = ce_ula && !ce_cpu && cpu_high;
+    wire pos_phase = (turbo_active ? 1'b1 : ce_cpu) && !cpu_high;
+    wire neg_phase = (turbo_active ? 1'b1 : (ce_ula && !ce_cpu)) && cpu_high;
     wire hold_idle = !bus_busy && (cpu_quiesce || (!boot_overlay && (!cfg_valid || !mem_ready)));
     wire cpu_clock_run = phase_ready && !hold_idle;
     assign cpu_quiesced = cpu_quiesce && (!cpu_on || !bus_busy) &&
@@ -249,9 +275,10 @@ module core_subsystem (
 
     // For memory, the address/strobe identify T1 before the next positive
     // edge. For I/O, IORQ starts at T2 and the saved T1 slot is still available.
-    wire mem_delay = memory_cycle && (mem_wait != 3'd0 ||
+    wire mem_delay = !turbo_active && memory_cycle && (mem_wait != 3'd0 ||
                      (!mem_checked && bus_contended && delay_now != 3'd0));
-    wire io_ula_enabled = guest_on && (ula_contend_id == 3'd1 || ula_contend_id == 3'd2 || is_tk);
+    wire io_ula_enabled = guest_on && !turbo_active &&
+                          (ula_contend_id == 3'd1 || ula_contend_id == 3'd2 || is_tk);
     wire io_early = io_stage == 3'd0 && bus_contended && delay_prev != 3'd0;
     wire io_late = io_stage < 3'd4 &&
                    (io_stage < 3'd2 ? (!addr[0] || bus_contended) : (addr[0] && bus_contended));
@@ -265,7 +292,7 @@ module core_subsystem (
     wire mem_read_due = mem_read && pos_phase && mem_age == 2'd1;
     wire mem_write_due = mem_write && neg_phase && mem_age == 2'd1;
     wire mem_result_ready = read_done || response_available;
-    wire late_read = guest_on && mapped && mem_read_due && !mem_result_ready;
+    wire late_read = guest_on && guest_mapped && mem_read_due && !mem_result_ready;
     wire late_write = guest_access && mem_write_due && !access_taken &&
                       (read_pending || !cpu_mem_accept);
     // Only the positive phase has a read deadline. While guest I/O is
@@ -274,6 +301,7 @@ module core_subsystem (
     assign mem_ce_n = phase_ready && neg_phase && !late_write && !hold_idle && !boot_wait;
     assign cpu_ce_p = cpu_clock_run && pos_phase && !mem_delay && !boot_wait && !late_read;
     assign cpu_ce_n = neg_ready && !hold_idle && !boot_wait;
+    assign cpu_tstate_ce = cpu_ce_p && guest_on;
     assign io_done = guest_on && io_cycle && neg_ready && io_age == 2'd2;
 
     always @(posedge clk_sys or negedge rst_n) begin
@@ -297,7 +325,7 @@ module core_subsystem (
             else if (cpu_ce_n && io_age != 2'd3)
                 io_age <= io_age + 2'd1;
 
-            if ((late_read || late_write) && !mem_delay)
+            if ((late_read || late_write) && !mem_delay && !turbo_active)
                 cpu_mem_deadline_miss <= 1'b1;
         end
     end
@@ -348,10 +376,10 @@ module core_subsystem (
 
     wire boot_read = cpu_on && boot_overlay && (strobed_read || (io_cycle && wr_n));
     wire guest_mem_read = guest_on && mem_read;
-    wire mapped_read = guest_mem_read && mapped;
+    wire mapped_read = guest_mem_read && guest_mapped;
     wire live_data = mapped_read && response_available;
     wire saved_data = read_done && (boot_read || (mapped_read && !response_available));
-    wire float_data = guest_mem_read && !mapped && !is_plus3;
+    wire float_data = guest_mem_read && !guest_mapped && !is_plus3;
     wire port_data = guest_on && !mem_read && io_cycle && wr_n;
 
     // The read sources are mutually exclusive. An idle bus reads as FF.
@@ -364,7 +392,7 @@ module core_subsystem (
         .clk_sys(clk_sys), .clk_cpu(clk_cpu), .rst_n(rst_n), .run(cpu_on),
         .advance(cpu_ce_p || cpu_ce_n), .phase_pos(pos_phase),
         .phase_ready(phase_ready), .phase_pending(phase_pending),
-        .int_n(boot_overlay || ula_int_n), .m1_n(m1_n), .mreq_n(mreq_n),
+        .int_n(boot_overlay || snap_overlay || ula_int_n), .m1_n(m1_n), .mreq_n(mreq_n),
         .iorq_n(iorq_n), .rd_n(rd_n), .wr_n(wr_n), .rfsh_n(rfsh_n), .addr(addr),
         .data_in(cpu_DI), .data_out(cpu_DO), .read_on_neg(read_on_neg),
         .strobed_memory(strobed_memory), .strobed_read(strobed_read),

@@ -105,6 +105,11 @@ iverilog -g2012 -s spectrum_top_tb -o "$build/spectrum_top.vvp" \
     rtl/core/tb/cpu_clock_model.v rtl/top/tb/spectrum_top_tb.v
 vvp -N "$build/spectrum_top.vvp" "+cpu_align=${CPU_ALIGNMENT:-0}"
 
+iverilog -g2012 -s phase1_2_tb -o "$build/phase1_2.vvp" \
+    "${rtl[@]}" "$build/cpu_netlist.v" rtl/memory/tb/sdram_x16_model.v \
+    rtl/core/tb/cpu_clock_model.v rtl/top/tb/phase1_2_tb.v
+vvp -N "$build/phase1_2.vvp"
+
 # Compile the long raw-SD boot in Verilator to run at production clock ratios.
 verilator --binary --timing --top-module sd_boot_tk90x_tb --Mdir "$build/sd_boot" -j 4 \
     -Wno-TIMESCALEMOD -Wno-WIDTH -Wno-ZERODLY \

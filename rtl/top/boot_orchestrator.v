@@ -27,6 +27,10 @@ module boot_orchestrator #(
     input  wire [1:0]  pending_input_map_id,
     input  wire [1:0]  pending_joy1_b_map,
     input  wire [1:0]  pending_joy2_b_map,
+    input  wire        pending_tape_sound,
+    input  wire        pending_turbo,
+    input  wire        pending_fast_tap,
+    input  wire        pending_snap_boot,
 
     // Boot commit handshake (E <-> A)
     input  wire        boot_commit_valid,
@@ -51,6 +55,10 @@ module boot_orchestrator #(
     output reg  [1:0]  cfg_input_map_id,
     output reg  [1:0]  cfg_joy1_b_map,
     output reg  [1:0]  cfg_joy2_b_map,
+    output reg         cfg_tape_sound,
+    output reg         cfg_turbo,
+    output reg         cfg_fast_tap,
+    output reg         cfg_snap_boot,
 
     // Ownership, quiesce, and reset controls
     (* maxfan = 24 *) output reg boot_overlay,
@@ -203,6 +211,10 @@ module boot_orchestrator #(
             cfg_input_map_id   <= 2'd0;
             cfg_joy1_b_map     <= 2'd0;
             cfg_joy2_b_map     <= 2'd0;
+            cfg_tape_sound     <= 1'b0;
+            cfg_turbo          <= 1'b0;
+            cfg_fast_tap       <= 1'b0;
+            cfg_snap_boot      <= 1'b0;
             boot_overlay       <= 1'b1;
             sd_owner_boot      <= 1'b1;
             cpu_reset_n        <= 1'b0;
@@ -356,6 +368,10 @@ module boot_orchestrator #(
                         cfg_input_map_id   <= pending_input_map_id;
                         cfg_joy1_b_map     <= pending_joy1_b_map;
                         cfg_joy2_b_map     <= pending_joy2_b_map;
+                        cfg_tape_sound     <= pending_tape_sound;
+                        cfg_turbo          <= pending_turbo;
+                        cfg_fast_tap       <= pending_fast_tap;
+                        cfg_snap_boot      <= pending_snap_boot;
                         cfg_valid          <= 1'b1;
                         boot_overlay       <= 1'b0;
                         sd_owner_boot      <= 1'b0;
@@ -392,6 +408,7 @@ module boot_orchestrator #(
                     if (cpu_quiesced && media_idle && mem_idle) begin
                         cpu_reset_n   <= 1'b0;
                         guest_reset_n <= 1'b0;
+                        cfg_snap_boot <= 1'b0;
                         cpu_quiesce   <= 1'b0;
                         media_quiesce <= 1'b0;
                         state         <= ST_GUEST_RELEASE;
