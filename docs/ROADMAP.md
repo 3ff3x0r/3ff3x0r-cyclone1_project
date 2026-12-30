@@ -58,10 +58,10 @@ To maximize room on the EP1C12 for high-value Phase 5 **Next-Lite** features, fo
   - When enabled and `tap_ear_valid` is asserted, mix a comfortable monitor level of `tap_ear_bit` into `audio_l`/`audio_r` in `rtl/audio/audio_subsystem.v` so real-time `LOAD ""` plays the classic tape loading song on J11.
 - **1.3 LE cleanup — Reuse single main ULA for `boot_overlay` (`-147 LEs`, `0 M4K`):** *(Implemented & timing-closed in `6506dbd`, reclaiming `-154 LEs` net across Phase 1+2)*
   - Eliminate the duplicate `spectrum_ula:gen_boot_raster.ula` (`147 LEs`) by muxing the main guest `ula` inputs during `boot_overlay`.
-- **1.4 Master audio volume control (`~15–25 LEs`, `0 M4K`) *(Bench wishlist)*:**
-  - Add an OCM-style output attenuator in `rtl/audio/audio_subsystem.v` (e.g., `100% / 75% / 50% / 25% / 12% / Mute`) controllable both in `Settings and tools` and live via dedicated PS/2 hotkeys (`PgUp`/`PgDn` or `F7`/`F8`, avoiding Spectrum matrix keys) so unamplified/dumb speakers on J11 can be tamed on the fly.
-- **1.5 Smart multi-load TAP pause/continue (`~20–30 LEs`, `0 M4K`) *(Bench wishlist)*:**
-  - `F9` already toggles Play/Pause without rewinding; add a configurable `TAP auto-pause` option (`Off / After block` or `After data block`) in `tap_player.v` + `Settings and tools` so multi-load games like *Cubix* automatically pause at the end of a loaded stage/block until the user presses `F9` to resume (plus optional subtle audio/border feedback on Play/Pause).
+- **1.4 Master audio volume control (`~20 LEs`, `0 M4K`) *(Implemented & timing-closed in `4416918`)*:**
+  - Pipelined output attenuator in `rtl/audio/audio_subsystem.v` (`Mute / 12% / 25% / 50% / 75% / 100%`) controllable both in `Settings and tools` (defaults to `50%` for dumb speakers) and live via `PgUp`/`PgDn` PS/2 hotkeys.
+- **1.5 Smart multi-load TAP pause/continue (`~10 LEs`, `0 M4K`) *(Implemented & timing-closed in `4416918`)*:**
+  - `F9` toggles Play/Pause without rewinding; configurable `TAP pause` (`Manual F9` / `Auto data`) in `tap_player.v` + `Settings and tools` plays straight through 19-byte `0x00` ROM headers and automatically pauses after data/stage blocks until `F9` is pressed.
 - **Exit criteria:** Bench log complete, tape sound toggle, volume control, and multi-load TAP pause verified on J11, all automated suites + Quartus 85.909 MHz timing pass.
 
 ---
