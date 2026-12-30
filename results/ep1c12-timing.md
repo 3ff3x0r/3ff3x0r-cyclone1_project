@@ -40,10 +40,13 @@ The configured video profile is TK90X 60 Hz. Bench checks are pending for measur
 
 ## Physical menu & TAP test on 30 December 2026
 
-The board owner confirmed initial boot of `ep1c12-menu-d3995e0.pof` with `MENU.BIN` on the FAT16 SD card and TAP loading on physical TRHMSX hardware.
+The board owner confirmed boot of `ep1c12-menu-d3995e0.pof` with `MENU.BIN` on the FAT16 SD card on physical TRHMSX hardware:
+- **Confirmed working:** Startup menu, FAT16 browsing, `.TAP` loading, *Cubix* (128K + AY PSG audio), TR-DOS (Pentagon 128 + `.TRD`), Settings, and Joystick.
 
-Known kinks logged for follow-up:
+Known kinks & bench wishlist items logged for follow-up:
 - **No audible tape loading sound:** `rtl/audio/audio_subsystem.v` routes `tap_ear_bit` only to port `FEh` (`ear_bit`) and does not mix a monitor level into `audio_l`/`audio_r`. **Fixed in `6506dbd` on `feature/phase1-2-audio-snap-turbo`** (selectable `Tape sound: On/Off` in Settings, default `On`).
+- **Multi-load TAP auto-pause (wishlist):** `F9` already toggles Play/Pause in place, but multi-load `.TAP` titles (*Cubix*) auto-advance after the 1-second gap; add an optional **auto-pause after block** mode in `tap_player.v`.
+- **Master speaker volume control (wishlist):** Full-scale 6-bit DAC output is loud on dumb speakers without a volume knob; add OCM-style master volume control (Settings + live PS/2 hotkeys) in `audio_subsystem.v`.
 
 ## Timing-closed Phase 1 + Phase 2 build (`6506dbd`, `feature/phase1-2-audio-snap-turbo`)
 

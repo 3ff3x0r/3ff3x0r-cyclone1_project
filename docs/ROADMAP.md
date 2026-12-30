@@ -16,10 +16,15 @@ This document is the authoritative engineering roadmap for the TRHMSX Cyclone I 
 | **M1 · Raw-SD TK90X boot** | Complete | `c8d6e25` (`tk90x-m1-board-boot`) | Physical TK90X 60 Hz ROM boot confirmed on TRHMSX (28 Dec 2026). |
 | **M2 · FAT16/32 Menu, 9 Profiles, TAP & Beta Disk** | **Board testing** | `d3995e0` (`spectrum-m2-menu-d3995e0`) | Stage-1 FAT16/32 boot ROM + stage-2 `MENU.BIN`, 9 profiles, `.TAP`, read-only Pentagon `.TRD`. Timing-closed (`+0.186 ns` WNS / `0.000 ns` TNS). Initial menu boot & `.TAP` load confirmed on TRHMSX (30 Dec 2026). |
 
-### Current Blockers (Gate to Phase 2)
+### Current Blockers & Logged Bench Findings
 
-1. **Physical TRHMSX bench sign-off:** Validate all 9 profiles (16K, 48K, 128K, +2, +2A all-RAM, TK90X 50/60 Hz, Pentagon 128 + TR-DOS `.TRD`), VGA 50/60 Hz LCD/CRT sync, dual 2-button joysticks, AY-3-8912 audio, and lower-4-MiB SDRAM soak.
-2. **Known kink #1 — Silent tape loading:** `rtl/audio/audio_subsystem.v` currently routes `tap_ear_bit` only to port `FEh` (`ear_bit`), leaving real-time `LOAD ""` silent on J11. Scheduled for Phase 1.
+1. **Physical TRHMSX bench validation (in progress — 30 Dec 2026):**
+   - **Confirmed working on M2 (`d3995e0`):** Startup menu, FAT16 SD browsing, `.TAP` loading, *Cubix* (128K + AY sound), TR-DOS (Pentagon 128 + `.TRD`), Settings, and Joystick.
+   - **Remaining shallow/untested areas:** Remaining profiles (16K, +2, +2A all-RAM, TK90X 50 Hz), dual 2-button joystick port 2, and long-run SDRAM soak.
+2. **Logged kinks & hardware wishlist items from bench testing:**
+   - **Kink #1 — Silent tape loading:** Fixed in `6506dbd` on `feature/phase1-2-audio-snap-turbo` (`Tape sound: On/Off` in Settings, default `On`).
+   - **Wishlist #1 — Multi-load TAP pause/continue ergonomics:** `F9` already toggles Play/Pause in place, but multi-load games (e.g., *Cubix* loading story/music then stages) only pause 1 s between blocks in `.TAP` streams and can overrun the next block if `F9` isn't hit immediately. Add an optional **TAP auto-pause between blocks** (and/or pause cue) so multi-load classical loading stops cleanly until `F9` is pressed again.
+   - **Wishlist #2 — Master audio volume control:** Attached dumb speakers without a physical knob can be very loud at full 6-bit DAC scale. Add OCM-style **master volume control** (persistent setting + live PS/2 hotkeys).
 
 ### EP1C12Q240C8 Resource Budget (`d3995e0` Fitter Baseline)
 
@@ -51,9 +56,13 @@ To maximize room on the EP1C12 for high-value Phase 5 **Next-Lite** features, fo
 - **1.2 Classic tape-loading audio toggle (`~10 LEs`, `0 M4K`):**
   - Add a persistent `Tape sound` (ON/OFF) option in `Settings and tools` (`MenuState` + `boot_options_diag` / `joy2_b_port` free bit).
   - When enabled and `tap_ear_valid` is asserted, mix a comfortable monitor level of `tap_ear_bit` into `audio_l`/`audio_r` in `rtl/audio/audio_subsystem.v` so real-time `LOAD ""` plays the classic tape loading song on J11.
-- **1.3 LE cleanup — Reuse single main ULA for `boot_overlay` (`-147 LEs`, `0 M4K`):**
+- **1.3 LE cleanup — Reuse single main ULA for `boot_overlay` (`-147 LEs`, `0 M4K`):** *(Implemented & timing-closed in `6506dbd`, reclaiming `-154 LEs` net across Phase 1+2)*
   - Eliminate the duplicate `spectrum_ula:gen_boot_raster.ula` (`147 LEs`) by muxing the main guest `ula` inputs during `boot_overlay`.
-- **Exit criteria:** Bench log complete, tape sound toggle verified on J11, all automated suites + Quartus 85.909 MHz timing pass.
+- **1.4 Master audio volume control (`~15–25 LEs`, `0 M4K`) *(Bench wishlist)*:**
+  - Add an OCM-style output attenuator in `rtl/audio/audio_subsystem.v` (e.g., `100% / 75% / 50% / 25% / 12% / Mute`) controllable both in `Settings and tools` and live via dedicated PS/2 hotkeys (`PgUp`/`PgDn` or `F7`/`F8`, avoiding Spectrum matrix keys) so unamplified/dumb speakers on J11 can be tamed on the fly.
+- **1.5 Smart multi-load TAP pause/continue (`~20–30 LEs`, `0 M4K`) *(Bench wishlist)*:**
+  - `F9` already toggles Play/Pause without rewinding; add a configurable `TAP auto-pause` option (`Off / After block` or `After data block`) in `tap_player.v` + `Settings and tools` so multi-load games like *Cubix* automatically pause at the end of a loaded stage/block until the user presses `F9` to resume (plus optional subtle audio/border feedback on Play/Pause).
+- **Exit criteria:** Bench log complete, tape sound toggle, volume control, and multi-load TAP pause verified on J11, all automated suites + Quartus 85.909 MHz timing pass.
 
 ---
 
