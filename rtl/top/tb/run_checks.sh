@@ -56,21 +56,38 @@ rtl=(
     rtl/audio/ay_3_8912.v
     rtl/storage/boot_sd_bridge.v
     rtl/storage/boot_loader_regs.v
+    rtl/storage/epcs_asmi_bridge.v
     rtl/storage/sd_spi_reader.v
     rtl/media/tap_player.v
     rtl/media/beta_disk.v
 )
 
+cat > "$build/cyclone_asmiblock.v" <<'VERILOG'
+(* blackbox *)
+module cyclone_asmiblock (
+    input  wire dclkin,
+    input  wire scein,
+    input  wire sdoin,
+    input  wire oe,
+    output wire data0out
+);
+    wire unused = &{1'b0, dclkin, scein, sdoin, oe};
+    assign data0out = 1'b1;
+endmodule
+VERILOG
+
 # 3. Verilator Verilog-2001 lint across the full hierarchy
 verilator --lint-only -Wall --language 1364-2001 --top-module spectrum_top \
-    "${rtl[@]}" "$build/spectrum_cpu.v"
+    "${rtl[@]}" "$build/spectrum_cpu.v" "$build/cyclone_asmiblock.v"
 verilator --lint-only -Wall --language 1364-2001 --top-module spectrum_top \
-    "-GUSE_INTERNAL_LOADER_REGS=1'b1" "${rtl[@]}" "$build/spectrum_cpu.v"
-printf 'PASS spectrum_top Verilog-2001 lint (external and internal loader)\n'
+    "-GUSE_INTERNAL_LOADER_REGS=1'b1" "${rtl[@]}" "$build/spectrum_cpu.v" "$build/cyclone_asmiblock.v"
+verilator --lint-only -Wall --language 1364-2001 --top-module spectrum_top \
+    "-GUSE_INTERNAL_LOADER_REGS=1'b1" "-GEPCS_SIM_MODEL=1'b1" "${rtl[@]}" "$build/spectrum_cpu.v"
+printf 'PASS spectrum_top Verilog-2001 lint (external/internal loader, EPCS SIM=0/1)\n'
 
 # 4. Yosys full-system structural check (zero loops, zero latches)
 yosys -q -p "
-    read_verilog ${rtl[*]} $build/cpu_netlist.v;
+    read_verilog ${rtl[*]} $build/cpu_netlist.v $build/cyclone_asmiblock.v;
     hierarchy -check -top spectrum_top -chparam USE_INTERNAL_LOADER_REGS 1;
     proc; flatten; opt;
     check -assert;
@@ -109,6 +126,11 @@ iverilog -g2012 -s phase1_2_tb -o "$build/phase1_2.vvp" \
     "${rtl[@]}" "$build/cpu_netlist.v" rtl/memory/tb/sdram_x16_model.v \
     rtl/core/tb/cpu_clock_model.v rtl/top/tb/phase1_2_tb.v
 vvp -N "$build/phase1_2.vvp"
+
+iverilog -g2012 -s phase3_epcs_tb -o "$build/phase3_epcs.vvp" \
+    "${rtl[@]}" "$build/cpu_netlist.v" rtl/memory/tb/sdram_x16_model.v \
+    rtl/core/tb/cpu_clock_model.v rtl/top/tb/phase3_epcs_tb.v
+vvp -N "$build/phase3_epcs.vvp"
 
 # Compile the long raw-SD boot in Verilator to run at production clock ratios.
 verilator --binary --timing --top-module sd_boot_tk90x_tb --Mdir "$build/sd_boot" -j 4 \

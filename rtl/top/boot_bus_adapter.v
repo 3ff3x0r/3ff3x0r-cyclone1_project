@@ -23,6 +23,10 @@ module boot_bus_adapter #(
     input  wire        loader_regs_ready,
     input  wire [7:0]  loader_regs_rdata,
 
+    // EPCS4 ASMI bridge I/O response (port F1h)
+    input  wire        epcs_ready,
+    input  wire [7:0]  epcs_rdata,
+
     // Fabric memory client (muxed onto cpu_mem_* while boot_overlay=1)
     output wire        boot_mem_req,
     input  wire        boot_mem_accept,
@@ -52,6 +56,7 @@ module boot_bus_adapter #(
     wire is_loader_io = is_io &&
                         ((boot_bus_addr[7:0] >= 8'hd6 && boot_bus_addr[7:0] <= 8'hde) ||
                          (boot_bus_addr[7:0] >= 8'he0 && boot_bus_addr[7:0] <= 8'hf0));
+    wire is_epcs_io  = is_io && (boot_bus_addr[7:0] == 8'hf1);
     wire is_rom      = is_mem && (boot_bus_addr[15:12] == 4'h0);
     wire is_bank5    = is_mem && (boot_bus_addr[15:13] == 3'b010);
     wire is_lram     = is_mem && (boot_bus_addr >= 16'h6000);
@@ -104,6 +109,9 @@ module boot_bus_adapter #(
                 end else if (is_loader_io) begin
                     boot_bus_ready = loader_regs_ready;
                     boot_bus_rdata = loader_regs_rdata;
+                end else if (is_epcs_io) begin
+                    boot_bus_ready = epcs_ready;
+                    boot_bus_rdata = epcs_rdata;
                 end else begin
                     boot_bus_ready = 1'b1;
                     boot_bus_rdata = 8'hff;

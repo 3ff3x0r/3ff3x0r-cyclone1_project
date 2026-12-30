@@ -37,7 +37,9 @@ module sd_boot_tk90x_tb;
     wire [7:0] boot_error;
 
     spectrum_top #(
-        .BOOT_ROM_FILE("firmware/boot_raw_tk90x.hex"), .USE_INTERNAL_LOADER_REGS(1'b1)
+        .BOOT_ROM_FILE("firmware/boot_raw_tk90x.hex"),
+        .USE_INTERNAL_LOADER_REGS(1'b1),
+        .EPCS_SIM_MODEL(1'b1)
     ) dut (
         .clk_sys(clk_sys), .clk_cpu(clk_cpu), .rst_n(rst_n), .clk_vga(clk_sys), .rst_vga_n(rst_n),
         .sdram_cke(sdram_cke), .sdram_cs_n(sdram_cs_n), .sdram_ras_n(sdram_ras_n),

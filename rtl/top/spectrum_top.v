@@ -2,7 +2,8 @@ module spectrum_top #(
     parameter integer CLK_SYS_HZ = 85909080,
     parameter BOOT_ROM_FILE = "",
     parameter [14:0] ROM_SLOT_BYTES = 15'd16384,
-    parameter USE_INTERNAL_LOADER_REGS = 1'b0
+    parameter USE_INTERNAL_LOADER_REGS = 1'b0,
+    parameter [0:0] EPCS_SIM_MODEL = 1'b0
 ) (
     input  wire        clk_sys,
     input  wire        clk_cpu,
@@ -301,6 +302,13 @@ module spectrum_top #(
     wire [7:0]  sd_bridge_rdata;
     wire        loader_regs_ready;
     wire [7:0]  loader_regs_rdata;
+    wire        epcs_ready;
+    wire [7:0]  epcs_rdata;
+    wire        epcs_sim_dclk;
+    wire        epcs_sim_sce_n;
+    wire        epcs_sim_sdo;
+    wire        epcs_sim_oe_n;
+    wire        epcs_sim_data0 = 1'b1;
 
     wire        sd_blk_req, sd_blk_ready, sd_blk_we;
     wire [31:0] sd_blk_lba;
@@ -385,7 +393,8 @@ module spectrum_top #(
         1'b0, cfg_profile_id, cfg_ram_size_id, cfg_rom_set_id, cfg_vol_preset,
         tap_playing, tap_rd_offset[31:19], mic_out,
         disk_motor,
-        sd_blk_tx_ready
+        sd_blk_tx_ready,
+        epcs_sim_dclk, epcs_sim_sce_n, epcs_sim_sdo, epcs_sim_oe_n
     };
 
     boot_orchestrator #(
@@ -448,6 +457,8 @@ module spectrum_top #(
         .sd_bridge_ready(sd_bridge_ready), .sd_bridge_rdata(sd_bridge_rdata),
         .loader_regs_ready(USE_INTERNAL_LOADER_REGS ? loader_regs_ready : 1'b1),
         .loader_regs_rdata(USE_INTERNAL_LOADER_REGS ? loader_regs_rdata : 8'hff),
+        .epcs_ready(USE_INTERNAL_LOADER_REGS ? epcs_ready : 1'b1),
+        .epcs_rdata(USE_INTERNAL_LOADER_REGS ? epcs_rdata : 8'hff),
         .boot_mem_req(boot_mem_req), .boot_mem_accept(boot_mem_accept),
         .boot_mem_addr(boot_mem_addr), .boot_mem_we(boot_mem_we),
         .boot_mem_wdata(boot_mem_wdata),
@@ -496,6 +507,21 @@ module spectrum_top #(
         .boot_commit_ready(boot_commit_ready), .boot_commit_done(boot_commit_done),
         .boot_error(boot_error), .boot_recovery(boot_recovery),
         .loader_diag_active(regs_loader_diag_active), .loader_diag_code(regs_loader_diag_code)
+    );
+
+    epcs_asmi_bridge #(
+        .SIM_MODEL(EPCS_SIM_MODEL),
+        .PORT_ADDR(8'hf1)
+    ) epcs_bridge (
+        .clk_sys(clk_sys), .rst_n(rst_n),
+        .boot_overlay(boot_overlay),
+        .boot_bus_req(USE_INTERNAL_LOADER_REGS && boot_bus_req),
+        .boot_bus_io(boot_bus_io), .boot_bus_we(boot_bus_we),
+        .boot_bus_addr(boot_bus_addr), .boot_bus_wdata(boot_bus_wdata),
+        .boot_bus_ready(epcs_ready), .boot_bus_rdata(epcs_rdata),
+        .sim_dclk(epcs_sim_dclk), .sim_sce_n(epcs_sim_sce_n),
+        .sim_sdo(epcs_sim_sdo), .sim_oe_n(epcs_sim_oe_n),
+        .sim_data0(epcs_sim_data0)
     );
 
     mem_subsystem memory (

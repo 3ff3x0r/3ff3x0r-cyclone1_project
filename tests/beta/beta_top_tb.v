@@ -39,7 +39,7 @@ module beta_top_tb;
 
     wire clk_cpu;
     cpu_clock_model #(.FABRIC_PERIOD_PS(SYS_PERIOD_PS)) cpu_clock (clk_cpu);
-    spectrum_top #(.ROM_SLOT_BYTES(15'd64)) dut (
+    spectrum_top #(.ROM_SLOT_BYTES(15'd64), .EPCS_SIM_MODEL(1'b1)) dut (
         .clk_sys(clk_sys), .clk_cpu(clk_cpu), .rst_n(rst_n), .clk_vga(clk_sys), .rst_vga_n(rst_n),
         .sdram_cke(sdram_cke), .sdram_cs_n(sdram_cs_n), .sdram_ras_n(sdram_ras_n),
         .sdram_cas_n(sdram_cas_n), .sdram_we_n(sdram_we_n), .sdram_a(sdram_a),

@@ -108,8 +108,8 @@ def main():
     rpd_msb = make_cyclone1_payload(202, msb_first=True)
     rpd_bad_sync = bytes([0xAA]) * 524288
 
-    # Menu nav: Tools (5 downs + Enter) -> SD apps (/APPS) (13 downs + Enter) -> FLASH.BIN (Enter)
-    LAUNCH_FLASH = "DDDDDE" + "DDDDDDDDDDDDDE" + "E"
+    # Menu nav: Tools (5 downs + Enter) -> SD apps (/APPS) (15 downs + Enter) -> FLASH.BIN (Enter)
+    LAUNCH_FLASH = "DDDDDE" + "D" * 15 + "E" + "E"
 
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
