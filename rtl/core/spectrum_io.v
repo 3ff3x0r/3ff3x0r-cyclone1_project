@@ -38,7 +38,7 @@ module spectrum_io (
     wire ay_port = cfg_psg_enable && addr[15] && !addr[1];
     wire ay_read = ay_port && (addr[14] || is_plus3);
     assign ay_req = cycle_done && (write_cycle ? ay_port : ay_read);
-    assign ay_op = !ay_req ? 2'd0 : !write_cycle ? 2'd2 : {1'b0, !addr[14]};
+    assign ay_op = !write_cycle ? 2'd2 : {1'b0, !addr[14]};
 
     wire both_sinclair = cfg_input_map_id == 2'd0;
     wire kempston = cfg_input_map_id == 2'd1;
@@ -86,7 +86,7 @@ module spectrum_io (
     end
 
     assign disk_req = cycle_done && disk_selected;
-    assign disk_we = disk_req && write_cycle;
+    assign disk_we = write_cycle;
 
     always @* begin
         if (is_plus3)

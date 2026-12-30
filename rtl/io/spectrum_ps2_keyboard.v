@@ -9,8 +9,8 @@ module spectrum_ps2_keyboard #(
     output wire [39:0] key_matrix_n,
     output wire        soft_reset_key,
     output wire        recovery_key,
-    output wire        tap_play_toggle,
-    output wire        tap_rewind
+    output reg         tap_play_toggle,
+    output reg         tap_rewind
 );
     function integer count_width;
         input integer maximum;
@@ -273,8 +273,18 @@ module spectrum_ps2_keyboard #(
         shortcuts[39] = extra[BACKSLASH];
     end
     assign key_matrix_n = ~({direct[39:1], 1'b0} | shortcuts);
-    assign tap_play_toggle = key_update && !break_pending && scan == extra_scan(F9) && !extra[F9];
-    assign tap_rewind = key_update && !break_pending && scan == extra_scan(F10) && !extra[F10];
+    always @(posedge clk_sys or negedge rst_n) begin
+        if (!rst_n) begin
+            tap_play_toggle <= 1'b0;
+            tap_rewind <= 1'b0;
+        end else if (keyboard_reset) begin
+            tap_play_toggle <= 1'b0;
+            tap_rewind <= 1'b0;
+        end else begin
+            tap_play_toggle <= key_update && !break_pending && scan == extra_scan(F9) && !extra[F9];
+            tap_rewind <= key_update && !break_pending && scan == extra_scan(F10) && !extra[F10];
+        end
+    end
     assign soft_reset_key = extra[F11];
     assign recovery_key = extra[F12];
 endmodule

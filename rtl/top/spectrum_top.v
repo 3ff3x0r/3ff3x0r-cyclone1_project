@@ -229,9 +229,11 @@ module spectrum_top #(
                      LD_TAP = 3'd2, LD_LOADER = 3'd3, LD_DISK = 3'd4;
     reg  [2:0]  ld_read_owner;
     wire        ld_can_issue = ld_read_owner == LD_NONE;
-    wire        select_tap = !promo_active && tap_mem_req;
-    wire        select_disk = !promo_active && !tap_mem_req && disk_rd_req;
-    wire        select_loader = !promo_active && !tap_mem_req && !disk_rd_req && !media_quiesce;
+    wire        select_tap = !promo_active && !boot_overlay && tap_mem_req;
+    wire        select_disk = !promo_active && !boot_overlay && !tap_mem_req && disk_rd_req;
+    wire        select_loader = !promo_active && !media_quiesce &&
+                                (USE_INTERNAL_LOADER_REGS ? boot_overlay
+                                                          : (!tap_mem_req && !disk_rd_req));
     wire        ld_mem_req = ld_can_issue && (promo_active ? promo_mem_req :
                                             (select_tap || select_disk ||
                                              (select_loader && loader_ext_ld_mem_req)));
