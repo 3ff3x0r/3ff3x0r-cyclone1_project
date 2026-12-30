@@ -11,9 +11,10 @@ module boot_orchestrator #(
     input  wire        cpu_quiesced,
     input  wire        media_idle,
 
-    // Host keys from Ticket F (held levels in clk_sys)
+    // Host keys from Ticket F (held levels in clk_sys) and NMI saver return pulse
     input  wire        soft_reset_key,
     input  wire        recovery_key,
+    input  wire        nmi_done,
 
     // Pending machine configuration from loader (E)
     input  wire [3:0]  pending_profile_id,
@@ -43,6 +44,7 @@ module boot_orchestrator #(
     output reg         boot_commit_done,
     output reg  [7:0]  boot_error,
     output reg         boot_recovery,
+    output reg         boot_nmi_frozen,
 
     // Latched active configuration (A -> C/D/F/G)
     output reg         cfg_valid,
@@ -107,6 +109,7 @@ module boot_orchestrator #(
     reg        commit_armed;
     reg        prev_soft_key;
     reg        prev_rec_key;
+    reg        nmi_return;
     reg [1:0]  promo_slot;
     reg [14:0] promo_offset;
     reg [7:0]  promo_byte;
@@ -197,12 +200,14 @@ module boot_orchestrator #(
             commit_armed       <= 1'b1;
             prev_soft_key      <= 1'b0;
             prev_rec_key       <= 1'b0;
+            nmi_return         <= 1'b0;
             promo_slot         <= 2'd0;
             promo_offset       <= 15'd0;
             promo_byte         <= 8'd0;
             boot_commit_done   <= 1'b0;
             boot_error         <= ERR_OK;
             boot_recovery      <= 1'b0;
+            boot_nmi_frozen    <= 1'b0;
             cfg_valid          <= 1'b0;
             cfg_profile_id     <= 4'd0;
             cfg_ram_size_id    <= 2'd0;
@@ -384,6 +389,8 @@ module boot_orchestrator #(
                         boot_overlay       <= 1'b0;
                         sd_owner_boot      <= 1'b0;
                         boot_recovery      <= 1'b0;
+                        boot_nmi_frozen    <= 1'b0;
+                        nmi_return         <= 1'b0;
                         cpu_quiesce        <= 1'b0;
                         media_quiesce      <= 1'b0;
                         boot_error         <= ERR_OK;
@@ -402,6 +409,12 @@ module boot_orchestrator #(
 
                 ST_GUEST_RUN: begin
                     if (rec_edge) begin
+                        nmi_return    <= 1'b0;
+                        cpu_quiesce   <= 1'b1;
+                        media_quiesce <= 1'b1;
+                        state         <= ST_RET_QUIESCE;
+                    end else if (nmi_done) begin
+                        nmi_return    <= 1'b1;
                         cpu_quiesce   <= 1'b1;
                         media_quiesce <= 1'b1;
                         state         <= ST_RET_QUIESCE;
@@ -425,14 +438,16 @@ module boot_orchestrator #(
 
                 ST_RET_QUIESCE: begin
                     if (cpu_quiesced && media_idle && mem_idle) begin
-                        cpu_reset_n   <= 1'b0;
-                        guest_reset_n <= 1'b0;
-                        boot_overlay  <= 1'b1;
-                        sd_owner_boot <= 1'b1;
-                        boot_recovery <= 1'b1;
-                        cpu_quiesce   <= 1'b0;
-                        media_quiesce <= 1'b0;
-                        state         <= ST_BOOT_WAIT;
+                        cpu_reset_n     <= 1'b0;
+                        guest_reset_n   <= 1'b0;
+                        boot_overlay    <= 1'b1;
+                        sd_owner_boot   <= 1'b1;
+                        boot_recovery   <= 1'b1;
+                        boot_nmi_frozen <= nmi_return;
+                        nmi_return      <= 1'b0;
+                        cpu_quiesce     <= 1'b0;
+                        media_quiesce   <= 1'b0;
+                        state           <= ST_BOOT_WAIT;
                     end
                 end
 

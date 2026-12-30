@@ -54,7 +54,8 @@ module boot_bus_adapter #(
     wire is_mem      = active && !boot_bus_io;
     wire is_loader_io = is_io &&
                         ((boot_bus_addr[7:0] >= 8'hd6 && boot_bus_addr[7:0] <= 8'hde) ||
-                         (boot_bus_addr[7:0] >= 8'he0 && boot_bus_addr[7:0] <= 8'hf0));
+                         (boot_bus_addr[7:0] >= 8'he0 && boot_bus_addr[7:0] <= 8'hf0) ||
+                         (boot_bus_addr[7:0] >= 8'hf4 && boot_bus_addr[7:0] <= 8'hf7));
     wire is_epcs_io  = is_io && (boot_bus_addr[7:0] == 8'hf1);
     wire is_spi_io   = is_io && ((boot_bus_addr[7:0] == 8'hf2) || (boot_bus_addr[7:0] == 8'hf3));
     wire is_rom      = is_mem && (boot_bus_addr[15:12] == 4'h0);

@@ -19,14 +19,16 @@ module audio_subsystem (
     input  wire       tap_ear_bit,
     output wire       ear_bit,
     output reg  [5:0] audio_l,
-    output reg  [5:0] audio_r
+    output reg  [5:0] audio_r,
+    output wire [3:0] ay_dbg_sel
 );
     wire [7:0] psg_a, psg_b, psg_c;
     ay_3_8912 psg (
         .clk_sys(clk_sys), .rst_n(rst_n), .guest_reset_n(guest_reset_n),
         .cfg_psg_enable(cfg_psg_enable),
         .ce_psg(ce_psg), .ay_req(ay_req), .ay_op(ay_op), .ay_wdata(ay_wdata),
-        .ay_rdata(ay_rdata), .psg_a(psg_a), .psg_b(psg_b), .psg_c(psg_c)
+        .ay_rdata(ay_rdata), .psg_a(psg_a), .psg_b(psg_b), .psg_c(psg_c),
+        .ay_dbg_sel(ay_dbg_sel)
     );
 
     assign ear_bit = tap_ear_valid ? tap_ear_bit : ear_idle_bit;

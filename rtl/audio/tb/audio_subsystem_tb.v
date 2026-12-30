@@ -21,7 +21,7 @@ module audio_subsystem_tb;
         .ay_req(ay_req), .ay_op(ay_op), .ay_wdata(ay_wdata), .ay_rdata(ay_rdata),
         .beeper_bit(beeper_bit), .mic_bit(mic_bit), .mic_record(mic_record), .mic_out(mic_out),
         .ear_idle_bit(ear_idle_bit), .tap_ear_valid(tap_ear_valid), .tap_ear_bit(tap_ear_bit),
-        .ear_bit(ear_bit), .audio_l(audio_l), .audio_r(audio_r)
+        .ear_bit(ear_bit), .audio_l(audio_l), .audio_r(audio_r), .ay_dbg_sel()
     );
 
     task reset_guest;

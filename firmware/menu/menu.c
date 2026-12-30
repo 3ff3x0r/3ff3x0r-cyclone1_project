@@ -524,6 +524,20 @@ static void apps_menu(void) {
     }
 }
 
+static void open_savemgr(void) {
+    if (!sd_ready) {
+        sd_ready = sd_remount_fat();
+        if (!sd_ready) {
+            notice("No readable FAT SD card");
+            return;
+        }
+    }
+    state_save(&state);
+    if (!launch_savemgr(show_progress)) {
+        notice("Copy /APPS/SAVEMGR.BIN to SD");
+    }
+}
+
 void tools(void) {
     static const char *const vol_names[4] = {
         "100% PgUp/Dn",
@@ -571,11 +585,12 @@ void tools(void) {
         text(14, 18, GOLD, vol_names[state.vol_preset & 3]);
 
         text(2, 19, WHITE, "SD apps (/APPS)");
+        text(2, 20, WHITE, "Save / Load states");
 
-        text(2, 21, DIM, "F9 ply/pau PgUp/Dn vol F12 mnu");
+        text(2, 21, DIM, "F8 frz F9 tap PgUp/Dn F12 mnu");
         footer("Enter toggle/run   Esc back");
 
-        sel = choose(4, 16, sel);
+        sel = choose(4, 17, sel);
         if (sel == 255) return;
 
         if (sel == 0) {
@@ -621,6 +636,8 @@ void tools(void) {
             state.vol_preset = (state.vol_preset + 1) & 3;
         } else if (sel == 15) {
             apps_menu();
+        } else if (sel == 16) {
+            open_savemgr();
         }
     }
 }
@@ -632,9 +649,11 @@ void main(void) {
         if (sd_ready) scan_default_roms(&state);
     }
 
-    byte sel = 0;
+    byte frozen = nmi_is_frozen();
+    byte sel = frozen ? 6 : 0;
     for (;;) {
         const Profile *p = &profiles[state.machine];
+        frozen = nmi_is_frozen();
         title("TRHMSX Spectrum");
 
         text(2, 4, ICE, "Machine");
@@ -668,8 +687,13 @@ void main(void) {
         text(2, 12, WHITE, "TR-DOS");
         text(2, 13, WHITE, "Calculator");
         text(2, 14, WHITE, "Settings and tools");
+        if (frozen) {
+            text(2, 15, MINT, "Save / Load states");
+        }
 
-        if (!sd_ready) {
+        if (frozen) {
+            text(2, 18, MINT, "Frozen state ready");
+        } else if (!sd_ready) {
             text(2, 18, RED, "SD offline: use Tools > Retry");
         } else if (state.media_kind == MEDIA_TAP) {
             text(2, 18, DIM, "Guest: LOAD \"\" then F9 play");
@@ -680,7 +704,7 @@ void main(void) {
         }
         footer("Up/Down  Enter select  Esc back");
 
-        sel = choose(9, 6, sel);
+        sel = choose(9, frozen ? 7 : 6, sel);
         if (sel == 255) {
             sel = 0;
             continue;
@@ -691,5 +715,6 @@ void main(void) {
         else if (sel == 3) trdos_menu();
         else if (sel == 4) calculator();
         else if (sel == 5) tools();
+        else if (sel == 6) open_savemgr();
     }
 }

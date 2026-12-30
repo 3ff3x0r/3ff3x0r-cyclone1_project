@@ -34,7 +34,7 @@ module core_input_audio_tb;
         .clk_sys(clk_sys), .rst_n(rst_n), .ps2_clk(ps2_clk), .ps2_data(ps2_data),
         .joy1_n(joy1_n), .joy2_n(joy2_n), .key_matrix_n(key_matrix_n),
         .joy1(joy1), .joy2(joy2), .soft_reset_key(), .recovery_key(),
-        .tap_play_toggle(), .tap_rewind(), .vol_up(), .vol_down()
+        .tap_play_toggle(), .tap_rewind(), .vol_up(), .vol_down(), .nmi_key()
     );
     audio_subsystem audio (
         .clk_sys(clk_sys), .rst_n(rst_n), .guest_reset_n(guest_reset_n),
@@ -42,7 +42,7 @@ module core_input_audio_tb;
         .ay_op(ay_op), .ay_wdata(ay_wdata), .ay_rdata(ay_rdata), .beeper_bit(beeper_bit),
         .mic_bit(mic_bit), .mic_record(mic_record), .mic_out(mic_out),
         .ear_idle_bit(1'b1), .tap_ear_valid(tap_ear_valid), .tap_ear_bit(1'b0),
-        .ear_bit(ear_bit), .audio_l(audio_l), .audio_r(audio_r)
+        .ear_bit(ear_bit), .audio_l(audio_l), .audio_r(audio_r), .ay_dbg_sel()
     );
 `ifdef REGISTERED_CPU_CLOCK
     wire clk_cpu;
@@ -58,7 +58,8 @@ module core_input_audio_tb;
         .cfg_rom_valid_mask(4'b0011), .cfg_psg_enable(cfg_psg_enable), .cfg_disk_kind(2'd0),
         .cfg_input_map_id(cfg_input_map_id), .cfg_joy1_b_map(cfg_joy1_b_map),
         .cfg_joy2_b_map(CFG_JOY2_B_MAP), .cfg_turbo(1'b0), .cfg_fast_tap(1'b0),
-        .cfg_snap_boot(1'b0), .tap_playing(1'b0), .ce_cpu(ce_cpu), .ce_ula(ce_ula), .ce_psg(ce_psg),
+        .cfg_snap_boot(1'b0), .tap_playing(1'b0), .nmi_trigger(1'b0), .nmi_done(),
+        .ce_cpu(ce_cpu), .ce_ula(ce_ula), .ce_psg(ce_psg),
         .psg_ce(psg_ce), .cpu_tstate_ce(), .mem_ready(1'b1), .cpu_mem_req(cpu_mem_req),
         .cpu_mem_accept(1'b1), .cpu_mem_addr(cpu_mem_addr), .cpu_mem_we(cpu_mem_we),
         .cpu_mem_wdata(cpu_mem_wdata), .cpu_mem_rvalid(cpu_mem_rvalid),
@@ -70,7 +71,10 @@ module core_input_audio_tb;
         .ula_color(), .ula_x(), .ula_y(), .ula_hs_n(), .ula_vs_n(), .ula_blank(),
         .key_matrix_n(key_matrix_n), .joy1(joy1), .joy2(joy2), .ear_bit(ear_bit),
         .mic_bit(mic_bit), .beeper_bit(beeper_bit), .ay_req(ay_req), .ay_op(ay_op),
-        .ay_wdata(ay_wdata), .ay_rdata(ay_rdata), .disk_req(), .disk_we(), .disk_reg(),
+        .ay_wdata(ay_wdata), .ay_rdata(ay_rdata), .ay_dbg_sel(4'd0),
+        .snap_7ffd(), .snap_1ffd(), .snap_border(), .snap_beeper(), .snap_mic(),
+        .snap_im(), .snap_ay_sel(), .snap_psg_en(),
+        .disk_req(), .disk_we(), .disk_reg(),
         .disk_wdata(), .disk_rdata(8'hff), .disk_motor()
     );
 

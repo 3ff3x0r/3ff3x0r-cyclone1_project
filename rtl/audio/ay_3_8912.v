@@ -46,7 +46,8 @@ module ay_3_8912 #(
     output reg  [7:0] ay_rdata,
     output wire [7:0] psg_a,
     output wire [7:0] psg_b,
-    output wire [7:0] psg_c
+    output wire [7:0] psg_c,
+    output wire [3:0] ay_dbg_sel
 );
     function [7:0] register_mask;
         input integer index;
@@ -240,4 +241,5 @@ module ay_3_8912 #(
         end
     endgenerate
     assign {psg_a, psg_b, psg_c} = {samples[0], samples[1], samples[2]};
+    assign ay_dbg_sel = selected;
 endmodule

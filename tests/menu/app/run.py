@@ -12,6 +12,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 BOOT_HEX = ROOT / "firmware/menu/boot.hex"
 MENU_BIN = ROOT / "firmware/menu/MENU.BIN"
+SAVEMGR_BIN = ROOT / "firmware/apps/savemgr/SAVEMGR.BIN"
 
 
 def make_fat_card(img: Path, files: dict[str, bytes], fat_bits: int = 32):
@@ -36,11 +37,12 @@ def make_fat_card(img: Path, files: dict[str, bytes], fat_bits: int = 32):
             subprocess.run(["mcopy", "-i", str(img), str(local), f"::/{rel}"], check=True)
 
 
-def run_case(runner: Path, card: Path, sdram: Path, keys: str, recovery: int = 0) -> tuple[dict[str, int], dict[str, str]]:
-    out = subprocess.check_output(
-        [str(runner), str(BOOT_HEX), str(card), str(sdram), keys, str(recovery)],
-        text=True, timeout=60
-    )
+def run_case(runner: Path, card: Path, sdram: Path, keys: str, recovery: int = 0,
+             snap_ports: str | None = None) -> tuple[dict[str, int], dict[str, str]]:
+    cmd = [str(runner), str(BOOT_HEX), str(card), str(sdram), keys, str(recovery)]
+    if snap_ports is not None:
+        cmd.append(snap_ports)
+    out = subprocess.check_output(cmd, text=True, timeout=60)
     print(out.strip(), flush=True)
     m = re.search(r"RESULT (.+)", out)
     assert m, f"Missing RESULT line: {out}"
@@ -215,6 +217,9 @@ def main():
         make_fat_card(card, {
             "MENU.BIN": MENU_BIN.read_bytes(),
             "APPS/DEMO.BIN": demo_app,
+            "APPS/SAVEMGR.BIN": SAVEMGR_BIN.read_bytes(),
+            "SAVES/SAVE01.SNA": bytes(131103),
+            "SAVES/SAVE02.SNA": bytes(49179),
             "DISKS/DEMO.TRD": trd_good,
             "DISKS/SHORT.TRD": trd_bad,
             "ROMS/TK90X.ROM": tk90x_rom,
@@ -228,12 +233,12 @@ def main():
             "TAPES/BIG.TAP": tap_big,
         }, fat_bits=32)
 
-        # Root dirs A-Z: APPS(0), DISKS(1), ROMS(2), SNAPS(3), TAPES(4)
+        # Root dirs A-Z: APPS(0), DISKS(1), ROMS(2), SAVES(3), SNAPS(4), TAPES(5)
         print("Case 1: Cold boot + subfolder TAP browse + TK90X 60Hz launch")
         sdram = work / "sdram1.bin"
         keys = (
             "DE"       # Browse SD card
-            "DDDDE"    # Open TAPES/ (dir 4)
+            "DDDDDE"   # Open TAPES/ (dir 5)
             "DDE"      # Select GAME.TAP (..=0, BIG.TAP=1, GAME.TAP=2)
             "E"        # Dismiss "TAP ready" notice
             "UE"       # Move up to Start machine and launch!
@@ -249,6 +254,9 @@ def main():
         assert mem[0x030000:0x034000] == tk90x_rom
         assert mem[0x080000:0x080000 + len(tap_good)] == tap_good
         assert mem[0x014000:0x018000] == bytes(0x4000)
+        # Verify stage_and_commit() pre-staged the NMI saver stub at 0x04A166 + 0x04A1FE
+        assert mem[0x04a166:0x04a16a] == bytes([0xed, 0x73, 0xdc, 0x00]), "NMI stub missing at 0x04A166"
+        assert mem[0x04a1fe:0x04a200] == bytes([0x18, 0xfe]), "NMI done JR $ missing at 0x04A1FE"
         print("PASS Case 1")
 
         print("Case 2: F12 restore + Settings (Tape sound, Turbo, Fast TAP, Kempston, AY)")
@@ -286,7 +294,7 @@ def main():
         sdram3 = work / "sdram3.bin"
         keys = (
             "DE"       # Browse SD card
-            "DDDDE"    # Open TAPES/ (dir 4)
+            "DDDDDE"   # Open TAPES/ (dir 5)
             "DE"       # BIG.TAP (rejected)
             "E"
             "DE"       # Browse SD card
@@ -346,7 +354,7 @@ def main():
         sdram6 = work / "sdram6.bin"
         keys = (
             "DE"       # Browse SD card
-            "DDDE"     # Open SNAPS/ (dir 3)
+            "DDDDE"    # Open SNAPS/ (dir 4)
             "DE"       # Select CUBIX48.SNA (..=0, CUBIX48.SNA=1, GAME128.Z80=2)
             "E"        # Dismiss notice
             "UE"       # Start machine!
@@ -370,7 +378,7 @@ def main():
         sdram7 = work / "sdram7.bin"
         keys = (
             "DE"       # Browse SD card
-            "DDDE"     # Open SNAPS/ (dir 3)
+            "DDDDE"    # Open SNAPS/ (dir 4)
             "DDE"      # Select GAME128.Z80 (item 2 -> auto-switches to Sinclair 128K!)
             "E"        # Dismiss notice
             "UE"       # Start machine!
@@ -405,7 +413,109 @@ def main():
         assert mem8[0x015800:0x015802] == b"OK", f"DEMO.BIN did not run: {mem8[0x015800:0x015802]!r}"
         print("PASS Case 8")
 
-        print("ALL 8 STAGE-2 MENU & SNAPSHOT TESTS PASSED")
+        print("Case 9: F8 NMI freeze -> boot.hex Bank5 backup -> SAVEMGR (SDRAM slot + SD CMD24 .SNA + Resume)")
+        sdram9 = work / "sdram9.bin"
+        m9 = bytearray(sdram7.read_bytes())
+        # Populate exact NMI register + AY frame at 0x04A1C0..0x04A1F0
+        r_target = 0xA5
+        r_raw = (r_target & 0x80) | ((r_target + 20) & 0x7F)
+        nmi_frame = bytes([
+            0x88, 0x77,  # F', A'
+            0x22, 0x11,  # L', H'
+            0x44, 0x33,  # E', D'
+            0x66, 0x55,  # C', B'
+            0xAA, 0x99,  # IYl, IYh
+            0x88, 0x77,  # IXl, IXh
+            0x66, 0x55,  # L, H
+            0x44, 0x33,  # E, D
+            0x22, 0x11,  # C, B
+            0xFE, 0xCA,  # F, A
+            0x04, 0x3F,  # IFF2=1 (bit 2), I=3Fh
+            r_raw, 0x00, # R_raw, pad
+            0x00, 0xE4,  # guest SP = E400h
+            0x89, 0x67,  # guest PC = 6789h
+        ])
+        m9[0x04a1c0:0x04a1c0 + len(nmi_frame)] = nmi_frame
+        ay_saved = bytes([0x34, 0x01, 0x22, 0x03, 0x44, 0x05, 0x06, 0x38,
+                          0x0F, 0x0E, 0x0D, 0x10, 0x20, 0x08, 0xFF, 0xAB])
+        m9[0x04a1e0:0x04a1f0] = ay_saved
+        m9[0x04a1f0] = 0x01  # screen_backup_flag = 1 -> boot.hex backs up 0x014000..0x015FFF!
+        sdram9.write_bytes(m9)
+
+        # F4=13 (7FFDh), F5=00, F6=AB (IM=2, frozen=1, mic=0, beeper=1, border=3), F7=15 (psg=1, ay_sel=5)
+        keys = (
+            "E"         # MENU.BIN defaults to item 6 (Save / Load states) -> launches /APPS/SAVEMGR.BIN!
+            "DE"        # SDRAM quick-save slots (item 1)
+            "E"         # Slot 1
+            "E"         # Save frozen state here (item 0)
+            "E"         # Dismiss "Saved to SDRAM slot" notice
+            "B"         # Back to SAVEMGR home (sel=1)
+            "DE"        # SD .SNA slots (item 2)
+            "E"         # SAVE01.SNA (128K)
+            "E"         # Save frozen state to SD (CMD24)
+            "E"         # Dismiss "Saved .SNA to SD card" notice
+            "B"         # Back to SAVEMGR home (sel=2)
+            "UUE"       # Resume frozen game (item 0) -> commits with snap_boot=1!
+        )
+        res, snap = run_case(runner, card, sdram9, keys, recovery=1, snap_ports="13:00:ab:15")
+        assert res["committed"] == 1 and res["err"] == 0 and (res["joy2b"] & 0x10) == 0x10
+        m9_out = sdram9.read_bytes()
+        assert m9_out[0x04a1f0] == 0x00 or m9_out[0x04a1f0] == 0x00  # cleared by boot.hex & re-staged
+        # Verify Bank 5 screen (0x014000..0x015FFF) survived boot.hex + MENU + SAVEMGR bit-exact!
+        assert m9_out[0x014000:0x018000] == z80_banks[5], "Frozen Bank 5 screen was corrupted!"
+        for b in range(8):
+            assert m9_out[b * 16384:(b + 1) * 16384] == z80_banks[b], f"Frozen Bank {b} corrupted!"
+        assert snap["pc"] == "6789" and snap["sp"] == "e400"
+        assert snap["af"] == "cafe" and snap["bc"] == "1122" and snap["de"] == "3344" and snap["hl"] == "5566"
+        assert snap["af2"] == "7788" and snap["bc2"] == "5566" and snap["de2"] == "3344" and snap["hl2"] == "1122"
+        assert snap["ix"] == "7788" and snap["iy"] == "99aa"
+        assert snap["i"] == "3f" and snap["r"] == "a5" and snap["im"] == "2" and snap["iff1"] == "1"
+        assert snap["border"] == "3" and snap["p7ffd"] == "13"
+        assert snap["aysel"] == "5" and snap["ay0"] == "34" and snap["ay7"] == "38" and snap["ay15"] == "ab"
+        print("PASS Case 9")
+
+        print("Case 10: Load SDRAM Quick-Save Slot 1 after clobbering all guest RAM")
+        sdram10 = work / "sdram10.bin"
+        m10 = bytearray(m9_out)
+        m10[0x000000:0x020000] = bytes([0x55]) * 0x20000  # clobber ALL guest RAM!
+        sdram10.write_bytes(m10)
+        keys = (
+            "DDDDDE"               # Settings and tools (item 5)
+            "DDDDDDDDDDDDDDDDE"    # Save / Load states (item 16) -> launches /APPS/SAVEMGR.BIN
+            "E"                    # Not frozen -> defaults to item 1 (SDRAM quick-save slots)
+            "E"                    # Slot 1
+            "E"                    # Not frozen, occupied -> defaults to item 1 (Load and resume slot)
+        )
+        res, snap = run_case(runner, card, sdram10, keys, recovery=1, snap_ports="00:00:00:00")
+        assert res["committed"] == 1 and res["err"] == 0 and (res["joy2b"] & 0x10) == 0x10
+        m10_out = sdram10.read_bytes()
+        for b in range(8):
+            assert m10_out[b * 16384:(b + 1) * 16384] == z80_banks[b], f"SDRAM slot Bank {b} mismatch!"
+        assert snap["pc"] == "6789" and snap["sp"] == "e400" and snap["af"] == "cafe"
+        assert snap["p7ffd"] == "13" and snap["border"] == "3" and snap["ay0"] == "34" and snap["aysel"] == "5"
+        print("PASS Case 10")
+
+        print("Case 11: Load SD SAVE01.SNA (128K written via CMD24) from cold boot")
+        sdram11 = work / "sdram11.bin"
+        keys = (
+            "DDDDDE"               # Settings and tools (item 5)
+            "DDDDDDDDDDDDDDDDE"    # Save / Load states (item 16) -> launches /APPS/SAVEMGR.BIN
+            "DE"                   # SD .SNA slots (item 2, since cursor started at 1)
+            "E"                    # SAVE01.SNA
+            "E"                    # Not frozen, present -> defaults to item 1 (Load .SNA and resume)
+        )
+        res, snap = run_case(runner, card, sdram11, keys, recovery=0, snap_ports="00:00:00:00")
+        assert res["committed"] == 1 and res["err"] == 0 and (res["joy2b"] & 0x10) == 0x10
+        m11_out = sdram11.read_bytes()
+        for b in range(8):
+            assert m11_out[b * 16384:(b + 1) * 16384] == z80_banks[b], f"SD SAVE01.SNA Bank {b} mismatch!"
+        assert snap["pc"] == "6789" and snap["sp"] == "e400" and snap["af"] == "cafe"
+        assert snap["bc"] == "1122" and snap["de"] == "3344" and snap["hl"] == "5566"
+        assert snap["ix"] == "7788" and snap["iy"] == "99aa" and snap["i"] == "3f" and snap["r"] == "a5"
+        assert snap["im"] == "2" and snap["iff1"] == "1" and snap["border"] == "3" and snap["p7ffd"] == "13"
+        print("PASS Case 11")
+
+        print("ALL 11 STAGE-2 MENU, SNAPSHOT & SAVE-STATE TESTS PASSED")
 
 
 if __name__ == "__main__":

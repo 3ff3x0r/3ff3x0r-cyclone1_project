@@ -19,10 +19,12 @@ __sfr __at (0xed) joy2_b_port;
 __sfr __at (0xee) rom_set0;
 __sfr __at (0xef) rom_set1;
 __sfr __at (0xf0) tool_ctrl;
+__sfr __at (0xf6) snap_stat_port;
 
 #define SDRAM_RAM_END       0x020000UL
 #define SDRAM_STAGE_ROM     0x030000UL
 #define SDRAM_STAGE_ROM_END 0x040000UL
+#define SDRAM_NMI_STUB      0x04a100UL
 #define SDRAM_STATE_BASE    0x050000UL
 #define SDRAM_TRD_BASE      0x060000UL
 #define SDRAM_TAP_BASE      0x080000UL
@@ -300,6 +302,53 @@ static uint8_t stream_file_to_sdram(const File *file, uint32_t base, uint32_t re
     return 1;
 }
 
+/* Compact Z80 NMI register-saver stub (SDRAM 0x04A166..0x04A1AD). */
+static const uint8_t nmi_stub_code[] = {
+    0xed, 0x73, 0xdc, 0x00,       /* LD (00DCh), SP */
+    0x31, 0xd4, 0x00,             /* LD SP, 00D4h */
+    0xf5, 0xc5, 0xd5, 0xe5,       /* PUSH AF, BC, DE, HL */
+    0xdd, 0xe5, 0xfd, 0xe5,       /* PUSH IX, IY */
+    0xd9, 0xc5, 0xd5, 0xe5,       /* EXX; PUSH BC, DE, HL */
+    0x08, 0xf5,                   /* EX AF,AF'; PUSH AF */
+    0xed, 0x5f, 0x32, 0xd6, 0x00, /* LD A, R; LD (00D6h), A */
+    0xed, 0x57, 0x31, 0xd6, 0x00, /* LD A, I; LD SP, 00D6h */
+    0xf5,                         /* PUSH AF (00D4=IFF2_flags, 00D5=I) */
+    0xed, 0x7b, 0xdc, 0x00,       /* LD SP, (00DCh) */
+    0xe1, 0x22, 0xda, 0x00,       /* POP HL; LD (00DAh), HL */
+    0xed, 0x73, 0xd8, 0x00,       /* LD (00D8h), SP */
+    0x21, 0xe0, 0x00,             /* LD HL, 00E0h */
+    0x1e, 0x00,                   /* LD E, 0 */
+    0x01, 0xfd, 0xff,             /* LD BC, FFFDh */
+    0xed, 0x59, 0xed, 0x78,       /* OUT (C), E; IN A, (C) */
+    0x77, 0x23, 0x1c, 0x7b,       /* LD (HL), A; INC HL; INC E; LD A, E */
+    0xfe, 0x10, 0x20, 0xf4,       /* CP 16; JR NZ, -12 */
+    0x3e, 0x01, 0x32, 0xf0, 0x00, /* LD A, 1; LD (00F0h), A */
+    0xc3, 0xfe, 0x00              /* JP 00FEh */
+};
+
+static void stage_nmi_stub(void) {
+    memset(sector, 0, 256);
+    memcpy(sector + 0x66, nmi_stub_code, sizeof nmi_stub_code);
+    sector[0xfe] = 0x18; /* JR $ (triggers nmi_done on 00FEh fetch) */
+    sector[0xff] = 0xfe;
+    sdram_seek(SDRAM_NMI_STUB);
+    sdram_out256(sector);
+}
+
+uint8_t nmi_is_frozen(void) {
+    return (snap_stat_port & 0x20u) != 0;
+}
+
+uint8_t launch_savemgr(void (*progress)(const char *msg)) {
+    uint32_t apps_dir = 0;
+    File app;
+    if (find_dir(0, "APPS", &apps_dir) && find_in_dir(apps_dir, "SAVEMGR.BIN", &app))
+        return run_sd_app(&app, progress);
+    if (find_in_dir(0, "SAVEMGR.BIN", &app))
+        return run_sd_app(&app, progress);
+    return 0;
+}
+
 uint8_t stage_and_commit(MenuState *st, void (*progress)(const char *msg)) {
     const Profile *p = &profiles[st->machine];
     uint8_t need_trdos = (st->media_kind == MEDIA_TRD);
@@ -405,6 +454,10 @@ uint8_t stage_and_commit(MenuState *st, void (*progress)(const char *msg)) {
         }
         sdram_zero_region(0x014000UL, 0x004000UL);     /* Bank 5 */
     }
+
+    /* 5b. Pre-stage the Z80 NMI register-saver stub at 0x04A100..0x04A1FF
+     *     so pressing F8 in the guest cleanly freezes CPU/AY state. */
+    stage_nmi_stub();
 
     /* Read back one byte to drain SDRAM write pipeline before commit. */
     sdram_seek(0x017fffUL);

@@ -91,6 +91,10 @@ const char *rom_slot_label(const MenuState *st, uint8_t slot);
 
 uint8_t stage_and_commit(MenuState *st, void (*progress)(const char *msg));
 
+/* Hardware NMI freeze status (port F6h bit 5) and /APPS/SAVEMGR.BIN launcher. */
+uint8_t nmi_is_frozen(void);
+uint8_t launch_savemgr(void (*progress)(const char *msg));
+
 /* Stage, CRC-verify, and launch an on-SD modular Z80 app from /APPS at 0x6000.
  * Returns 0 on failure (size, read, or CRC error); never returns on success. */
 uint8_t run_sd_app(const File *file, void (*progress)(const char *msg));

@@ -12,7 +12,8 @@ module spectrum_ps2_keyboard #(
     output reg         tap_play_toggle,
     output reg         tap_rewind,
     output reg         vol_up,
-    output reg         vol_down
+    output reg         vol_down,
+    output reg         nmi_key
 );
     function integer count_width;
         input integer maximum;
@@ -139,7 +140,7 @@ module spectrum_ps2_keyboard #(
                KP_LEFT = 7, KP_DOWN = 8, KP_UP = 9, KP_RIGHT = 10,
                BACKSPACE = 11, CAPS_LOCK = 12, ESC = 13, LBRACKET = 14, RBRACKET = 15,
                GRAVE = 16, BACKSLASH = 17, KP_SLASH = 18, F9 = 19, F10 = 20,
-               F11 = 21, F12 = 22, PGUP = 23, PGDN = 24;
+               F11 = 21, F12 = 22, PGUP = 23, PGDN = 24, F8 = 25;
 
     function [8:0] extra_scan;
         input integer key;
@@ -170,6 +171,7 @@ module spectrum_ps2_keyboard #(
                 F12:       extra_scan = 9'h007;
                 PGUP:      extra_scan = 9'h17d;
                 PGDN:      extra_scan = 9'h17a;
+                F8:        extra_scan = 9'h00a;
                 default:   extra_scan = 9'h000;
             endcase
         end
@@ -193,7 +195,7 @@ module spectrum_ps2_keyboard #(
     endfunction
 
     wire [39:0] direct;
-    wire [PGDN:0] extra;
+    wire [F8:0] extra;
     wire [EQUALS:0] plain, shifted;
     genvar index;
     generate
@@ -209,7 +211,7 @@ module spectrum_ps2_keyboard #(
             end
             assign direct[index] = held;
         end
-        for (index = 0; index <= PGDN; index = index + 1) begin : extra_sources
+        for (index = 0; index <= F8; index = index + 1) begin : extra_sources
             reg held;
             always @(posedge clk_sys or negedge rst_n) begin
                 if (!rst_n)
@@ -283,16 +285,19 @@ module spectrum_ps2_keyboard #(
             tap_rewind <= 1'b0;
             vol_up <= 1'b0;
             vol_down <= 1'b0;
+            nmi_key <= 1'b0;
         end else if (keyboard_reset) begin
             tap_play_toggle <= 1'b0;
             tap_rewind <= 1'b0;
             vol_up <= 1'b0;
             vol_down <= 1'b0;
+            nmi_key <= 1'b0;
         end else begin
             tap_play_toggle <= key_update && !break_pending && scan == extra_scan(F9) && !extra[F9];
             tap_rewind <= key_update && !break_pending && scan == extra_scan(F10) && !extra[F10];
             vol_up <= key_update && !break_pending && scan == extra_scan(PGUP) && !extra[PGUP];
             vol_down <= key_update && !break_pending && scan == extra_scan(PGDN) && !extra[PGDN];
+            nmi_key <= key_update && !break_pending && scan == extra_scan(F8) && !extra[F8];
         end
     end
     assign soft_reset_key = extra[F11];

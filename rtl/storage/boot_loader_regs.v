@@ -51,6 +51,15 @@ module boot_loader_regs (
     output wire [31:0] pending_tap_length,
 
     input  wire        boot_recovery,
+    input  wire        boot_nmi_frozen,
+    input  wire [5:0]  snap_7ffd,
+    input  wire [3:0]  snap_1ffd,
+    input  wire [2:0]  snap_border,
+    input  wire        snap_beeper,
+    input  wire        snap_mic,
+    input  wire [1:0]  snap_im,
+    input  wire [3:0]  snap_ay_sel,
+    input  wire        snap_psg_en,
     output wire        boot_commit_valid,
     input  wire        boot_commit_ready,
     output reg         boot_stage_ok,
@@ -67,7 +76,8 @@ module boot_loader_regs (
         PORT_JOY1 = 8'he8, PORT_JOY2 = 8'he9,
         PORT_TAP0 = 8'hea, PORT_TAP1 = 8'heb, PORT_TAP2 = 8'hec,
         PORT_JOY2_B = 8'hed, PORT_ROM0 = 8'hee, PORT_ROM1 = 8'hef,
-        PORT_TOOLS = 8'hf0;
+        PORT_TOOLS = 8'hf0, PORT_SNAP_7FFD = 8'hf4, PORT_SNAP_1FFD = 8'hf5,
+        PORT_SNAP_STAT = 8'hf6, PORT_SNAP_AY = 8'hf7;
     localparam [1:0] DMA_IDLE = 2'd0, DMA_READ_WAIT = 2'd1, DMA_READ_DRAIN = 2'd2;
 
     reg [21:0] dma_addr;
@@ -80,7 +90,8 @@ module boot_loader_regs (
     wire unused_high_addr = &{1'b0, boot_bus_addr[15:8]};
     wire selected = rst_n && boot_overlay && boot_bus_req && boot_bus_io &&
                     ((port_number >= PORT_ADDR0 && port_number <= PORT_COMMIT) ||
-                     (port_number >= PORT_KEYS && port_number <= PORT_TOOLS));
+                     (port_number >= PORT_KEYS && port_number <= PORT_TOOLS) ||
+                     (port_number >= PORT_SNAP_7FFD && port_number <= PORT_SNAP_AY));
     wire dma_selected = rst_n && boot_overlay && boot_bus_req && boot_bus_io &&
                         port_number == PORT_DATA;
     wire dma_cpu_read = dma_selected && !boot_bus_we;
@@ -131,6 +142,11 @@ module boot_loader_regs (
                 PORT_ROM0: boot_bus_rdata = pending_rom_set_id[7:0];
                 PORT_ROM1: boot_bus_rdata = pending_rom_set_id[15:8];
                 PORT_TOOLS: boot_bus_rdata = {6'd0, sd_path_idle, speaker_level};
+                PORT_SNAP_7FFD: boot_bus_rdata = {2'd0, snap_7ffd};
+                PORT_SNAP_1FFD: boot_bus_rdata = {4'd0, snap_1ffd};
+                PORT_SNAP_STAT: boot_bus_rdata = {snap_im, boot_nmi_frozen, snap_mic,
+                                                  snap_beeper, snap_border};
+                PORT_SNAP_AY:   boot_bus_rdata = {3'd0, snap_psg_en, snap_ay_sel};
                 8'he0: boot_bus_rdata = {3'd0, ~key_matrix_n[4:0]};
                 8'he1: boot_bus_rdata = {3'd0, ~key_matrix_n[9:5]};
                 8'he2: boot_bus_rdata = {3'd0, ~key_matrix_n[14:10]};

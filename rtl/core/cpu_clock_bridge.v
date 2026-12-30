@@ -8,9 +8,11 @@ module cpu_clock_bridge (
     input  wire       advance,
     input  wire       phase_pos,
     input  wire       int_n,
+    input  wire       nmi_n,
     input  wire [7:0] data_in,
     output wire       phase_ready,
     output wire       phase_pending,
+    output reg  [1:0] im_mode,
     output reg [15:0] addr,
     output reg  [7:0] data_out,
     output reg        m1_n,
@@ -26,11 +28,11 @@ module cpu_clock_bridge (
     output reg        strobed_io
 );
     localparam [5:0] BUS_INACTIVE = 6'b111111;
-    localparam [34:0] BUS_RESET = {24'b0, BUS_INACTIVE, 5'b0};
+    localparam [36:0] BUS_RESET = {2'b00, 24'b0, BUS_INACTIVE, 5'b0};
     localparam [1:0] IDLE = 2'd0, EXECUTE = 2'd1, PUBLISH = 2'd2;
 
     reg request_id, accepted_id, published_id;
-    reg request_reset, request_pos, request_int_n;
+    reg request_reset, request_pos, request_int_n, request_nmi_n;
     reg [7:0] request_data;
     reg was_running, reset_owed;
     wire busy = request_id != accepted_id;
@@ -38,7 +40,7 @@ module cpu_clock_bridge (
     assign phase_pending = busy || reset_requested;
     assign phase_ready = run && !phase_pending;
 
-    reg [34:0] cpu_bus;
+    reg [36:0] cpu_bus;
     always @(posedge clk_sys or negedge rst_n) begin
         if (!rst_n) begin
             request_id <= 1'b0;
@@ -46,10 +48,11 @@ module cpu_clock_bridge (
             request_reset <= 1'b0;
             request_pos <= 1'b0;
             request_int_n <= 1'b1;
+            request_nmi_n <= 1'b1;
             request_data <= 8'hff;
             was_running <= 1'b0;
             reset_owed <= 1'b0;
-            {addr, data_out, m1_n, mreq_n, iorq_n, rd_n, wr_n, rfsh_n, read_on_neg,
+            {im_mode, addr, data_out, m1_n, mreq_n, iorq_n, rd_n, wr_n, rfsh_n, read_on_neg,
              strobed_memory, strobed_read, strobed_write, strobed_io} <= BUS_RESET;
         end else begin
             was_running <= run;
@@ -71,25 +74,27 @@ module cpu_clock_bridge (
                 request_reset <= 1'b0;
                 request_pos <= phase_pos;
                 request_int_n <= int_n;
+                request_nmi_n <= nmi_n;
                 request_data <= data_in;
             end
 
             if (published_id != accepted_id)
                 accepted_id <= published_id;
             if (!run || reset_requested)
-                {addr, data_out, m1_n, mreq_n, iorq_n, rd_n, wr_n, rfsh_n, read_on_neg,
+                {im_mode, addr, data_out, m1_n, mreq_n, iorq_n, rd_n, wr_n, rfsh_n, read_on_neg,
                  strobed_memory, strobed_read, strobed_write, strobed_io} <= BUS_RESET;
             else if (published_id != accepted_id)
-                {addr, data_out, m1_n, mreq_n, iorq_n, rd_n, wr_n, rfsh_n, read_on_neg,
+                {im_mode, addr, data_out, m1_n, mreq_n, iorq_n, rd_n, wr_n, rfsh_n, read_on_neg,
                  strobed_memory, strobed_read, strobed_write, strobed_io} <= cpu_bus;
         end
     end
 
     reg [1:0] stage;
-    reg captured_id, pos_phase, cpu_int_n, cpu_reset_n;
+    reg captured_id, pos_phase, cpu_int_n, cpu_nmi_n, cpu_reset_n;
     reg [7:0] cpu_data_in;
     wire cpu_ce_p = stage == EXECUTE && cpu_reset_n && pos_phase;
     wire cpu_ce_n = stage == EXECUTE && cpu_reset_n && !pos_phase;
+    wire [1:0] cpu_im_mode;
     wire [15:0] cpu_addr;
     wire [7:0] cpu_data_out;
     wire cpu_m1_n, cpu_mreq_n, cpu_iorq_n, cpu_rd_n, cpu_wr_n, cpu_rfsh_n, cpu_read_on_neg;
@@ -106,6 +111,7 @@ module cpu_clock_bridge (
             published_id <= 1'b0;
             pos_phase <= 1'b0;
             cpu_int_n <= 1'b1;
+            cpu_nmi_n <= 1'b1;
             cpu_reset_n <= 1'b0;
             cpu_data_in <= 8'hff;
             cpu_bus <= BUS_RESET;
@@ -115,6 +121,7 @@ module cpu_clock_bridge (
                     captured_id <= request_id;
                     pos_phase <= request_pos;
                     cpu_int_n <= request_int_n;
+                    cpu_nmi_n <= request_nmi_n;
                     // A reset token holds T80 in reset until the ingress
                     // register takes the first phase after restart.
                     cpu_reset_n <= !request_reset;
@@ -123,7 +130,7 @@ module cpu_clock_bridge (
                 end
                 EXECUTE: stage <= PUBLISH;
                 PUBLISH: begin
-                    cpu_bus <= {cpu_addr, cpu_data_out, cpu_m1_n, cpu_mreq_n,
+                    cpu_bus <= {cpu_im_mode, cpu_addr, cpu_data_out, cpu_m1_n, cpu_mreq_n,
                                 cpu_iorq_n, cpu_rd_n, cpu_wr_n, cpu_rfsh_n, cpu_read_on_neg,
                                 cpu_memory, cpu_read, cpu_write, cpu_io};
                     published_id <= captured_id;
@@ -136,8 +143,9 @@ module cpu_clock_bridge (
 
     spectrum_cpu cpu (
         .clk_sys(clk_cpu), .reset_n(cpu_reset_n), .ce_p(cpu_ce_p), .ce_n(cpu_ce_n),
-        .int_n(cpu_int_n), .m1_n(cpu_m1_n), .mreq_n(cpu_mreq_n),
+        .int_n(cpu_int_n), .nmi_n(cpu_nmi_n), .m1_n(cpu_m1_n), .mreq_n(cpu_mreq_n),
         .iorq_n(cpu_iorq_n), .rd_n(cpu_rd_n), .wr_n(cpu_wr_n), .rfsh_n(cpu_rfsh_n),
-        .addr(cpu_addr), .data_in(cpu_data_in), .data_out(cpu_data_out), .read_on_neg(cpu_read_on_neg)
+        .im_mode(cpu_im_mode), .addr(cpu_addr), .data_in(cpu_data_in),
+        .data_out(cpu_data_out), .read_on_neg(cpu_read_on_neg)
     );
 endmodule

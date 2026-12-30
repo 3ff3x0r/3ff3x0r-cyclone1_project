@@ -17,7 +17,9 @@ module spectrum_mmu (
     output wire        paging_locked,
     output wire        disk_motor,
     output wire        beta_active,
-    output wire        beta_io_active
+    output wire        beta_io_active,
+    output wire [5:0]  dbg_page_7ffd,
+    output wire [3:0]  dbg_page_1ffd
 );
     reg [5:0] page_7ffd;
     reg [3:0] page_1ffd;
@@ -46,6 +48,8 @@ module spectrum_mmu (
     assign mapped = is_ram || ((addr[15:14] == 2'b00) && rom_mapped);
     assign physical_addr = is_ram ? {5'd0, ram_bank, addr[13:0]} :
                                     {6'd2, rom_slot, addr[13:0]};
+    assign dbg_page_7ffd = page_7ffd;
+    assign dbg_page_1ffd = page_1ffd;
 
     always @(posedge clk_sys or negedge rst_n) begin
         if (!rst_n) begin

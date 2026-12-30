@@ -22,6 +22,8 @@ module core_subsystem #(
     input  wire        cfg_fast_tap,
     input  wire        cfg_snap_boot,
     input  wire        tap_playing,
+    input  wire        nmi_trigger,
+    output reg         nmi_done,
     input  wire        ce_cpu,
     input  wire        ce_ula,
     input  wire        ce_psg,
@@ -69,6 +71,16 @@ module core_subsystem #(
     output reg  [1:0]  ay_op,
     output reg  [7:0]  ay_wdata,
     input  wire [7:0]  ay_rdata,
+    input  wire [3:0]  ay_dbg_sel,
+
+    output reg  [5:0]  snap_7ffd,
+    output reg  [3:0]  snap_1ffd,
+    output reg  [2:0]  snap_border,
+    output reg         snap_beeper,
+    output reg         snap_mic,
+    output reg  [1:0]  snap_im,
+    output reg  [3:0]  snap_ay_sel,
+    output reg         snap_psg_en,
 
     output wire        disk_req,
     output wire        disk_we,
@@ -100,6 +112,10 @@ module core_subsystem #(
     wire [15:0] addr;
     wire [7:0] cpu_DO;
     wire [7:0] cpu_DI;
+    wire [1:0] cpu_im_mode;
+    wire [2:0] border;
+    wire [5:0] dbg_page_7ffd;
+    wire [3:0] dbg_page_1ffd;
     wire m1_n, mreq_n, iorq_n, rd_n, wr_n, rfsh_n;
     wire cpu_ce_p, cpu_ce_n, mem_ce_n, ula_int_n;
     wire phase_ready, phase_pending;
@@ -153,7 +169,8 @@ module core_subsystem #(
         .is_ram(ula_bus_is_ram), .ram_bank(ula_bus_ram_bank), .mapped(mapped),
         .physical_addr(physical_addr), .screen_bank7(screen_bank7),
         .paging_locked(paging_locked), .disk_motor(disk_motor),
-        .beta_active(beta_active), .beta_io_active(beta_io_active)
+        .beta_active(beta_active), .beta_io_active(beta_io_active),
+        .dbg_page_7ffd(dbg_page_7ffd), .dbg_page_1ffd(dbg_page_1ffd)
     );
 
     // The previous positive phase published the address and the T80pa
@@ -177,13 +194,25 @@ module core_subsystem #(
     reg [7:0] read_data;
     reg snap_overlay;
     reg turbo_active;
-    wire snap_read_ok = snap_overlay && mem_read && !mem_write && (addr[15:8] == 8'h00);
-    wire guest_mapped = mapped || snap_read_ok;
-    wire guest_access = guest_on && (snap_read_ok || (mapped && (mem_read || (mem_write && ula_bus_is_ram))));
+    reg nmi_armed;
+    reg nmi_push_seen;
+    reg nmi_overlay;
+    reg nmi_done_sent;
+    wire nmi_enter = nmi_armed && nmi_push_seen && guest_on && !m1_n && (addr == 16'h0066);
+    wire overlay_page0 = (addr[15:8] == 8'h00);
+    wire snap_read_ok = snap_overlay && mem_read && !mem_write && overlay_page0;
+    wire nmi_read_ok = nmi_overlay && mem_read && !mem_write && overlay_page0;
+    wire nmi_write_ok = nmi_overlay && mem_write && overlay_page0 && (addr[7:6] == 2'b11);
+    wire nmi_mem_ok = nmi_read_ok || nmi_write_ok;
+    wire guest_mapped = mapped || snap_read_ok || nmi_read_ok;
+    wire guest_access = guest_on && (snap_read_ok || nmi_mem_ok ||
+                        (mapped && (mem_read || (mem_write && ula_bus_is_ram))));
     wire boot_access = cpu_on && boot_overlay && (strobed_read || mem_write || io_cycle);
     assign cpu_mem_req = guest_access && !access_taken && !read_pending;
-    assign cpu_mem_addr = snap_read_ok ? {14'h04a0, addr[7:0]} : physical_addr;
-    assign cpu_mem_we = cpu_mem_req && mem_write && !snap_read_ok;
+    assign cpu_mem_addr = snap_read_ok ? {14'h04a0, addr[7:0]} :
+                          nmi_mem_ok   ? {14'h04a1, addr[7:0]} :
+                                         physical_addr;
+    assign cpu_mem_we = cpu_mem_req && mem_write && !snap_read_ok && !nmi_read_ok;
     assign cpu_mem_wdata = cpu_DO;
     assign boot_bus_req = boot_req_r;
     assign boot_bus_io = boot_io_r;
@@ -197,16 +226,67 @@ module core_subsystem #(
 
     always @(posedge clk_sys or negedge rst_n) begin
         if (!rst_n) begin
-            snap_overlay <= 1'b0;
-            turbo_active <= 1'b0;
+            snap_overlay  <= 1'b0;
+            turbo_active  <= 1'b0;
+            nmi_armed     <= 1'b0;
+            nmi_push_seen <= 1'b0;
+            nmi_overlay   <= 1'b0;
+            nmi_done      <= 1'b0;
+            nmi_done_sent <= 1'b0;
         end else begin
-            if (!guest_reset_n || boot_overlay)
-                snap_overlay <= cfg_valid && cfg_snap_boot;
-            else if (snap_overlay && live_response && (addr == 16'h00fd))
-                snap_overlay <= 1'b0;
+            if (!guest_reset_n || boot_overlay) begin
+                snap_overlay  <= cfg_valid && cfg_snap_boot;
+                nmi_armed     <= 1'b0;
+                nmi_push_seen <= 1'b0;
+                nmi_overlay   <= 1'b0;
+                nmi_done      <= 1'b0;
+                nmi_done_sent <= 1'b0;
+            end else begin
+                if (snap_overlay && live_response && (addr == 16'h00fd))
+                    snap_overlay <= 1'b0;
 
-            turbo_active <= guest_on && !snap_overlay &&
+                nmi_done <= 1'b0;
+                if (nmi_trigger && guest_on && !snap_overlay && !nmi_overlay && !nmi_armed) begin
+                    nmi_armed     <= 1'b1;
+                    nmi_push_seen <= 1'b0;
+                end else if (nmi_enter) begin
+                    nmi_armed     <= 1'b0;
+                    nmi_push_seen <= 1'b0;
+                    nmi_overlay   <= 1'b1;
+                end else if (nmi_armed && mem_write) begin
+                    nmi_push_seen <= 1'b1;
+                end
+
+                if (nmi_overlay && !nmi_done_sent && live_response && (addr == 16'h00fe)) begin
+                    nmi_done      <= 1'b1;
+                    nmi_done_sent <= 1'b1;
+                end
+            end
+
+            turbo_active <= guest_on && !snap_overlay && !nmi_overlay &&
                             (cfg_turbo || (cfg_fast_tap && tap_playing));
+        end
+    end
+
+    always @(posedge clk_sys or negedge rst_n) begin
+        if (!rst_n) begin
+            snap_7ffd   <= 6'd0;
+            snap_1ffd   <= 4'd0;
+            snap_border <= 3'd0;
+            snap_beeper <= 1'b0;
+            snap_mic    <= 1'b0;
+            snap_im     <= 2'd0;
+            snap_ay_sel <= 4'd0;
+            snap_psg_en <= 1'b0;
+        end else if (nmi_enter) begin
+            snap_7ffd   <= dbg_page_7ffd;
+            snap_1ffd   <= dbg_page_1ffd;
+            snap_border <= border;
+            snap_beeper <= beeper_bit;
+            snap_mic    <= mic_bit;
+            snap_im     <= cpu_im_mode;
+            snap_ay_sel <= ay_dbg_sel;
+            snap_psg_en <= cfg_psg_enable;
         end
     end
 
@@ -403,14 +483,15 @@ module core_subsystem #(
         .clk_sys(clk_sys), .clk_cpu(clk_cpu), .rst_n(rst_n), .run(cpu_on),
         .advance(cpu_ce_p || cpu_ce_n), .phase_pos(pos_phase),
         .phase_ready(phase_ready), .phase_pending(phase_pending),
-        .int_n(boot_overlay || snap_overlay || ula_int_n), .m1_n(m1_n), .mreq_n(mreq_n),
+        .int_n(boot_overlay || snap_overlay || nmi_overlay || ula_int_n),
+        .nmi_n(!nmi_armed), .im_mode(cpu_im_mode),
+        .m1_n(m1_n), .mreq_n(mreq_n),
         .iorq_n(iorq_n), .rd_n(rd_n), .wr_n(wr_n), .rfsh_n(rfsh_n), .addr(addr),
         .data_in(cpu_DI), .data_out(cpu_DO), .read_on_neg(read_on_neg),
         .strobed_memory(strobed_memory), .strobed_read(strobed_read),
         .strobed_write(mem_write), .strobed_io(io_cycle)
     );
 
-    wire [2:0] border;
     spectrum_ula ula (
         .clk_sys(clk_sys), .rst_n(rst_n), .run(boot_overlay || guest_reset_n),
         .ce_cpu(ce_cpu), .ce_ula(ce_ula), .timing_id(timing_id),

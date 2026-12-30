@@ -25,9 +25,10 @@ awk '
     copying && /\);[[:space:]]*$/ { exit }
 ' "$build/cpu_netlist.v" > "$build/spectrum_cpu.v"
 cat >> "$build/spectrum_cpu.v" <<'VERILOG'
-    wire unused_inputs = &{clk_sys, reset_n, ce_p, ce_n, int_n, data_in};
+    wire unused_inputs = &{clk_sys, reset_n, ce_p, ce_n, int_n, nmi_n, data_in};
     assign {m1_n, mreq_n, iorq_n, rd_n, wr_n, rfsh_n} = 6'b111111;
     assign read_on_neg = 1'b0;
+    assign im_mode = 2'd0;
     assign addr = 16'd0;
     assign data_out = 8'd0;
 endmodule
@@ -131,6 +132,11 @@ iverilog -g2012 -s phase3_epcs_tb -o "$build/phase3_epcs.vvp" \
     "${rtl[@]}" "$build/cpu_netlist.v" rtl/memory/tb/sdram_x16_model.v \
     rtl/core/tb/cpu_clock_model.v rtl/top/tb/phase3_epcs_tb.v
 vvp -N "$build/phase3_epcs.vvp"
+
+iverilog -g2012 -s phase3_nmi_tb -o "$build/phase3_nmi.vvp" \
+    "${rtl[@]}" "$build/cpu_netlist.v" rtl/memory/tb/sdram_x16_model.v \
+    rtl/core/tb/cpu_clock_model.v rtl/top/tb/phase3_nmi_tb.v
+vvp -N "$build/phase3_nmi.vvp"
 
 # Compile the long raw-SD boot in Verilator to run at production clock ratios.
 verilator --binary --timing --top-module sd_boot_tk90x_tb --Mdir "$build/sd_boot" -j 4 \

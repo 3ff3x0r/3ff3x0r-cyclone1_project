@@ -32,6 +32,7 @@ static uint8_t speaker_level;
 static unsigned speaker_toggles;
 
 static uint8_t boot_recovery;
+static uint8_t snap_f4, snap_f5, snap_f6, snap_f7;
 static uint8_t commit_done;
 static uint8_t boot_error;
 static int committed;
@@ -168,6 +169,10 @@ static uint8_t io_in(z80 *cpu, uint8_t port) {
         case 0xf0: return (uint8_t)(2 | speaker_level);
         case 0xf2: return sd_spi_read_ctrl(&sd);
         case 0xf3: return sd_spi_read_data(&sd);
+        case 0xf4: return snap_f4;
+        case 0xf5: return snap_f5;
+        case 0xf6: return snap_f6;
+        case 0xf7: return snap_f7;
         default:
             if (port >= 0xe0 && port <= 0xe7)
                 return key_row_value((uint8_t)(port - 0xe0));
@@ -226,8 +231,14 @@ static void io_out(z80 *cpu, uint8_t port, uint8_t data) {
 }
 
 int main(int argc, char **argv) {
-    /* args: boot.hex card.img sdram.bin keys recovery_flag */
-    assert(argc == 6);
+    /* args: boot.hex card.img sdram.bin keys recovery_flag [f4:f5:f6:f7] */
+    assert(argc == 6 || argc == 7);
+    if (argc == 7) {
+        unsigned a = 0, b = 0, c = 0, d = 0;
+        assert(sscanf(argv[6], "%x:%x:%x:%x", &a, &b, &c, &d) == 4);
+        snap_f4 = (uint8_t)a; snap_f5 = (uint8_t)b;
+        snap_f6 = (uint8_t)c; snap_f7 = (uint8_t)d;
+    }
     FILE *f = fopen(argv[1], "r");
     assert(f);
     for (int i = 0; i < 4096; ++i)
@@ -277,10 +288,10 @@ int main(int argc, char **argv) {
     fclose(f);
 
     printf("RESULT stage2=%d committed=%d err=%u diag=%02x cfg=%02x prof=%02x "
-           "opt=%02x joy2b=%u romset=%u taplen=%u remounts=%u spk=%u keys=%u/%u pc=%04x\n",
+           "opt=%02x joy2b=%u romset=%u taplen=%u remounts=%u spk=%u cmd24=%u keys=%u/%u pc=%04x\n",
            entered_stage2, committed, boot_error, reg_diag, reg_cfg, reg_prof,
            reg_opt, reg_joy2_b, reg_rom_set, reg_tap_len, sd_remounts,
-           speaker_toggles, key_pos, key_count, cpu.pc);
+           speaker_toggles, sd.cmd24_count, key_pos, key_count, cpu.pc);
 
     /* When snap_boot (EDh bit 4) was committed, execute the 256-byte restore stub
      * at SDRAM 0x04A000..0x04A0FF on a clean Z80 (exact model of snap_overlay). */

@@ -20,7 +20,8 @@ module spectrum_mmu_tb;
         .is_ram(is_ram), .ram_bank(ram_bank), .mapped(mapped),
         .physical_addr(physical_addr), .screen_bank7(screen_bank7),
         .paging_locked(paging_locked), .disk_motor(),
-        .beta_active(beta_active), .beta_io_active()
+        .beta_active(beta_active), .beta_io_active(),
+        .dbg_page_7ffd(), .dbg_page_1ffd()
     );
 
     task write_port;

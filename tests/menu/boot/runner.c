@@ -38,6 +38,10 @@ static uint8_t io_in(z80 *cpu, uint8_t port) {
         case 0xe8: return 0;
         case 0xf2: return sd_spi_read_ctrl(&sd);
         case 0xf3: return sd_spi_read_data(&sd);
+        case 0xf4:
+        case 0xf5:
+        case 0xf6:
+        case 0xf7: return 0;
         default:
             fprintf(stderr, "Unexpected port read %02x\n", port);
             exit(2);

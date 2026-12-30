@@ -343,7 +343,12 @@ module spectrum_top #(
     wire [39:0] key_matrix_n;
     wire [5:0]  joy1, joy2;
     wire        soft_reset_key, recovery_key, tap_play_toggle, tap_rewind;
-    wire        vol_up, vol_down;
+    wire        vol_up, vol_down, nmi_key, nmi_done, boot_nmi_frozen;
+    wire [5:0]  snap_7ffd;
+    wire [3:0]  snap_1ffd, snap_ay_sel, ay_dbg_sel;
+    wire [2:0]  snap_border;
+    wire [1:0]  snap_im;
+    wire        snap_beeper, snap_mic, snap_psg_en;
     reg  [2:0]  master_vol;
     always @(posedge clk_sys or negedge rst_n) begin
         if (!rst_n) begin
@@ -399,6 +404,7 @@ module spectrum_top #(
         .clocks_ready(clocks_ready), .mem_ready(mem_ready), .mem_idle(mem_idle),
         .cpu_quiesced(cpu_quiesced), .media_idle(media_idle),
         .soft_reset_key(soft_reset_key), .recovery_key(recovery_key),
+        .nmi_done(nmi_done),
         .pending_profile_id(loader_pending_profile_id),
         .pending_ram_size_id(loader_pending_ram_size_id),
         .pending_timing_id(loader_pending_timing_id),
@@ -422,6 +428,7 @@ module spectrum_top #(
         .boot_commit_ready(boot_commit_ready),
         .boot_publish(boot_publish), .boot_commit_done(boot_commit_done),
         .boot_error(boot_error), .boot_recovery(boot_recovery),
+        .boot_nmi_frozen(boot_nmi_frozen),
         .cfg_valid(cfg_valid), .cfg_profile_id(cfg_profile_id),
         .cfg_ram_size_id(cfg_ram_size_id), .cfg_timing_id(cfg_timing_id),
         .cfg_paging_id(cfg_paging_id), .cfg_rom_set_id(cfg_rom_set_id),
@@ -501,6 +508,11 @@ module spectrum_top #(
         .boot_ram_init_ok(regs_boot_ram_init_ok),
         .boot_commit_ready(boot_commit_ready), .boot_commit_done(boot_commit_done),
         .boot_error(boot_error), .boot_recovery(boot_recovery),
+        .boot_nmi_frozen(boot_nmi_frozen),
+        .snap_7ffd(snap_7ffd), .snap_1ffd(snap_1ffd),
+        .snap_border(snap_border), .snap_beeper(snap_beeper),
+        .snap_mic(snap_mic), .snap_im(snap_im),
+        .snap_ay_sel(snap_ay_sel), .snap_psg_en(snap_psg_en),
         .loader_diag_active(regs_loader_diag_active), .loader_diag_code(regs_loader_diag_code)
     );
 
@@ -552,6 +564,7 @@ module spectrum_top #(
         .cfg_joy1_b_map(cfg_joy1_b_map), .cfg_joy2_b_map(cfg_joy2_b_map),
         .cfg_turbo(cfg_turbo), .cfg_fast_tap(cfg_fast_tap),
         .cfg_snap_boot(cfg_snap_boot), .tap_playing(tap_playing),
+        .nmi_trigger(nmi_key), .nmi_done(nmi_done),
         .ce_cpu(ce_cpu), .ce_ula(ce_ula), .ce_psg(ce_psg), .psg_ce(psg_ce),
         .cpu_tstate_ce(cpu_tstate_ce),
         .mem_ready(mem_ready),
@@ -573,6 +586,11 @@ module spectrum_top #(
         .key_matrix_n(key_matrix_n), .joy1(joy1), .joy2(joy2),
         .ear_bit(ear_bit), .mic_bit(mic_bit), .beeper_bit(beeper_bit),
         .ay_req(ay_req), .ay_op(ay_op), .ay_wdata(ay_wdata), .ay_rdata(ay_rdata),
+        .ay_dbg_sel(ay_dbg_sel),
+        .snap_7ffd(snap_7ffd), .snap_1ffd(snap_1ffd),
+        .snap_border(snap_border), .snap_beeper(snap_beeper),
+        .snap_mic(snap_mic), .snap_im(snap_im),
+        .snap_ay_sel(snap_ay_sel), .snap_psg_en(snap_psg_en),
         .disk_req(disk_req), .disk_we(disk_we), .disk_reg(disk_reg),
         .disk_wdata(disk_wdata), .disk_rdata(beta_enabled ? disk_rdata : 8'hff),
         .disk_motor(disk_motor)
@@ -604,7 +622,7 @@ module spectrum_top #(
         .key_matrix_n(key_matrix_n), .joy1(joy1), .joy2(joy2),
         .soft_reset_key(soft_reset_key), .recovery_key(recovery_key),
         .tap_play_toggle(tap_play_toggle), .tap_rewind(tap_rewind),
-        .vol_up(vol_up), .vol_down(vol_down)
+        .vol_up(vol_up), .vol_down(vol_down), .nmi_key(nmi_key)
     );
 
     beta_disk disk (
@@ -645,7 +663,8 @@ module spectrum_top #(
         .beeper_bit(beeper_bit), .mic_bit(mic_bit),
         .mic_record(1'b0), .mic_out(mic_out),
         .ear_idle_bit(1'b1), .tap_ear_valid(tap_ear_valid), .tap_ear_bit(tap_ear_bit),
-        .ear_bit(ear_bit), .audio_l(guest_audio_l), .audio_r(guest_audio_r)
+        .ear_bit(ear_bit), .audio_l(guest_audio_l), .audio_r(guest_audio_r),
+        .ay_dbg_sel(ay_dbg_sel)
     );
 
     boot_spi_bridge #(

@@ -10,21 +10,22 @@ module input_subsystem_tb;
     reg [5:0] joy1_n = 6'h3f, joy2_n = 6'h3f;
     wire [39:0] key_matrix_n;
     wire [5:0] joy1, joy2;
-    wire soft_reset_key, recovery_key, tap_play_toggle, tap_rewind;
+    wire soft_reset_key, recovery_key, tap_play_toggle, tap_rewind, nmi_key;
     reg [1:0] input_map = 0, b1_map = 1, b2_map = 1;
-    integer toggles = 0, rewinds = 0;
+    integer toggles = 0, rewinds = 0, nmis = 0;
 
     input_subsystem #(.CLK_SYS_HZ(1000000), .PS2_CLOCK_FILTER_CYCLES(FILTER_CYCLES)) dut (
         .clk_sys(clk_sys), .rst_n(rst_n), .ps2_clk(ps2_clk), .ps2_data(ps2_data),
         .joy1_n(joy1_n), .joy2_n(joy2_n), .key_matrix_n(key_matrix_n),
         .joy1(joy1), .joy2(joy2), .soft_reset_key(soft_reset_key),
         .recovery_key(recovery_key), .tap_play_toggle(tap_play_toggle), .tap_rewind(tap_rewind),
-        .vol_up(), .vol_down()
+        .vol_up(), .vol_down(), .nmi_key(nmi_key)
     );
 
     always @(posedge clk_sys) begin
         if (tap_play_toggle) toggles = toggles + 1;
         if (tap_rewind) rewinds = rewinds + 1;
+        if (nmi_key) nmis = nmis + 1;
     end
 
     // Independent consumer derived from the interface contract. The separate
@@ -264,8 +265,9 @@ module input_subsystem_tb;
         release_key(8'h1c);
         send(8'h01); send(8'h01); release_key(8'h01); send(8'h01);
         send(8'h09); send(8'h09); send(8'h78); send(8'h07);
+        send(8'h0a); send(8'h0a); release_key(8'h0a); send(8'h0a); release_key(8'h0a);
         expect_keys(0);
-        if (toggles != 2 || rewinds != 1 || {soft_reset_key,recovery_key} !== 2'b11) begin
+        if (toggles != 2 || rewinds != 1 || nmis != 2 || {soft_reset_key,recovery_key} !== 2'b11) begin
             $display("FAIL host shortcut press and typematic behavior");
             $finish;
         end

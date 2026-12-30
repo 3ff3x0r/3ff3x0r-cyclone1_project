@@ -23,5 +23,6 @@ uint8_t dir_open(uint32_t cluster); /* 0 = root. Returns 1 on success. */
 uint8_t dir_next(File *entry);   /* 1 = entry, 0 = end, 2 = error */
 uint8_t file_open(const File *file); /* Returns 1 on success. */
 uint8_t file_next(void);         /* 1 = data, 0 = end, 2 = error */
+uint8_t file_write_next(const uint8_t *buf); /* Overwrite next 512B sector in-place (buf != sector). */
 
 #endif

@@ -73,9 +73,10 @@ awk '
     copying && /\);[[:space:]]*$/ { exit }
 ' "$build/cpu_netlist.v" > "$build/spectrum_cpu.v"
 cat >> "$build/spectrum_cpu.v" <<'VERILOG'
-    wire unused_inputs = &{clk_sys, reset_n, ce_p, ce_n, int_n, data_in};
+    wire unused_inputs = &{clk_sys, reset_n, ce_p, ce_n, int_n, nmi_n, data_in};
     assign {m1_n, mreq_n, iorq_n, rd_n, wr_n, rfsh_n} = 6'b111111;
     assign read_on_neg = 1'b0;
+    assign im_mode = 2'd0;
     assign addr = 16'd0;
     assign data_out = 8'd0;
 endmodule

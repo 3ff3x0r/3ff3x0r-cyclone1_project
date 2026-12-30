@@ -414,3 +414,17 @@ uint8_t file_next(void) {
     remaining = remaining > 512 ? remaining - 512 : 0;
     return 1;
 }
+
+#ifndef BOOT_STAGE1
+uint8_t file_write_next(const uint8_t *buf) {
+    if (!remaining || !cluster) return 0;
+    if (!in_cluster) {
+        if (advance() != 1) return 2;
+    }
+    --in_cluster;
+    if (!sd_write_sector(lba, buf)) return 2;
+    ++lba;
+    remaining = remaining > 512 ? remaining - 512 : 0;
+    return 1;
+}
+#endif

@@ -16,7 +16,8 @@ module input_subsystem #(
     output wire        tap_play_toggle,
     output wire        tap_rewind,
     output wire        vol_up,
-    output wire        vol_down
+    output wire        vol_down,
+    output wire        nmi_key
 );
     wire [7:0] byte_data;
     wire byte_valid, frame_error;
@@ -34,7 +35,7 @@ module input_subsystem #(
         .byte_valid(byte_valid), .frame_error(frame_error), .key_matrix_n(key_matrix_n),
         .soft_reset_key(soft_reset_key), .recovery_key(recovery_key),
         .tap_play_toggle(tap_play_toggle), .tap_rewind(tap_rewind),
-        .vol_up(vol_up), .vol_down(vol_down)
+        .vol_up(vol_up), .vol_down(vol_down), .nmi_key(nmi_key)
     );
 
     // The board pulls each of the six switches high. Publish both ports in

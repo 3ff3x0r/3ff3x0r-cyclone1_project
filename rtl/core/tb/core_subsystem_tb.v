@@ -83,6 +83,7 @@ module core_subsystem_tb;
         .cfg_psg_enable(cfg_psg_enable), .cfg_disk_kind(cfg_disk_kind),
         .cfg_input_map_id(2'd1), .cfg_joy1_b_map(2'd3), .cfg_joy2_b_map(2'd1),
         .cfg_turbo(1'b0), .cfg_fast_tap(1'b0), .cfg_snap_boot(1'b0), .tap_playing(1'b0),
+        .nmi_trigger(1'b0), .nmi_done(),
         .ce_cpu(ce_cpu), .ce_ula(ce_ula), .ce_psg(ce_psg), .psg_ce(psg_ce), .cpu_tstate_ce(),
         .mem_ready(1'b1), .cpu_mem_req(cpu_mem_req), .cpu_mem_accept(cpu_mem_accept),
         .cpu_mem_addr(cpu_mem_addr), .cpu_mem_we(cpu_mem_we), .cpu_mem_wdata(cpu_mem_wdata),
@@ -97,6 +98,9 @@ module core_subsystem_tb;
         .ula_blank(ula_blank), .key_matrix_n(key_matrix_n), .joy1(joy1), .joy2(joy2),
         .ear_bit(1'b1), .mic_bit(mic_bit), .beeper_bit(beeper_bit),
         .ay_req(ay_req), .ay_op(ay_op), .ay_wdata(ay_wdata), .ay_rdata(8'h5c),
+        .ay_dbg_sel(4'd0),
+        .snap_7ffd(), .snap_1ffd(), .snap_border(), .snap_beeper(), .snap_mic(),
+        .snap_im(), .snap_ay_sel(), .snap_psg_en(),
         .disk_req(disk_req), .disk_we(disk_we), .disk_reg(disk_reg), .disk_wdata(disk_wdata),
         .disk_rdata(8'h73), .disk_motor(disk_motor)
     );

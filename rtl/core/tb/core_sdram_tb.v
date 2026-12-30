@@ -69,6 +69,7 @@ module core_sdram_tb;
         .cfg_paging_id(paging_id), .cfg_rom_valid_mask(4'd1), .cfg_psg_enable(1'b0), .cfg_disk_kind(2'd0),
         .cfg_input_map_id(2'd2), .cfg_joy1_b_map(2'd0), .cfg_joy2_b_map(2'd0),
         .cfg_turbo(1'b0), .cfg_fast_tap(1'b0), .cfg_snap_boot(1'b0), .tap_playing(1'b0),
+        .nmi_trigger(1'b0), .nmi_done(),
         .ce_cpu(ce_cpu), .ce_ula(ce_ula), .ce_psg(ce_psg), .psg_ce(), .cpu_tstate_ce(),
         .mem_ready(mem_ready), .cpu_mem_req(cpu_mem_req), .cpu_mem_accept(cpu_mem_accept),
         .cpu_mem_addr(cpu_mem_addr), .cpu_mem_we(cpu_mem_we), .cpu_mem_wdata(cpu_mem_wdata),
@@ -81,7 +82,9 @@ module core_sdram_tb;
         .ula_px_ce(ula_px_ce), .ula_color(), .ula_x(ula_x), .ula_y(ula_y),
         .ula_hs_n(), .ula_vs_n(), .ula_blank(), .key_matrix_n({40{1'b1}}),
         .joy1(6'd0), .joy2(6'd0), .ear_bit(1'b1), .mic_bit(), .beeper_bit(),
-        .ay_req(), .ay_op(), .ay_wdata(), .ay_rdata(8'hff),
+        .ay_req(), .ay_op(), .ay_wdata(), .ay_rdata(8'hff), .ay_dbg_sel(4'd0),
+        .snap_7ffd(), .snap_1ffd(), .snap_border(), .snap_beeper(), .snap_mic(),
+        .snap_im(), .snap_ay_sel(), .snap_psg_en(),
         .disk_req(), .disk_we(), .disk_reg(), .disk_wdata(), .disk_rdata(8'hff), .disk_motor()
     );
     mem_subsystem #(.ROW_BITS(11), .COL_BITS(8), .POWERUP_CYCLES(16)) memory (

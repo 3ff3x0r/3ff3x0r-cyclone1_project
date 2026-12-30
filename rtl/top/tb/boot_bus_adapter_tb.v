@@ -161,10 +161,23 @@ module boot_bus_adapter_tb;
                 $fatal(1, "SPI IO port %h did not forward spi_bridge_rdata", boot_bus_addr);
         end
 
-        boot_bus_addr = 16'ha5f4;
+        // 9. Phase 3.3 snapshot readback ports F4h-F7h route to loader_regs.
+        for (port_number = 'hf4; port_number <= 'hf7; port_number = port_number + 1) begin
+            boot_bus_addr = {8'ha5, port_number[7:0]};
+            loader_regs_ready = 1'b0;
+            #1;
+            if (boot_bus_ready !== 1'b0 || boot_mem_req !== 1'b0)
+                $fatal(1, "Snap IO port %h did not wait for loader_regs_ready", boot_bus_addr);
+            loader_regs_ready = 1'b1;
+            #1;
+            if (boot_bus_ready !== 1'b1 || boot_bus_rdata !== loader_regs_rdata)
+                $fatal(1, "Snap IO port %h did not forward loader_regs_rdata", boot_bus_addr);
+        end
+
+        boot_bus_addr = 16'ha5f8;
         #1;
         if (boot_bus_ready !== 1'b1 || boot_bus_rdata !== 8'hff)
-            $fatal(1, "F4h should remain unmapped");
+            $fatal(1, "F8h should remain unmapped");
         boot_overlay = 1'b0;
         boot_bus_addr = 16'ha5de;
         #1;

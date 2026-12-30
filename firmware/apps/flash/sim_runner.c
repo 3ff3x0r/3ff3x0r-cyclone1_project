@@ -253,6 +253,10 @@ static uint8_t io_in(z80 *cpu, uint8_t port) {
                              ((epcs_port_reg & 1u) << 4));
         case 0xf2: return sd_spi_read_ctrl(&sd);
         case 0xf3: return sd_spi_read_data(&sd);
+        case 0xf4:
+        case 0xf5:
+        case 0xf6:
+        case 0xf7: return 0;
         default:
             if (port >= 0xe0 && port <= 0xe7)
                 return key_row_value((uint8_t)(port - 0xe0));
