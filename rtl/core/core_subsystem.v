@@ -121,7 +121,8 @@ module core_subsystem (
         endcase
     end
 
-    wire mapped, screen_bank7, paging_locked, beta_active;
+    wire mapped, screen_bank7, paging_locked, beta_active, beta_io_active;
+    wire unused_beta_active = beta_active;
     wire [21:0] physical_addr;
     wire io_done;
     reg io_write_done;
@@ -144,7 +145,8 @@ module core_subsystem (
         .opcode_read(guest_on && mem_read && !m1_n),
         .is_ram(ula_bus_is_ram), .ram_bank(ula_bus_ram_bank), .mapped(mapped),
         .physical_addr(physical_addr), .screen_bank7(screen_bank7),
-        .paging_locked(paging_locked), .disk_motor(disk_motor), .beta_active(beta_active)
+        .paging_locked(paging_locked), .disk_motor(disk_motor),
+        .beta_active(beta_active), .beta_io_active(beta_io_active)
     );
 
     // The previous positive phase published the address and the T80pa
@@ -162,7 +164,7 @@ module core_subsystem (
 
     // Writes and boot accesses continue to use the published bus strobes.
     reg access_taken;
-    reg boot_req_r;
+    reg boot_req_r, boot_io_r, boot_we_r;
     reg read_pending;
     reg read_done;
     reg [7:0] read_data;
@@ -173,22 +175,29 @@ module core_subsystem (
     assign cpu_mem_we = cpu_mem_req && mem_write;
     assign cpu_mem_wdata = cpu_DO;
     assign boot_bus_req = boot_req_r;
-    assign boot_bus_io = boot_req_r && io_cycle;
-    assign boot_bus_we = boot_req_r && !wr_n;
+    assign boot_bus_io = boot_io_r;
+    assign boot_bus_we = boot_we_r;
     assign boot_bus_addr = addr;
-    assign boot_bus_wdata = boot_bus_we ? cpu_DO : 8'd0;
+    assign boot_bus_wdata = boot_we_r ? cpu_DO : 8'd0;
     wire mem_take = cpu_mem_req && cpu_mem_accept;
     wire boot_take = boot_bus_req && boot_bus_ready;
     wire response_available = access_taken && read_pending && cpu_mem_rvalid;
     wire live_response = guest_access && response_available;
 
     always @(posedge clk_sys or negedge rst_n) begin
-        if (!rst_n)
+        if (!rst_n) begin
             boot_req_r <= 1'b0;
-        else if (!boot_access || access_taken || boot_take)
+            boot_io_r <= 1'b0;
+            boot_we_r <= 1'b0;
+        end else if (!boot_access || access_taken || boot_take) begin
             boot_req_r <= 1'b0;
-        else
+            boot_io_r <= 1'b0;
+            boot_we_r <= 1'b0;
+        end else begin
             boot_req_r <= 1'b1;
+            boot_io_r <= io_cycle;
+            boot_we_r <= !wr_n;
+        end
     end
 
     always @(posedge clk_sys or negedge rst_n) begin
@@ -411,7 +420,7 @@ module core_subsystem (
         .border(border), .mic_bit(mic_bit), .beeper_bit(beeper_bit), .cfg_psg_enable(cfg_psg_enable),
         .ay_req(decoded_ay_req), .ay_op(decoded_ay_op), .ay_rdata(ay_rdata),
         .plus3_disk(is_plus3 && cfg_disk_kind == 2'd1),
-        .beta_active(beta_active), .disk_req(disk_req), .disk_we(disk_we), .disk_reg(disk_reg),
+        .beta_active(beta_io_active), .disk_req(disk_req), .disk_we(disk_we), .disk_reg(disk_reg),
         .disk_rdata(disk_rdata), .rdata(io_rdata)
     );
 endmodule

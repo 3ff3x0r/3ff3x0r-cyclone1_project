@@ -16,7 +16,8 @@ module spectrum_mmu (
     output wire        screen_bank7,
     output wire        paging_locked,
     output wire        disk_motor,
-    output wire        beta_active
+    output wire        beta_active,
+    output wire        beta_io_active
 );
     reg [5:0] page_7ffd;
     reg [3:0] page_1ffd;
@@ -38,6 +39,7 @@ module spectrum_mmu (
 
     assign beta_active = beta_enable &&
                          (opcode_read ? (!beta_exit && (beta_rom || beta_entry)) : beta_rom);
+    assign beta_io_active = beta_enable && beta_rom;
     assign screen_bank7 = paged && page_7ffd[3];
     assign paging_locked = page_7ffd[5];
     assign disk_motor = plus3 && page_1ffd[3];
