@@ -2,9 +2,9 @@
 
 As of 2026-12-30
 
-## Quick status — READY FOR PHYSICAL BOARD TESTING
+## Quick status — BOARD TESTING IN PROGRESS (MERGED TO `main`)
 
-Checkout: **/home/leon/Projects/cyclone1_project**, branch **feature/spectrum-menu** (synced with **origin/feature/spectrum-menu**).
+Checkout: **/home/leon/Projects/cyclone1_project**, branch **main** (synced with **origin/main** and **origin/feature/spectrum-menu**).
 
 1. **Timing-closed Cyclone I EP1C12 `.pof` built on Quartus II 11.0 SP1 (`d3995e0`):**
    - **File:** `../xp-quartus-reports/ep1c12-menu-d3995e0.pof` (524,489 bytes) — also in XP Shared Documents and bundled with reports in `ep1c12-menu-d3995e0.*`
@@ -29,4 +29,8 @@ Checkout: **/home/leon/Projects/cyclone1_project**, branch **feature/spectrum-me
    - Verify the startup menu loads (`TRHMSX Spectrum`), test `Settings and tools` (Input monitor, VGA color bars, Speaker check), and test `Calculator`.
    - Select TK90X ROM + a `.TAP`, boot to BASIC, run `LOAD ""`, press **F9** to play / **F10** to rewind / **F12** to return to the menu.
    - Optional: test `TR-DOS` with Pentagon 128 ROMs + a 655,360-byte `.TRD` (`RANDOMIZE USR 15616`, `LIST`).
-4. Record physical board results in [results/ep1c12-timing.md](results/ep1c12-timing.md) and merge `feature/spectrum-menu` into `main` once validated.
+4. **Initial physical TRHMSX validation (2026-12-30):**
+   - `ep1c12-menu-d3995e0.pof` + `MENU.BIN` booted on physical hardware and TAP loading works.
+   - **Open kinks to fix:**
+     - Mix `tap_ear_bit` (when `tap_ear_valid`) into `audio_l`/`audio_r` in `rtl/audio/audio_subsystem.v` so the tape loading audio is audible on J11 during `LOAD ""`.
+   - Record additional physical test results and fixes in [results/ep1c12-timing.md](results/ep1c12-timing.md).
