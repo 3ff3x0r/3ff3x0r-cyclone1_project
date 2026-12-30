@@ -82,7 +82,7 @@ module boot_loader_regs (
     wire dma_read_take = dma_state == DMA_READ_WAIT && dma_cpu_read && ext_ld_mem_rvalid;
     // Retire unaccepted CPU accesses so quiesce can reach a bus boundary.
     wire dma_skip = media_quiesce && dma_state == DMA_IDLE;
-    wire register_write = boot_bus_ready && boot_bus_we;
+    wire register_write = selected && boot_bus_we;
     wire descriptor_locked = commit_pending || commit_accepted;
 
     assign ext_ld_mem_req = dma_selected && dma_state == DMA_IDLE && mem_ready && !media_quiesce;

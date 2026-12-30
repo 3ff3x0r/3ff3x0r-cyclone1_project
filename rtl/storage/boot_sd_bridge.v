@@ -50,7 +50,7 @@ module boot_sd_bridge (
     wire data_read = selected && !boot_bus_we && port_number == PORT_DATA;
     wire data_fetch = data_read && available && !data_pending;
     wire data_take = data_read && available && data_pending;
-    wire register_write = boot_bus_ready && boot_bus_we && !busy &&
+    wire register_write = selected && boot_bus_we && !busy &&
                           sd_owner_boot && !media_quiesce;
     wire start = register_write && port_number == PORT_CONTROL && boot_bus_wdata[0];
 

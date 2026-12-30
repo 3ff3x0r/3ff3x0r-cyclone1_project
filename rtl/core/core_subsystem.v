@@ -80,7 +80,13 @@ module core_subsystem (
     end
     wire guest_on = cpu_on && !boot_overlay && cfg_valid;
     wire guest_run = guest_reset_n && !boot_overlay;
-    wire [2:0] timing_id = cfg_valid && !boot_overlay ? cfg_timing_id : 3'd0;
+    reg  [2:0] timing_id;
+    always @(posedge clk_sys or negedge rst_n) begin
+        if (!rst_n)
+            timing_id <= 3'd0;
+        else
+            timing_id <= cfg_valid && !boot_overlay ? cfg_timing_id : 3'd0;
+    end
     wire is_plus3 = cfg_paging_id == 3'd3;
     wire is_tk = timing_id == 3'd3 || timing_id == 3'd4;
 
@@ -156,6 +162,7 @@ module core_subsystem (
 
     // Writes and boot accesses continue to use the published bus strobes.
     reg access_taken;
+    reg boot_req_r;
     reg read_pending;
     reg read_done;
     reg [7:0] read_data;
@@ -165,15 +172,24 @@ module core_subsystem (
     assign cpu_mem_addr = physical_addr;
     assign cpu_mem_we = cpu_mem_req && mem_write;
     assign cpu_mem_wdata = cpu_DO;
-    assign boot_bus_req = boot_access && !access_taken;
-    assign boot_bus_io = boot_bus_req && io_cycle;
-    assign boot_bus_we = boot_bus_req && !wr_n;
+    assign boot_bus_req = boot_req_r;
+    assign boot_bus_io = boot_req_r && io_cycle;
+    assign boot_bus_we = boot_req_r && !wr_n;
     assign boot_bus_addr = addr;
     assign boot_bus_wdata = boot_bus_we ? cpu_DO : 8'd0;
     wire mem_take = cpu_mem_req && cpu_mem_accept;
     wire boot_take = boot_bus_req && boot_bus_ready;
     wire response_available = access_taken && read_pending && cpu_mem_rvalid;
     wire live_response = guest_access && response_available;
+
+    always @(posedge clk_sys or negedge rst_n) begin
+        if (!rst_n)
+            boot_req_r <= 1'b0;
+        else if (!boot_access || access_taken || boot_take)
+            boot_req_r <= 1'b0;
+        else
+            boot_req_r <= 1'b1;
+    end
 
     always @(posedge clk_sys or negedge rst_n) begin
         if (!rst_n)
