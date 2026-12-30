@@ -279,12 +279,15 @@ module core_subsystem #(
                      (!mem_checked && bus_contended && delay_now != 3'd0));
     wire io_ula_enabled = guest_on && !turbo_active &&
                           (ula_contend_id == 3'd1 || ula_contend_id == 3'd2 || is_tk);
-    wire io_early = io_stage == 3'd0 && bus_contended && delay_prev != 3'd0;
+    wire delay_prev_nz = delay_prev != 3'd0;
+    wire delay_now_nz = delay_now != 3'd0;
+    wire io_early = io_stage == 3'd0 && bus_contended && delay_prev_nz;
     wire io_late = io_stage < 3'd4 &&
                    (io_stage < 3'd2 ? (!addr[0] || bus_contended) : (addr[0] && bus_contended));
+    wire io_wait_needed = io_early || (io_late && delay_now_nz);
     wire [2:0] new_io_wait = io_early ? delay_prev : io_late ? delay_now : 3'd0;
     wire io_delay = io_cycle && io_ula_enabled &&
-                    (io_wait != 3'd0 || (!io_resume && new_io_wait != 3'd0));
+                    (io_wait != 3'd0 || (!io_resume && io_wait_needed));
 
     // M1 and the final opcode byte of DD/FD CB instructions use the
     // direct data input on this edge. Ordinary operands are latched on
@@ -419,7 +422,8 @@ module core_subsystem #(
         .ula_contend_id(ula_contend_id), .bus_contended(bus_contended), .raster_delay(raster_delay),
         .contended_transfer(is_plus3 && bus_contended &&
                             ((mem_read_due && cpu_ce_p) || (mem_write_due && mem_ce_n))),
-        .transfer_data(mem_write ? cpu_DO : cpu_DI), .floating_bus(floating_bus),
+        .transfer_data(mem_write ? cpu_DO : (response_available ? cpu_mem_rdata : read_data)),
+        .floating_bus(floating_bus),
         .asic_bus(asic_bus)
     );
 

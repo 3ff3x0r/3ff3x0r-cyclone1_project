@@ -63,12 +63,12 @@ module cpu_clock_bridge (
                 end
             end else if (phase_ready && advance) begin
                 request_id <= !request_id;
-                request_reset <= 1'b0;
             end
 
             // Track payload while the mailbox is empty. The request edge
             // captures its final value and makes the mailbox busy.
             if (phase_ready) begin
+                request_reset <= 1'b0;
                 request_pos <= phase_pos;
                 request_int_n <= int_n;
                 request_data <= data_in;
