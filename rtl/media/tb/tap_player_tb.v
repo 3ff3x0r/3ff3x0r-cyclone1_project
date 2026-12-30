@@ -14,6 +14,7 @@ module tap_player_tb;
     reg [21:0] tap_base = IMAGE_BASE;
     reg [31:0] tap_length = IMAGE_SIZE;
     reg tap_play_toggle = 0, tap_rewind = 0;
+    reg cfg_tap_autopause = 0;
     reg ce_enable = 0, sparse_ce = 1;
     reg [1:0] ce_phase = 0;
     wire ce_cpu = ce_enable && (!sparse_ce || ce_phase == 2'd0);
@@ -37,7 +38,7 @@ module tap_player_tb;
     tap_player dut (
         .clk_sys(clk_sys), .rst_n(rst_n), .guest_reset_n(guest_reset_n),
         .boot_overlay(boot_overlay), .media_quiesce(media_quiesce),
-        .ce_cpu(ce_cpu), .cfg_timing_id(3'd1),
+        .ce_cpu(ce_cpu), .cfg_timing_id(3'd1), .cfg_tap_autopause(cfg_tap_autopause),
         .tap_mount_update(tap_mount_update), .tap_mounted(tap_mounted),
         .tap_base(tap_base), .tap_length(tap_length),
         .tap_rd_req(tap_rd_req), .tap_rd_offset(tap_rd_offset),
@@ -354,12 +355,31 @@ module tap_player_tb;
             expect_quiet;
         end
         $display("PASS same-descriptor remount, truncated TAP and wrapping mount bounds");
+
+        // Auto-pause: must play continuously through 19-byte 0x00 header -> data block,
+        // then automatically pause (tap_playing == 0) right at the end of the data block.
+        media_quiesce = 1;
+        tap_length = IMAGE_SIZE;
+        image_limit = IMAGE_SIZE;
+        cfg_tap_autopause = 1;
+        sparse_ce = 0;
+        publish_mount;
+        media_quiesce = 0;
+        toggle_play;
+        @(posedge tap_ear_valid);
+        while (tap_playing)
+            @(posedge clk_sys);
+        if (dut.phase != 3'd5) // GAP
+            $fatal(1, "Auto-pause did not pause at GAP after data block (phase=%0d)", dut.phase);
+        if (tap_rd_offset < IMAGE_SIZE)
+            $fatal(1, "Auto-pause stopped early before data block end (offset=%0d/%0d)", tap_rd_offset, IMAGE_SIZE);
+        $display("PASS auto-pause: played through 19-byte 0x00 header + data block and paused at GAP");
         $display("PASS tap_player_tb");
         $finish;
     end
 
     initial begin
-        #400000000;
+        #900000000;
         $fatal(1, "TAP test timed out");
     end
 endmodule

@@ -243,7 +243,7 @@ def main():
         assert res["cfg"] == ((1 << 6) | (4 << 3) | 1)
         assert res["prof"] == ((7 << 4) | 0x1)
         assert res["opt"] == 0x01  # tape_sound defaults to 1 (On)
-        assert res["joy2b"] == 0
+        assert res["joy2b"] == (2 << 6)  # vol_preset defaults to 2 (50%)
         assert res["taplen"] == len(tap_good)
         mem = sdram.read_bytes()
         assert mem[0x030000:0x034000] == tk90x_rom
@@ -269,13 +269,15 @@ def main():
             "DE"       # Tape sound (10): 1 -> 0 (Off)
             "DE"       # CPU speed (11): 0 -> 1 (Turbo)
             "DE"       # TAP speed (12): 0 -> 1 (Fast turbo)
+            "DE"       # TAP pause (13): 0 -> 1 (Auto data)
+            "DE"       # Volume (14): 2 (50%) -> 3 (25%)
             "B"        # Back to Home
             "DE"       # Wrap from Tools (5) -> Start machine (0)
         )
         res, _ = run_case(runner, card, sdram, keys, recovery=1)
         assert res["stage2"] == 1 and res["committed"] == 1 and res["err"] == 0
         assert res["opt"] == ((1 << 7) | (0 << 5) | (1 << 3) | (3 << 1) | 0)
-        assert res["joy2b"] == (0x08 | 0x04 | 1)  # fast_tap=1, turbo=1, joy2_b=1
+        assert res["joy2b"] == ((3 << 6) | 0x20 | 0x08 | 0x04 | 1)  # vol=25%, autopause=1, fast_tap=1, turbo=1, joy2_b=1
         assert res["taplen"] == len(tap_good)
         assert res["spk"] >= 2
         print("PASS Case 2")
@@ -392,9 +394,9 @@ def main():
         print("Case 8: Modular on-SD app (/APPS/DEMO.BIN) CRC check & trampoline launch")
         sdram8 = work / "sdram8.bin"
         keys = (
-            "DDDDDE"            # Tools (item 5)
-            "DDDDDDDDDDDDDE"    # SD apps (/APPS) (item 13)
-            "E"                 # Launch DEMO.BIN (item 0 inside /APPS)
+            "DDDDDE"              # Tools (item 5)
+            "DDDDDDDDDDDDDDDE"    # SD apps (/APPS) (item 15)
+            "E"                   # Launch DEMO.BIN (item 0 inside /APPS)
         )
         res, _ = run_case(runner, card, sdram8, keys, recovery=0)
         assert res["stage2"] == 1 and res["committed"] == 0

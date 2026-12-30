@@ -44,6 +44,8 @@ module boot_loader_regs (
     output reg         pending_turbo,
     output reg         pending_fast_tap,
     output reg         pending_snap_boot,
+    output reg         pending_tap_autopause,
+    output reg  [1:0]  pending_vol_preset,
     output wire        pending_tap_mounted,
     output wire [21:0] pending_tap_base,
     output wire [31:0] pending_tap_length,
@@ -123,7 +125,8 @@ module boot_loader_regs (
                 PORT_TAP0: boot_bus_rdata = tape_bytes[7:0];
                 PORT_TAP1: boot_bus_rdata = tape_bytes[15:8];
                 PORT_TAP2: boot_bus_rdata = tape_bytes[23:16];
-                PORT_JOY2_B: boot_bus_rdata = {3'd0, pending_snap_boot, pending_fast_tap,
+                PORT_JOY2_B: boot_bus_rdata = {pending_vol_preset, pending_tap_autopause,
+                                               pending_snap_boot, pending_fast_tap,
                                                pending_turbo, pending_joy2_b_map};
                 PORT_ROM0: boot_bus_rdata = pending_rom_set_id[7:0];
                 PORT_ROM1: boot_bus_rdata = pending_rom_set_id[15:8];
@@ -159,6 +162,8 @@ module boot_loader_regs (
             pending_turbo <= 1'b0;
             pending_fast_tap <= 1'b0;
             pending_snap_boot <= 1'b0;
+            pending_tap_autopause <= 1'b0;
+            pending_vol_preset <= 2'd0;
             pending_rom_set_id <= 16'h0001;
             tape_bytes <= 24'd0;
             speaker_level <= 1'b0;
@@ -215,8 +220,8 @@ module boot_loader_regs (
                     PORT_TAP1: if (!descriptor_locked) tape_bytes[15:8] <= boot_bus_wdata;
                     PORT_TAP2: if (!descriptor_locked) tape_bytes[23:16] <= boot_bus_wdata;
                     PORT_JOY2_B: if (!descriptor_locked)
-                        {pending_snap_boot, pending_fast_tap, pending_turbo,
-                         pending_joy2_b_map} <= boot_bus_wdata[4:0];
+                        {pending_vol_preset, pending_tap_autopause, pending_snap_boot,
+                         pending_fast_tap, pending_turbo, pending_joy2_b_map} <= boot_bus_wdata;
                     PORT_ROM0: if (!descriptor_locked) pending_rom_set_id[7:0] <= boot_bus_wdata;
                     PORT_ROM1: if (!descriptor_locked) pending_rom_set_id[15:8] <= boot_bus_wdata;
                     PORT_TOOLS: begin

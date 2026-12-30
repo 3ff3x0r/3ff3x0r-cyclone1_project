@@ -4,6 +4,7 @@ module audio_subsystem_tb;
     reg clk_sys = 0;
     always #5 clk_sys = !clk_sys;
     reg rst_n = 0, guest_reset_n = 0, cfg_psg_enable = 1, ce_psg = 0;
+    reg [2:0] cfg_volume = 3'd5;
     reg ay_req = 0;
     reg [1:0] ay_op = 0;
     reg [7:0] ay_wdata = 0;
@@ -16,7 +17,7 @@ module audio_subsystem_tb;
 
     audio_subsystem dut (
         .clk_sys(clk_sys), .rst_n(rst_n), .guest_reset_n(guest_reset_n),
-        .cfg_psg_enable(cfg_psg_enable), .cfg_tape_sound(1'b0), .ce_psg(ce_psg),
+        .cfg_psg_enable(cfg_psg_enable), .cfg_tape_sound(1'b0), .cfg_volume(cfg_volume), .ce_psg(ce_psg),
         .ay_req(ay_req), .ay_op(ay_op), .ay_wdata(ay_wdata), .ay_rdata(ay_rdata),
         .beeper_bit(beeper_bit), .mic_bit(mic_bit), .mic_record(mic_record), .mic_out(mic_out),
         .ear_idle_bit(ear_idle_bit), .tap_ear_valid(tap_ear_valid), .tap_ear_bit(tap_ear_bit),
@@ -316,6 +317,12 @@ module audio_subsystem_tb;
         tick;
         beeper_bit = 1;
         expect_mix(47, 32);
+        cfg_volume = 3'd4; expect_mix(34, 24); // 75%
+        cfg_volume = 3'd3; expect_mix(23, 16); // 50%
+        cfg_volume = 3'd2; expect_mix(11, 8);  // 25%
+        cfg_volume = 3'd1; expect_mix(5, 4);   // 12%
+        cfg_volume = 3'd0; expect_mix(0, 0);   // Mute
+        cfg_volume = 3'd5; expect_mix(47, 32); // 100%
         rst_n = 0;
         #1;
         if ({audio_l, audio_r, dut.psg_a, mic_out} !== 0 || ay_rdata !== 8'hff) begin

@@ -18,7 +18,8 @@ module input_subsystem_tb;
         .clk_sys(clk_sys), .rst_n(rst_n), .ps2_clk(ps2_clk), .ps2_data(ps2_data),
         .joy1_n(joy1_n), .joy2_n(joy2_n), .key_matrix_n(key_matrix_n),
         .joy1(joy1), .joy2(joy2), .soft_reset_key(soft_reset_key),
-        .recovery_key(recovery_key), .tap_play_toggle(tap_play_toggle), .tap_rewind(tap_rewind)
+        .recovery_key(recovery_key), .tap_play_toggle(tap_play_toggle), .tap_rewind(tap_rewind),
+        .vol_up(), .vol_down()
     );
 
     always @(posedge clk_sys) begin

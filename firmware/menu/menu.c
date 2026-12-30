@@ -525,6 +525,12 @@ static void apps_menu(void) {
 }
 
 void tools(void) {
+    static const char *const vol_names[4] = {
+        "100% PgUp/Dn",
+        "75%  PgUp/Dn",
+        "50%  PgUp/Dn",
+        "25%  PgUp/Dn"
+    };
     byte sel = 0;
     for (;;) {
         state_clamp_inputs(&state);
@@ -558,12 +564,18 @@ void tools(void) {
         text(2, 16, WHITE, "TAP speed");
         text(14, 16, GOLD, state.fast_tap ? "Fast turbo" : "Classic 1x");
 
-        text(2, 17, WHITE, "SD apps (/APPS)");
+        text(2, 17, WHITE, "TAP pause");
+        text(14, 17, GOLD, state.tap_autopause ? "Auto data" : "Manual F9");
 
-        text(2, 19, DIM, "F9 play F10 rew F11 rst F12 mnu");
+        text(2, 18, WHITE, "Volume");
+        text(14, 18, GOLD, vol_names[state.vol_preset & 3]);
+
+        text(2, 19, WHITE, "SD apps (/APPS)");
+
+        text(2, 21, DIM, "F9 ply/pau PgUp/Dn vol F12 mnu");
         footer("Enter toggle/run   Esc back");
 
-        sel = choose(4, 14, sel);
+        sel = choose(4, 16, sel);
         if (sel == 255) return;
 
         if (sel == 0) {
@@ -604,6 +616,10 @@ void tools(void) {
         } else if (sel == 12) {
             state.fast_tap = !state.fast_tap;
         } else if (sel == 13) {
+            state.tap_autopause = !state.tap_autopause;
+        } else if (sel == 14) {
+            state.vol_preset = (state.vol_preset + 1) & 3;
+        } else if (sel == 15) {
             apps_menu();
         }
     }

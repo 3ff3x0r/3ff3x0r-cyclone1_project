@@ -34,11 +34,11 @@ module core_input_audio_tb;
         .clk_sys(clk_sys), .rst_n(rst_n), .ps2_clk(ps2_clk), .ps2_data(ps2_data),
         .joy1_n(joy1_n), .joy2_n(joy2_n), .key_matrix_n(key_matrix_n),
         .joy1(joy1), .joy2(joy2), .soft_reset_key(), .recovery_key(),
-        .tap_play_toggle(), .tap_rewind()
+        .tap_play_toggle(), .tap_rewind(), .vol_up(), .vol_down()
     );
     audio_subsystem audio (
         .clk_sys(clk_sys), .rst_n(rst_n), .guest_reset_n(guest_reset_n),
-        .cfg_psg_enable(cfg_psg_enable), .cfg_tape_sound(1'b0), .ce_psg(psg_ce), .ay_req(ay_req),
+        .cfg_psg_enable(cfg_psg_enable), .cfg_tape_sound(1'b0), .cfg_volume(3'd5), .ce_psg(psg_ce), .ay_req(ay_req),
         .ay_op(ay_op), .ay_wdata(ay_wdata), .ay_rdata(ay_rdata), .beeper_bit(beeper_bit),
         .mic_bit(mic_bit), .mic_record(mic_record), .mic_out(mic_out),
         .ear_idle_bit(1'b1), .tap_ear_valid(tap_ear_valid), .tap_ear_bit(1'b0),

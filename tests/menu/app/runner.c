@@ -228,7 +228,7 @@ static void io_out(z80 *cpu, uint8_t port, uint8_t data) {
         case 0xea: reg_tap_len = (reg_tap_len & 0xffff00u) | data; break;
         case 0xeb: reg_tap_len = (reg_tap_len & 0xff00ffu) | ((uint32_t)data << 8); break;
         case 0xec: reg_tap_len = (reg_tap_len & 0x00ffffu) | ((uint32_t)data << 16); break;
-        case 0xed: reg_joy2_b = data & 0x1f; break;
+        case 0xed: reg_joy2_b = data; break;
         case 0xee: reg_rom_set = (uint16_t)((reg_rom_set & 0xff00u) | data); break;
         case 0xef: reg_rom_set = (uint16_t)((reg_rom_set & 0x00ffu) | ((uint16_t)data << 8)); break;
         case 0xf0:

@@ -220,19 +220,34 @@ module phase1_2_tb;
         $display("PASS RTL turbo: %0d T-states in 1000 clk_sys cycles (~%0d.%0d MHz), deadline_miss=0",
                  tstates, (tstates * 86) / 1000, ((tstates * 86) % 1000) / 100);
 
-        // Verify cfg_tape_sound audio monitor mix
+        // Verify cfg_tape_sound audio monitor mix + live master_vol stepping
         force dut.tap_ear_valid = 1'b1;
         force dut.tap_ear_bit   = 1'b1;
         repeat (4) @(posedge clk_sys);
         if (audio_l !== 6'd16 || audio_r !== 6'd16)
             $fatal(1, "Tape sound monitor expected 16/16, got %0d/%0d", audio_l, audio_r);
+        // Step volume down via vol_down: 100%(16) -> 75%(12) -> 50%(8) -> 25%(4) -> 12%(2) -> Mute(0)
+        force dut.vol_down = 1'b1; @(posedge clk_sys); force dut.vol_down = 1'b0; repeat (3) @(posedge clk_sys);
+        if (audio_l !== 6'd12) $fatal(1, "Vol 75%% expected 12, got %0d", audio_l);
+        force dut.vol_down = 1'b1; @(posedge clk_sys); force dut.vol_down = 1'b0; repeat (3) @(posedge clk_sys);
+        if (audio_l !== 6'd8)  $fatal(1, "Vol 50%% expected 8, got %0d", audio_l);
+        force dut.vol_down = 1'b1; @(posedge clk_sys); force dut.vol_down = 1'b0; repeat (3) @(posedge clk_sys);
+        if (audio_l !== 6'd4)  $fatal(1, "Vol 25%% expected 4, got %0d", audio_l);
+        force dut.vol_down = 1'b1; @(posedge clk_sys); force dut.vol_down = 1'b0; repeat (3) @(posedge clk_sys);
+        if (audio_l !== 6'd2)  $fatal(1, "Vol 12%% expected 2, got %0d", audio_l);
+        force dut.vol_down = 1'b1; @(posedge clk_sys); force dut.vol_down = 1'b0; repeat (3) @(posedge clk_sys);
+        if (audio_l !== 6'd0)  $fatal(1, "Vol Mute expected 0, got %0d", audio_l);
+        force dut.vol_up = 1'b1; @(posedge clk_sys); force dut.vol_up = 1'b0; repeat (3) @(posedge clk_sys);
+        if (audio_l !== 6'd2)  $fatal(1, "Vol up from Mute expected 2, got %0d", audio_l);
+        release dut.vol_down;
+        release dut.vol_up;
         force dut.tap_ear_bit = 1'b0;
         repeat (4) @(posedge clk_sys);
         if (audio_l !== 6'd0 || audio_r !== 6'd0)
             $fatal(1, "Tape sound low expected 0/0, got %0d/%0d", audio_l, audio_r);
         release dut.tap_ear_valid;
         release dut.tap_ear_bit;
-        $display("PASS RTL tape_sound: classic tape EAR monitor mixes +16 onto audio_l/audio_r");
+        $display("PASS RTL tape_sound + master_vol: +16 monitor scales cleanly 100/75/50/25/12/0%%");
 
         $finish;
     end

@@ -4,6 +4,7 @@ module audio_subsystem (
     input  wire       guest_reset_n,
     input  wire       cfg_psg_enable,
     input  wire       cfg_tape_sound,
+    input  wire [2:0] cfg_volume,
     input  wire       ce_psg,
     input  wire       ay_req,
     input  wire [1:0] ay_op,
@@ -39,6 +40,24 @@ module audio_subsystem (
     wire tape_mon = cfg_tape_sound && tap_ear_valid && tap_ear_bit;
     wire [6:0] mix_l = {1'b0, beeper_bit, ay_l[8:4]} + (tape_mon ? 7'd16 : 7'd0);
     wire [6:0] mix_r = {1'b0, beeper_bit, ay_r[8:4]} + (tape_mon ? 7'd16 : 7'd0);
+    wire [5:0] sat_l = mix_l[6] ? 6'd63 : mix_l[5:0];
+    wire [5:0] sat_r = mix_r[6] ? 6'd63 : mix_r[5:0];
+
+    function [5:0] scale_vol;
+        input [5:0] sample;
+        input [2:0] level;
+        begin
+            case (level)
+                3'd0:    scale_vol = 6'd0;                                         // Mute
+                3'd1:    scale_vol = {3'd0, sample[5:3]};                          // 12%
+                3'd2:    scale_vol = {2'd0, sample[5:2]};                          // 25%
+                3'd3:    scale_vol = {1'd0, sample[5:1]};                          // 50%
+                3'd4:    scale_vol = {1'd0, sample[5:1]} + {2'd0, sample[5:2]};    // 75%
+                default: scale_vol = sample;                                       // 100%
+            endcase
+        end
+    endfunction
+
     always @(posedge clk_sys or negedge rst_n) begin
         if (!rst_n) begin
             audio_l <= 0;
@@ -47,8 +66,8 @@ module audio_subsystem (
             audio_l <= 0;
             audio_r <= 0;
         end else begin
-            audio_l <= mic_record ? {6{mic_bit}} : (mix_l[6] ? 6'd63 : mix_l[5:0]);
-            audio_r <= mix_r[6] ? 6'd63 : mix_r[5:0];
+            audio_l <= mic_record ? {6{mic_bit}} : scale_vol(sat_l, cfg_volume);
+            audio_r <= scale_vol(sat_r, cfg_volume);
         end
     end
 endmodule

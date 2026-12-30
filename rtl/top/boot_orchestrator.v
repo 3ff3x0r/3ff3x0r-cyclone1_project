@@ -31,6 +31,8 @@ module boot_orchestrator #(
     input  wire        pending_turbo,
     input  wire        pending_fast_tap,
     input  wire        pending_snap_boot,
+    input  wire        pending_tap_autopause,
+    input  wire [1:0]  pending_vol_preset,
 
     // Boot commit handshake (E <-> A)
     input  wire        boot_commit_valid,
@@ -59,6 +61,8 @@ module boot_orchestrator #(
     output reg         cfg_turbo,
     output reg         cfg_fast_tap,
     output reg         cfg_snap_boot,
+    output reg         cfg_tap_autopause,
+    output reg  [1:0]  cfg_vol_preset,
 
     // Ownership, quiesce, and reset controls
     (* maxfan = 24 *) output reg boot_overlay,
@@ -215,6 +219,8 @@ module boot_orchestrator #(
             cfg_turbo          <= 1'b0;
             cfg_fast_tap       <= 1'b0;
             cfg_snap_boot      <= 1'b0;
+            cfg_tap_autopause  <= 1'b0;
+            cfg_vol_preset     <= 2'd0;
             boot_overlay       <= 1'b1;
             sd_owner_boot      <= 1'b1;
             cpu_reset_n        <= 1'b0;
@@ -372,6 +378,8 @@ module boot_orchestrator #(
                         cfg_turbo          <= pending_turbo;
                         cfg_fast_tap       <= pending_fast_tap;
                         cfg_snap_boot      <= pending_snap_boot;
+                        cfg_tap_autopause  <= pending_tap_autopause;
+                        cfg_vol_preset     <= pending_vol_preset;
                         cfg_valid          <= 1'b1;
                         boot_overlay       <= 1'b0;
                         sd_owner_boot      <= 1'b0;

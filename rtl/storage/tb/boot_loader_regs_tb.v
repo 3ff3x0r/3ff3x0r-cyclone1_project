@@ -55,6 +55,7 @@ module boot_loader_regs_tb;
         .pending_input_map_id(pending_input_map_id), .pending_joy1_b_map(pending_joy1_b_map),
         .pending_joy2_b_map(pending_joy2_b_map), .pending_tape_sound(),
         .pending_turbo(), .pending_fast_tap(), .pending_snap_boot(),
+        .pending_tap_autopause(), .pending_vol_preset(),
         .pending_tap_mounted(pending_tap_mounted),
         .pending_tap_base(pending_tap_base), .pending_tap_length(pending_tap_length),
         .boot_recovery(boot_recovery), .boot_commit_valid(boot_commit_valid),
