@@ -53,7 +53,7 @@ module boot_orchestrator #(
     output reg  [1:0]  cfg_joy2_b_map,
 
     // Ownership, quiesce, and reset controls
-    output reg         boot_overlay,
+    (* maxfan = 24 *) output reg boot_overlay,
     output reg         sd_owner_boot,
     output reg         cpu_reset_n,
     output reg         guest_reset_n,

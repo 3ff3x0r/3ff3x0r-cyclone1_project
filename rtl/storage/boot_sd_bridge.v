@@ -66,19 +66,16 @@ module boot_sd_bridge (
     wire receive_byte = sd_blk_rx_valid && sd_blk_rx_ready;
 
     always @* begin
-        boot_bus_rdata = 8'hff;
-        if (selected && !boot_bus_we) begin
-            case (port_number)
-                PORT_LBA0: boot_bus_rdata = lba[7:0];
-                PORT_LBA1: boot_bus_rdata = lba[15:8];
-                PORT_LBA2: boot_bus_rdata = lba[23:16];
-                PORT_LBA3: boot_bus_rdata = lba[31:24];
-                PORT_CONTROL: boot_bus_rdata = sd_owner_boot ?
-                              {error, 1'b0, available, done, busy} : 8'd0;
-                PORT_DATA: if (data_take) boot_bus_rdata = sector_byte;
-                default: boot_bus_rdata = 8'hff;
-            endcase
-        end
+        case (port_number[2:0])
+            3'd0: boot_bus_rdata = lba[7:0];
+            3'd1: boot_bus_rdata = lba[15:8];
+            3'd2: boot_bus_rdata = lba[23:16];
+            3'd3: boot_bus_rdata = lba[31:24];
+            3'd4: boot_bus_rdata = sd_owner_boot ?
+                                   {error, 1'b0, available, done, busy} : 8'd0;
+            3'd5: boot_bus_rdata = (available && data_pending) ? sector_byte : 8'hff;
+            default: boot_bus_rdata = 8'hff;
+        endcase
     end
 
     // Capture and firmware reads use the same address in separate phases.

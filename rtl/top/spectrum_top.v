@@ -95,8 +95,16 @@ module spectrum_top #(
     wire        boot_sd_idle;
     wire        tap_idle, disk_idle;
     wire        loader_regs_idle;
-    wire        media_idle = sd_idle && boot_sd_idle && tap_idle && disk_idle &&
-                            (!USE_INTERNAL_LOADER_REGS || loader_regs_idle);
+    wire        boot_media_idle_raw = sd_idle && boot_sd_idle &&
+                                      (!USE_INTERNAL_LOADER_REGS || loader_regs_idle);
+    reg         boot_media_idle;
+    always @(posedge clk_sys or negedge rst_n) begin
+        if (!rst_n)
+            boot_media_idle <= 1'b0;
+        else
+            boot_media_idle <= boot_media_idle_raw && (!boot_overlay || media_quiesce);
+    end
+    wire        media_idle = boot_media_idle && tap_idle && disk_idle;
 
     wire        sd_owner_boot;
     wire        cpu_reset_n;
