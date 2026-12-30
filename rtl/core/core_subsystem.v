@@ -246,10 +246,12 @@ module core_subsystem #(
         end else begin
             if (mem_take || boot_take)
                 access_taken <= 1'b1;
-            if (live_response || (boot_take && !boot_bus_we)) begin
+            if (live_response || (boot_take && !boot_bus_we))
                 read_done <= 1'b1;
-                read_data <= live_response ? cpu_mem_rdata : boot_bus_rdata;
-            end
+            if (live_response)
+                read_data <= cpu_mem_rdata;
+            else if (boot_overlay && !read_done)
+                read_data <= boot_bus_rdata;
         end
     end
 
