@@ -47,4 +47,5 @@ Run `python3 firmware/menu/build_boot.py` from the project root with
 SDCC 4.6.0, sdasz80 and makebin on PATH. The script checks the size,
 pads to 4,096 bytes and writes `firmware/menu/boot.hex`. Changing this
 file requires a new Quartus build. Changes to the second stage alone
-can be installed by replacing `MENU.BIN` on the card.
+can be installed by rebuilding and replacing `MENU.BIN` on the card
+(see [MENU.md](MENU.md)).

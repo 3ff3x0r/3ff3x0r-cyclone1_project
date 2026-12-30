@@ -1,0 +1,303 @@
+/* End-to-end Z80 runner for stage-1 (boot.hex) + stage-2 (MENU.BIN).
+ * Models the boot bus, 4 MiB SDRAM + DMA (D6h-D9h), boot_loader_regs
+ * (DAh-F0h), SD bridge (D0h-D5h), and boot_orchestrator validation. */
+#include <assert.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "z80.h"
+
+#define SDRAM_BYTES 0x400000u
+
+static uint8_t rom[4096];
+static uint8_t sdram[SDRAM_BYTES];
+static uint8_t sector_buf[512];
+static FILE *card;
+
+/* SD SPI bridge state (D0h-D5h) */
+static uint32_t sd_lba;
+static uint8_t sd_status;
+static unsigned sd_offset;
+static unsigned sd_remounts;
+
+/* Loader registers (D6h-F0h) */
+static uint32_t dma_addr;
+static uint8_t reg_cfg;     /* DAh: ram[7:6], timing[5:3], paging[2:0] */
+static uint8_t reg_prof;    /* DBh: profile[7:4], rom_mask[3:0] */
+static uint8_t reg_opt;     /* DCh: psg[7], disk[6:5], map[4:3], j1b[2:1] */
+static uint8_t reg_diag;    /* DDh */
+static uint8_t reg_commit;  /* DEh */
+static uint32_t reg_tap_len;
+static uint8_t reg_joy2_b;
+static uint16_t reg_rom_set = 1;
+static uint8_t speaker_level;
+static unsigned speaker_toggles;
+
+static uint8_t boot_recovery;
+static uint8_t commit_done;
+static uint8_t boot_error;
+static int committed;
+
+/* Scripted key/joystick playback */
+static char keys[256];
+static unsigned key_count, key_pos;
+static unsigned idle_polls;
+static char active_key;
+static int active_seen;
+
+/* Map CPU boot-overlay addresses to ROM / SDRAM bank 5 / loader RAM */
+static uint8_t mem_in(void *unused, uint16_t addr) {
+    (void)unused;
+    if (addr < 0x1000) return rom[addr];
+    if (addr >= 0x4000 && addr <= 0x5fff)
+        return sdram[0x014000u + (addr - 0x4000u)];
+    if (addr >= 0x6000)
+        return sdram[0x040000u + (addr - 0x6000u)];
+    return 0xff;
+}
+
+static void mem_out(void *unused, uint16_t addr, uint8_t data) {
+    (void)unused;
+    if (addr < 0x1000) return; /* ROM ignores writes */
+    if (addr >= 0x4000 && addr <= 0x5fff) {
+        sdram[0x014000u + (addr - 0x4000u)] = data;
+        return;
+    }
+    if (addr >= 0x6000) {
+        sdram[0x040000u + (addr - 0x6000u)] = data;
+        return;
+    }
+}
+
+/* Match rtl/top/boot_orchestrator.v profile_ok exactly. */
+static int validate_profile(void) {
+    uint8_t profile = (reg_prof >> 4) & 0x0f;
+    uint8_t mask = reg_prof & 0x0f;
+    uint8_t ram = (reg_cfg >> 6) & 0x03;
+    uint8_t timing = (reg_cfg >> 3) & 0x07;
+    uint8_t paging = reg_cfg & 0x07;
+    uint8_t disk = (reg_opt >> 5) & 0x03;
+    uint8_t imap = (reg_opt >> 3) & 0x03;
+    uint8_t j1b = (reg_opt >> 1) & 0x03;
+    uint8_t j2b = reg_joy2_b & 0x03;
+    int ok = 0;
+
+    switch (profile) {
+        case 1: ok = (ram == 0 && paging == 0 && timing == 0 && mask == 1 && disk == 0); break;
+        case 2: ok = (ram == 1 && paging == 1 && timing == 0 && mask == 1 && disk == 0); break;
+        case 3:
+        case 4: ok = (ram == 2 && paging == 2 && timing == 1 && mask == 3 && disk == 0); break;
+        case 5: ok = (ram == 2 && paging == 3 && timing == 2 && mask == 15 && disk == 0); break;
+        case 6: ok = (ram == 2 && paging == 3 && timing == 2 && mask == 15 && (disk == 0 || disk == 1)); break;
+        case 7: ok = (((ram == 0 && paging == 0) || (ram == 1 && paging == 1)) &&
+                      (timing == 3 || timing == 4) && mask == 1 && disk == 0); break;
+        case 8: ok = (ram == 2 && paging == 4 && timing == 5 && (mask & 3) == 3 &&
+                      !(mask & 8) && (disk == 0 || (disk == 2 && (mask & 4)))); break;
+        default: ok = 0; break;
+    }
+    if (imap == 3 || j2b == 3 || (j1b == 3 && imap != 1)) ok = 0;
+    return ok;
+}
+
+static uint8_t key_row_value(uint8_t row) {
+    char k = active_key;
+    if (!k) return 0;
+    switch (k) {
+        case 'U': return (row == 0) ? 1 : (row == 4) ? 8 : 0;   /* Caps+7 */
+        case 'D': return (row == 0) ? 1 : (row == 4) ? 16 : 0;  /* Caps+6 */
+        case 'L': return (row == 0) ? 1 : (row == 3) ? 16 : 0;  /* Caps+5 */
+        case 'R': return (row == 0) ? 1 : (row == 4) ? 4 : 0;   /* Caps+8 */
+        case 'E': return (row == 6) ? 1 : 0;                    /* Enter */
+        case 'B': return (row == 0) ? 1 : (row == 7) ? 1 : 0;   /* Caps+Space (Esc) */
+        case 'F': return (row == 1) ? 8 : 0;                    /* F */
+        case 'H': return (row == 6) ? 16 : 0;                   /* H */
+        case 'X': return (row == 0) ? 4 : 0;                    /* X */
+        case '+': return (row == 7) ? 2 : (row == 6) ? 4 : 0;   /* Sym+K */
+        case '0': return (row == 4) ? 1 : 0;
+        case '1': return (row == 3) ? 1 : 0;
+        case '2': return (row == 3) ? 2 : 0;
+        case '3': return (row == 3) ? 4 : 0;
+        case '4': return (row == 3) ? 8 : 0;
+        default: return 0;
+    }
+}
+
+static void advance_input_state(void) {
+    if (active_key) {
+        if (active_seen) {
+            active_key = 0;
+            active_seen = 0;
+            idle_polls = 0;
+        } else {
+            active_seen = 1;
+        }
+    } else if (key_pos < key_count) {
+        if (++idle_polls >= 4) {
+            active_key = keys[key_pos++];
+            active_seen = 0;
+        }
+    }
+}
+
+static uint8_t io_in(z80 *cpu, uint8_t port) {
+    (void)cpu;
+    switch (port) {
+        case 0xd4: return sd_status;
+        case 0xd5:
+            assert(sd_status == 6 && sd_offset < 512);
+            return sector_buf[sd_offset++];
+        case 0xd6: return (uint8_t)dma_addr;
+        case 0xd7: return (uint8_t)(dma_addr >> 8);
+        case 0xd8: return (uint8_t)((dma_addr >> 16) & 0x3f);
+        case 0xd9: {
+            uint8_t v = sdram[dma_addr & 0x3fffffu];
+            dma_addr = (dma_addr + 1u) & 0x3fffffu;
+            return v;
+        }
+        case 0xda:
+            return (uint8_t)((boot_recovery ? 0x80 : 0) |
+                             (commit_done ? 0x40 : 0) | 0x38);
+        case 0xdb: return boot_error;
+        case 0xdc: return reg_diag;
+        case 0xdd:
+        case 0xde: return 0;
+        case 0xe8:
+            advance_input_state();
+            return 0;
+        case 0xe9: return 0;
+        case 0xea: return (uint8_t)reg_tap_len;
+        case 0xeb: return (uint8_t)(reg_tap_len >> 8);
+        case 0xec: return (uint8_t)(reg_tap_len >> 16);
+        case 0xed: return reg_joy2_b;
+        case 0xee: return (uint8_t)reg_rom_set;
+        case 0xef: return (uint8_t)(reg_rom_set >> 8);
+        case 0xf0: return (uint8_t)(2 | speaker_level);
+        default:
+            if (port >= 0xe0 && port <= 0xe7)
+                return key_row_value((uint8_t)(port - 0xe0));
+            fprintf(stderr, "Unexpected port read %02x\n", port);
+            exit(2);
+    }
+}
+
+static void io_out(z80 *cpu, uint8_t port, uint8_t data) {
+    (void)cpu;
+    if (port >= 0xd0 && port <= 0xd3) {
+        unsigned shift = 8u * (port - 0xd0u);
+        sd_lba = (sd_lba & ~((uint32_t)0xff << shift)) | ((uint32_t)data << shift);
+        return;
+    }
+    switch (port) {
+        case 0xd4:
+            assert(data == 1);
+            if (fseek(card, 512L * (long)sd_lba, SEEK_SET) == 0 &&
+                fread(sector_buf, 1, 512, card) == 512) {
+                sd_status = 6;
+                sd_offset = 0;
+            } else {
+                sd_status = 0x52;
+            }
+            break;
+        case 0xd6: dma_addr = (dma_addr & 0x3fff00u) | data; break;
+        case 0xd7: dma_addr = (dma_addr & 0x3f00ffu) | ((uint32_t)data << 8); break;
+        case 0xd8: dma_addr = (dma_addr & 0x00ffffu) | ((uint32_t)(data & 0x3f) << 16); break;
+        case 0xd9:
+            sdram[dma_addr & 0x3fffffu] = data;
+            dma_addr = (dma_addr + 1u) & 0x3fffffu;
+            break;
+        case 0xda: reg_cfg = data; break;
+        case 0xdb: reg_prof = data; break;
+        case 0xdc: reg_opt = data & 0xfe; break;
+        case 0xdd: reg_diag = data; break;
+        case 0xde:
+            reg_commit = data;
+            if (data & 1) {
+                commit_done = 1;
+                if ((data & 6) != 6) {
+                    boot_error = 2;
+                } else if (!validate_profile()) {
+                    boot_error = 3;
+                } else {
+                    boot_error = 0;
+                    committed = 1;
+                }
+            }
+            break;
+        case 0xea: reg_tap_len = (reg_tap_len & 0xffff00u) | data; break;
+        case 0xeb: reg_tap_len = (reg_tap_len & 0xff00ffu) | ((uint32_t)data << 8); break;
+        case 0xec: reg_tap_len = (reg_tap_len & 0x00ffffu) | ((uint32_t)data << 16); break;
+        case 0xed: reg_joy2_b = data & 3; break;
+        case 0xee: reg_rom_set = (uint16_t)((reg_rom_set & 0xff00u) | data); break;
+        case 0xef: reg_rom_set = (uint16_t)((reg_rom_set & 0x00ffu) | ((uint16_t)data << 8)); break;
+        case 0xf0:
+            if ((data & 1) != speaker_level) {
+                speaker_level = data & 1;
+                ++speaker_toggles;
+            }
+            if (data & 2) ++sd_remounts;
+            break;
+        default:
+            fprintf(stderr, "Unexpected port write %02x = %02x\n", port, data);
+            exit(2);
+    }
+}
+
+int main(int argc, char **argv) {
+    /* args: boot.hex card.img sdram.bin keys recovery_flag */
+    assert(argc == 6);
+    FILE *f = fopen(argv[1], "r");
+    assert(f);
+    for (int i = 0; i < 4096; ++i)
+        assert(fscanf(f, "%2hhx", &rom[i]) == 1);
+    fclose(f);
+
+    card = fopen(argv[2], "rb");
+    assert(card);
+
+    /* Load existing SDRAM image if present (tests F12 persistence). */
+    f = fopen(argv[3], "rb");
+    if (f) {
+        assert(fread(sdram, 1, SDRAM_BYTES, f) == SDRAM_BYTES);
+        fclose(f);
+    } else {
+        memset(sdram, 0xa5, SDRAM_BYTES);
+    }
+
+    strncpy(keys, argv[4], sizeof(keys) - 1);
+    key_count = (unsigned)strlen(keys);
+    boot_recovery = (uint8_t)atoi(argv[5]);
+
+    z80 cpu;
+    z80_init(&cpu);
+    cpu.read_byte = mem_in;
+    cpu.write_byte = mem_out;
+    cpu.port_in = io_in;
+    cpu.port_out = io_out;
+
+    int entered_stage2 = 0;
+    unsigned idle_after_keys = 0;
+    for (unsigned step = 0; step < 80000000u; ++step) {
+        z80_step(&cpu);
+        if (cpu.pc == 0x6000) entered_stage2 = 1;
+        if (committed) break;
+        if (key_pos == key_count && !active_key && idle_polls >= 10) {
+            if (++idle_after_keys > 200000u) break;
+        }
+    }
+    fclose(card);
+
+    /* Save SDRAM snapshot for verification and optional F12 continuation. */
+    f = fopen(argv[3], "wb");
+    assert(f);
+    assert(fwrite(sdram, 1, SDRAM_BYTES, f) == SDRAM_BYTES);
+    fclose(f);
+
+    printf("RESULT stage2=%d committed=%d err=%u diag=%02x cfg=%02x prof=%02x "
+           "opt=%02x joy2b=%u romset=%u taplen=%u remounts=%u spk=%u keys=%u/%u pc=%04x\n",
+           entered_stage2, committed, boot_error, reg_diag, reg_cfg, reg_prof,
+           reg_opt, reg_joy2_b, reg_rom_set, reg_tap_len, sd_remounts,
+           speaker_toggles, key_pos, key_count, cpu.pc);
+    return 0;
+}

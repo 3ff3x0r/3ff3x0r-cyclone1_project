@@ -1,0 +1,380 @@
+/* SDRAM staging, profile validation, persistent state and commit handshake. */
+#include "stage.h"
+#include <string.h>
+
+__sfr __at (0xd6) dma_addr0;
+__sfr __at (0xd7) dma_addr1;
+__sfr __at (0xd8) dma_addr2;
+__sfr __at (0xd9) dma_data;
+__sfr __at (0xda) boot_cfg_status;
+__sfr __at (0xdb) boot_profile_err;
+__sfr __at (0xdc) boot_options_diag;
+__sfr __at (0xdd) boot_diag_out;
+__sfr __at (0xde) boot_commit;
+__sfr __at (0xea) tap_len0;
+__sfr __at (0xeb) tap_len1;
+__sfr __at (0xec) tap_len2;
+__sfr __at (0xed) joy2_b_port;
+__sfr __at (0xee) rom_set0;
+__sfr __at (0xef) rom_set1;
+__sfr __at (0xf0) tool_ctrl;
+
+#define SDRAM_RAM_END       0x020000UL
+#define SDRAM_STAGE_ROM     0x030000UL
+#define SDRAM_STAGE_ROM_END 0x040000UL
+#define SDRAM_STATE_BASE    0x050000UL
+#define SDRAM_TRD_BASE      0x060000UL
+#define SDRAM_TAP_BASE      0x080000UL
+#define SDRAM_MEDIA_END     0x100000UL
+
+#define STATE_MAGIC 0x4d485254UL /* "TRHM" */
+#define STATE_VER   1
+
+const Profile profiles[PROFILE_COUNT] = {
+    {"TK90X 48K 60Hz",   7, 1, 4, 1, 1, 0, "TK90X.ROM",    "TK90X48.ROM"},
+    {"TK90X 48K 50Hz",   7, 1, 3, 1, 1, 0, "TK90X.ROM",    "TK90X48.ROM"},
+    {"TK90X 16K 60Hz",   7, 0, 4, 0, 1, 0, "TK90X.ROM",    "TK90X16.ROM"},
+    {"Sinclair 48K PAL", 2, 1, 0, 1, 1, 0, "48.ROM",       "SPEC48.ROM"},
+    {"Sinclair 16K PAL", 1, 0, 0, 0, 1, 0, "48.ROM",       "SPEC16.ROM"},
+    {"Sinclair 128K",    3, 2, 1, 2, 2, 1, "128.ROM",      "SPEC128.ROM"},
+    {"Spectrum +2 grey", 4, 2, 1, 2, 2, 1, "PLUS2.ROM",    "128.ROM"},
+    {"Spectrum +2A",     5, 2, 2, 3, 4, 1, "PLUS2A.ROM",   "PLUS3.ROM"},
+    {"Pentagon 128",     8, 2, 5, 4, 2, 1, "PENTAGON.ROM", "128.ROM"},
+};
+
+uint8_t last_boot_error;
+
+typedef struct {
+    uint32_t magic;
+    uint8_t version;
+    MenuState state;
+    uint16_t crc;
+} SavedState;
+
+static void sdram_seek(uint32_t addr) {
+    dma_addr0 = (uint8_t)addr;
+    dma_addr1 = (uint8_t)(addr >> 8);
+    dma_addr2 = (uint8_t)((addr >> 16) & 0x3f);
+}
+
+/* Stream 256 bytes from ptr to port D9h using Z80 OTIR. */
+static void sdram_out256(const uint8_t *ptr) __naked {
+    ptr;
+    __asm
+        ld bc,#0x00d9
+        otir
+        ret
+    __endasm;
+}
+
+static void sdram_write_bytes(const uint8_t *buf, uint16_t len) {
+    while (len >= 256) {
+        sdram_out256(buf);
+        buf += 256;
+        len -= 256;
+    }
+    while (len--) {
+        dma_data = *buf++;
+    }
+}
+
+static void sdram_read_bytes(uint8_t *buf, uint16_t len) {
+    while (len--) {
+        *buf++ = dma_data;
+    }
+}
+
+static void sdram_zero_region(uint32_t addr, uint32_t len) {
+    if (addr > SDRAM_RAM_END || len > SDRAM_RAM_END - addr) return;
+    memset(sector, 0, 256);
+    sdram_seek(addr);
+    while (len) {
+        uint16_t chunk = len > 256 ? 256 : (uint16_t)len;
+        sdram_write_bytes(sector, chunk);
+        len -= chunk;
+    }
+}
+
+static uint16_t crc16_ccitt(const uint8_t *data, uint16_t len) {
+    uint16_t crc = 0xffff;
+    while (len--) {
+        crc ^= (uint16_t)(*data++) << 8;
+        for (uint8_t b = 8; b; --b) {
+            crc = (crc & 0x8000) ? (uint16_t)((crc << 1) ^ 0x1021) : (uint16_t)(crc << 1);
+        }
+    }
+    return crc;
+}
+
+void state_clamp_inputs(MenuState *st) {
+    if (st->machine >= PROFILE_COUNT) st->machine = 0;
+    if (st->input_map > 2) st->input_map = 0;
+    if (st->joy2_b > 2) st->joy2_b = 0;
+    if (st->joy1_b > 3) st->joy1_b = 0;
+    if (st->joy1_b == 3 && st->input_map != 1) st->joy1_b = 0;
+    st->psg_enable = st->psg_enable ? 1 : 0;
+}
+
+void rom_clear_all(MenuState *st) {
+    memset(st->roms, 0, sizeof st->roms);
+}
+
+void state_defaults(MenuState *st, uint8_t machine) {
+    if (machine >= PROFILE_COUNT) machine = 0;
+    memset(st, 0, sizeof *st);
+    st->machine = machine;
+    st->psg_enable = profiles[machine].default_psg;
+    st->input_map = 0;
+    st->joy1_b = 0;
+    st->joy2_b = 0;
+    st->media_kind = MEDIA_NONE;
+}
+
+void state_save(const MenuState *st) {
+    SavedState saved;
+    saved.magic = STATE_MAGIC;
+    saved.version = STATE_VER;
+    saved.state = *st;
+    saved.crc = crc16_ccitt((const uint8_t *)&saved, sizeof(SavedState) - 2);
+    sdram_seek(SDRAM_STATE_BASE);
+    sdram_write_bytes((const uint8_t *)&saved, sizeof saved);
+}
+
+uint8_t state_restore(MenuState *st) {
+    SavedState saved;
+    /* Only restore across F12 recovery return so cold power-on starts fresh. */
+    if (!(boot_cfg_status & 0x80)) return 0;
+    sdram_seek(SDRAM_STATE_BASE);
+    sdram_read_bytes((uint8_t *)&saved, sizeof saved);
+    if (saved.magic != STATE_MAGIC || saved.version != STATE_VER) return 0;
+    if (crc16_ccitt((const uint8_t *)&saved, sizeof(SavedState) - 2) != saved.crc) return 0;
+    *st = saved.state;
+    state_clamp_inputs(st);
+    return 1;
+}
+
+uint8_t sd_remount_fat(void) {
+    uint16_t guard = 0xffff;
+    while (!(tool_ctrl & 2) && --guard) {}
+    tool_ctrl = 2;
+    return mount();
+}
+
+uint8_t rom_assign(MenuState *st, uint8_t slot, const File *file) {
+    uint8_t max_slots = profiles[st->machine].rom_slots;
+    if (st->machine == PROFILE_PENTAGON) max_slots = 3;
+    if (slot >= max_slots || file->dir) return 0;
+    if (file->size == 0 || (file->size & (ROM_SLOT_SIZE - 1))) return 0;
+    uint32_t count = file->size >> 14;
+    if (count < 1 || count > 4 || slot + count > max_slots) return 0;
+
+    /* Clear any existing multi-slot ROM whose span overlaps [slot, slot+count). */
+    for (uint8_t i = 0; i < 4; ++i) {
+        if (st->roms[i].state == 1) {
+            uint8_t end = i + st->roms[i].span;
+            if (i < slot + count && end > slot) {
+                for (uint8_t j = i; j < end && j < 4; ++j) {
+                    st->roms[j].state = 0;
+                    st->roms[j].span = 0;
+                }
+            }
+        }
+    }
+
+    st->roms[slot].file = *file;
+    st->roms[slot].state = 1;
+    st->roms[slot].span = (uint8_t)count;
+    for (uint8_t i = 1; i < (uint8_t)count; ++i) {
+        st->roms[slot + i].state = 2;
+        st->roms[slot + i].span = 0;
+    }
+    return 1;
+}
+
+uint8_t rom_required_ready(const MenuState *st, uint8_t need_trdos) {
+    uint8_t req = profiles[st->machine].rom_slots;
+    for (uint8_t i = 0; i < req; ++i) {
+        if (!st->roms[i].state) return 0;
+    }
+    if (need_trdos && (st->machine != PROFILE_PENTAGON || !st->roms[2].state)) {
+        return 0;
+    }
+    return 1;
+}
+
+uint8_t rom_valid_mask(const MenuState *st) {
+    uint8_t mask = 0;
+    uint8_t max_slots = profiles[st->machine].rom_slots;
+    if (st->machine == PROFILE_PENTAGON) max_slots = 3;
+    for (uint8_t i = 0; i < max_slots; ++i) {
+        if (st->roms[i].state) mask |= (uint8_t)(1u << i);
+    }
+    return mask;
+}
+
+const char *rom_slot_label(const MenuState *st, uint8_t slot) {
+    if (slot >= 4 || !st->roms[slot].state) return "None";
+    if (st->roms[slot].state == 1) return st->roms[slot].file.name;
+    /* Covered by an earlier multi-slot ROM file. */
+    for (uint8_t i = slot; i > 0; --i) {
+        if (st->roms[i - 1].state == 1) return st->roms[i - 1].file.name;
+    }
+    return "None";
+}
+
+static uint8_t find_in_dir(uint32_t dir_cluster, const char *name, File *out) {
+    File entry;
+    uint8_t res;
+    if (!dir_open(dir_cluster)) return 0;
+    while ((res = dir_next(&entry)) == 1) {
+        if (!entry.dir && strcmp(entry.name, name) == 0) {
+            *out = entry;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static uint8_t find_dir(uint32_t parent, const char *name, uint32_t *out_cluster) {
+    File entry;
+    uint8_t res;
+    if (!dir_open(parent)) return 0;
+    while ((res = dir_next(&entry)) == 1) {
+        if (entry.dir && strcmp(entry.name, name) == 0) {
+            *out_cluster = entry.cluster;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static uint8_t find_rom_candidate(uint32_t roms_dir, uint8_t has_roms_dir,
+                                  const char *name, File *out) {
+    if (!name) return 0;
+    if (has_roms_dir && find_in_dir(roms_dir, name, out)) return 1;
+    return find_in_dir(0, name, out);
+}
+
+void scan_default_roms(MenuState *st) {
+    const Profile *p = &profiles[st->machine];
+    uint32_t roms_dir = 0;
+    uint8_t has_roms_dir = find_dir(0, "ROMS", &roms_dir);
+    File found;
+
+    if (!rom_required_ready(st, 0)) {
+        if (find_rom_candidate(roms_dir, has_roms_dir, p->def_rom, &found) ||
+            find_rom_candidate(roms_dir, has_roms_dir, p->alt_rom, &found)) {
+            rom_assign(st, 0, &found);
+        }
+    }
+    if (st->machine == PROFILE_PENTAGON && !st->roms[2].state) {
+        if (find_rom_candidate(roms_dir, has_roms_dir, "TRDOS.ROM", &found) ||
+            find_rom_candidate(roms_dir, has_roms_dir, "TR-DOS.ROM", &found)) {
+            rom_assign(st, 2, &found);
+        }
+    }
+}
+
+static uint8_t stream_file_to_sdram(const File *file, uint32_t base, uint32_t region_end) {
+    uint32_t remaining = file->size;
+    if (base > region_end || remaining > region_end - base) return 0;
+    if (!file_open(file)) return 0;
+    sdram_seek(base);
+    while (remaining) {
+        uint16_t chunk = remaining > 512 ? 512 : (uint16_t)remaining;
+        if (file_next() != 1) return 0;
+        sdram_write_bytes(sector, chunk);
+        remaining -= chunk;
+    }
+    return 1;
+}
+
+uint8_t stage_and_commit(MenuState *st, void (*progress)(const char *msg)) {
+    const Profile *p = &profiles[st->machine];
+    uint8_t need_trdos = (st->media_kind == MEDIA_TRD);
+    uint8_t disk_kind = 0;
+    uint32_t tape_bytes = 0;
+    uint8_t mask;
+
+    state_clamp_inputs(st);
+    last_boot_error = 0;
+
+    if ((boot_cfg_status & 0x38) != 0x38) return STAGE_ERR_NOT_READY;
+    if (need_trdos && st->machine != PROFILE_PENTAGON) return STAGE_ERR_TRD_PROFILE;
+    if (!rom_required_ready(st, need_trdos)) return STAGE_ERR_NO_ROM;
+
+    if (st->media_kind == MEDIA_TAP) {
+        if (st->media_file.size == 0 || st->media_file.size > TAP_MAX_BYTES)
+            return STAGE_ERR_TAP_SIZE;
+    } else if (st->media_kind == MEDIA_TRD) {
+        if (st->media_file.size != TRD_EXACT_BYTES)
+            return STAGE_ERR_TRD_SIZE;
+    }
+
+    /* 1. Stage ROM slots into 0x030000..0x03FFFF. */
+    if (progress) progress("Staging ROM...");
+    for (uint8_t i = 0; i < 4; ++i) {
+        if (st->roms[i].state == 1) {
+            uint32_t expected = (uint32_t)st->roms[i].span << 14;
+            uint32_t dst = SDRAM_STAGE_ROM + ((uint32_t)i << 14);
+            if (st->roms[i].file.size != expected) return STAGE_ERR_ROM_READ;
+            if (!stream_file_to_sdram(&st->roms[i].file, dst, SDRAM_STAGE_ROM_END))
+                return STAGE_ERR_ROM_READ;
+        }
+    }
+
+    /* 2. Stage media (TAP or TRD, mutually exclusive). */
+    if (st->media_kind == MEDIA_TAP) {
+        if (progress) progress("Staging TAP...");
+        if (!stream_file_to_sdram(&st->media_file, SDRAM_TAP_BASE, SDRAM_MEDIA_END))
+            return STAGE_ERR_TAP_READ;
+        tape_bytes = st->media_file.size;
+        disk_kind = 0;
+    } else if (st->media_kind == MEDIA_TRD) {
+        if (progress) progress("Staging TRD disk...");
+        if (!stream_file_to_sdram(&st->media_file, SDRAM_TRD_BASE, SDRAM_MEDIA_END))
+            return STAGE_ERR_TRD_READ;
+        tape_bytes = 0;
+        disk_kind = 2;
+    }
+
+    /* 3. Persist state in 0x050000 so F12 returns to this setup. */
+    state_save(st);
+
+    /* 4. Write pending machine descriptor and media mount length. */
+    mask = rom_valid_mask(st);
+    boot_cfg_status = (uint8_t)((p->ram_size_id << 6) | (p->timing_id << 3) | p->paging_id);
+    boot_profile_err = (uint8_t)((p->profile_id << 4) | mask);
+    boot_options_diag = (uint8_t)((st->psg_enable << 7) | (disk_kind << 5) |
+                                  (st->input_map << 3) | (st->joy1_b << 1));
+    joy2_b_port = st->joy2_b;
+    rom_set0 = (uint8_t)(st->machine + 1);
+    rom_set1 = 0;
+    tap_len0 = (uint8_t)tape_bytes;
+    tap_len1 = (uint8_t)(tape_bytes >> 8);
+    tap_len2 = (uint8_t)(tape_bytes >> 16);
+    boot_diag_out = 0;
+
+    /* 5. Clear active guest RAM (clear screen bank 5 last). */
+    if (progress) progress("Clearing RAM...");
+    if (p->ram_size_id == 2) {
+        sdram_zero_region(0x000000UL, 0x014000UL); /* Banks 0..4 */
+        sdram_zero_region(0x018000UL, 0x008000UL); /* Banks 6..7 (incl. bank 7 screen) */
+    } else if (p->ram_size_id == 1) {
+        sdram_zero_region(0x000000UL, 0x004000UL); /* Bank 0 */
+        sdram_zero_region(0x008000UL, 0x004000UL); /* Bank 2 */
+    }
+    sdram_zero_region(0x014000UL, 0x004000UL);     /* Bank 5 (screen + upper 8 KiB) */
+
+    /* Read back one byte to drain SDRAM write pipeline before commit. */
+    sdram_seek(0x017fffUL);
+    (void)dma_data;
+
+    /* 6. Commit: ram_init_ok (4) | stage_ok (2) | request commit (1) = 0x07. */
+    boot_commit = 0x07;
+    while (!(boot_cfg_status & 0x40)) {}
+
+    /* Only reached if commit failed and the boot overlay stayed active. */
+    last_boot_error = boot_profile_err;
+    return STAGE_ERR_COMMIT;
+}
