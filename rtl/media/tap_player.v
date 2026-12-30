@@ -62,7 +62,7 @@ module tap_player (
     reg [21:0] gap_ticks;
 
     wire transport_enabled = rst_n && guest_reset_n && mounted &&
-                             !boot_overlay && !media_quiesce && !tap_mount_update;
+                             !boot_overlay && !media_quiesce;
     wire restart = !guest_reset_n || tap_mount_update ||
                    (transport_enabled && tap_rewind);
     wire run = tap_playing && !tap_play_toggle && !restart;
@@ -79,7 +79,7 @@ module tap_player (
     // With the high length byte buffered, read_offset points just beyond it.
     wire [20:0] block_end = {1'b0, read_offset} + {5'd0, block_length};
 
-    assign tap_rd_req = read_offered && transport_enabled && !restart;
+    assign tap_rd_req = read_offered && transport_enabled && !tap_rewind;
     assign tap_rd_offset = {12'd0, read_offset};
     assign tap_idle = !tap_rd_req && !read_pending;
     assign tap_playing = transport_enabled && play_requested && (phase != FINISHED);

@@ -287,7 +287,19 @@ module spectrum_top #(
 
     // Video, input, audio wires
     localparam [2:0] BOOT_TIMING_ID = 3'd4; // TK90X 60 Hz
-    wire        ce_cpu, ce_ula, ce_psg, psg_ce;
+    wire        ce_cpu_raw, ce_ula_raw, ce_psg_raw, psg_ce;
+    reg         ce_cpu, ce_ula, ce_psg;
+    always @(posedge clk_sys or negedge rst_n) begin
+        if (!rst_n) begin
+            ce_cpu <= 1'b0;
+            ce_ula <= 1'b0;
+            ce_psg <= 1'b0;
+        end else begin
+            ce_cpu <= ce_cpu_raw;
+            ce_ula <= ce_ula_raw;
+            ce_psg <= ce_psg_raw;
+        end
+    end
     wire        boot_raster = USE_INTERNAL_LOADER_REGS && boot_overlay;
     wire [2:0]  video_timing_id = boot_raster ? BOOT_TIMING_ID : cfg_timing_id;
     wire        screen_rd_req, screen_rd_bank7, screen_rd_valid;
@@ -512,7 +524,7 @@ module spectrum_top #(
         .clk_sys(clk_sys), .rst_n(rst_n),
         .cfg_timing_id(video_timing_id), .cfg_psg_enable(cfg_psg_enable),
         .clocks_ready(clocks_ready),
-        .ce_cpu(ce_cpu), .ce_ula(ce_ula), .ce_psg(ce_psg),
+        .ce_cpu(ce_cpu_raw), .ce_ula(ce_ula_raw), .ce_psg(ce_psg_raw),
         .ula_px_ce(boot_raster ? boot_ula_px_ce : core_ula_px_ce),
         .ula_color(boot_raster ? boot_ula_color : core_ula_color),
         .ula_x(boot_raster ? boot_ula_x : core_ula_x),
