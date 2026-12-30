@@ -1,38 +1,32 @@
-# Where we are: menu, SD FAT16/32, Beta Disk, and EP1C12 timing
+# Where we are: timing-closed menu, SD FAT16/32, TAP & Beta Disk build
 
 As of 2026-12-30
 
-## Scope and quick status
+## Quick status — READY FOR PHYSICAL BOARD TESTING
 
-Checkout: **/home/leon/Projects/cyclone1_project**, branch **feature/spectrum-menu** (ahead of **main** at **952ab0a**).
+Checkout: **/home/leon/Projects/cyclone1_project**, branch **feature/spectrum-menu** (synced with **origin/feature/spectrum-menu**).
 
-- **Stage-1 FAT16/32 boot ROM (`boot.hex`)** is built and verified across 25 FAT16/32 bare/MBR/fragmentation/retry/error cases (`tests/menu/boot/run.py`).
-- **Stage-2 startup menu (`firmware/menu/MENU.BIN`)** is now **implemented, built (19,637 / 36,864 bytes), and verified end-to-end** (`tests/menu/app/run.py`) across:
-  - Cold boot → FAT subfolder navigation → non-sector-aligned `.TAP` staging (`0x080000`) & TK90X 60 Hz launch
-  - F12 recovery return → state restore from SDRAM `0x050000` → `Settings and tools` (Kempston/IF2, Joy 1/2 B, AY PSG, Input monitor, VGA pattern, Speaker check, Core recovery guide)
-  - Rejection of oversized `.TAP` (`> 512 KiB`) and bad-size `.TRD` (`!= 640 KiB`) with zero media SDRAM writes
-  - Pentagon 128 + TR-DOS shortcut → 32 KiB Pentagon ROM + 16 KiB TR-DOS ROM + 655,360-byte `.TRD` staging (`0x060000–0x0FFFFF`) & launch (`disk_kind=2`, `tap_length=0`)
-  - Calculator, SD card remount retry (`F0h=02h`), and Spectrum +2A 64 KiB 4-slot ROM staging
-- **Quartus II 11.0 SP1 EP1C12 fit (`ep1c12-menu-40ce921`):**
-  - **Resources fit cleanly:** 7,206 / 12,060 LEs (60%), 38 / 52 M4Ks (73%), 1 / 2 PLLs (50%), 0 unconstrained clocks, hold `+0.822 ns`.
-  - **Setup timing failed at `-1.509 ns` WNS (`-193.730 ns` TNS)** due to three combinational paths:
-    1. Combinational PS/2 `tap_play_toggle` / `tap_rewind` into `tap_player` (`-1.509 ns` / `-1.299 ns`).
-    2. `select_loader` depending on `tap_mem_req` / `disk_rd_req` even when `USE_INTERNAL_LOADER_REGS=1` (`-1.509 ns` and `-1.148 ns` via `boot_publish`).
-    3. `cycle_done` needlessly gated onto `ay_op` and `disk_we` in `spectrum_io.v` (`-1.083 ns`).
-  - **Timing fix applied on Linux** in `rtl/io/spectrum_ps2_keyboard.v`, `rtl/top/spectrum_top.v`, and `rtl/core/spectrum_io.v`, verified across all RTL/subsystem/integration/Beta Disk simulations, packaged (including `SD/MENU.BIN`), and uploaded to XP `SharedDocs` for the next Quartus II 11.0 SP1 run.
+1. **Timing-closed Cyclone I EP1C12 `.pof` built on Quartus II 11.0 SP1 (`d3995e0`):**
+   - **File:** `../xp-quartus-reports/ep1c12-menu-d3995e0.pof` (524,489 bytes) — also in XP Shared Documents and bundled with reports in `ep1c12-menu-d3995e0.*`
+   - **SHA-256:** `98f722673edf2f021c5e26480242f23b377fc8b67d3cda727988ee6a5656b306`
+   - **Resources:** 7,215 / 12,060 LEs (60%), 38 / 52 M4Ks (73%), 155,648 / 239,616 RAM bits (65%), 1 / 2 PLLs (50%)
+   - **TimeQuest:** 0 unconstrained clocks, fabric setup **+0.186 ns WNS / 0.000 ns TNS** (`clk[1]` +2.882 ns, `extclk[0]` +4.357 ns), hold **+0.861 ns**, recovery **+2.535 ns**, removal **+6.611 ns**, minimum pulse width **+4.002 ns**.
+2. **Stage-2 FAT16/32 startup menu (`firmware/menu/MENU.BIN`):**
+   - **Size:** 19,637 / 36,864 bytes (code `0x6000..0xacb2`, RAM `0xe200..0xea41`, trailing CRC16 `0x9fa3`)
+   - **SHA-256:** `8b963227c03206f4d05f783e209348104a2cd7ba17d572947bea801d51f0c1d0`
+   - Implements all 6 home-screen features: `Start machine`, `Browse SD card` (folders, A–Z sort, `.TAP`/`.ROM`/`.TRD` filters), `Machine and ROM` (9 profiles, combined or per-slot ROM staging, `/ROMS/` auto-discovery), `TR-DOS` (Pentagon 128 + read-only 640 KiB `.TRD`), `Calculator` (DEC/HEX/BIN), and `Settings and tools` (input map, Joy 1/2 Button B, AY PSG, eject media, Input monitor, VGA test pattern, J11 Speaker check, SD retry, Core recovery guide), plus F12 state persistence in SDRAM `0x050000`.
+3. **Automated verification (all passing on `d3995e0`):**
+   - `rtl/io/tb/run_checks.sh`, `rtl/core/tb/run_checks.sh`, `rtl/media/tb/run_checks.sh`, `rtl/top/tb/run_checks.sh` (Verilator lint, Yosys 0 loops / 0 latches, unit TBs, mixed-language `spectrum_top_tb`, Verilator `sd_boot_tk90x_tb`), `firmware/tb/run_checks.sh`
+   - `tests/beta/run.sh` (full-top T80 Pentagon Beta Disk)
+   - `tests/menu/boot/run.py` (25 stage-1 FAT16/32 bare/MBR/fragmentation/retry/error cases)
+   - `tests/menu/app/run.py` (5 end-to-end stage-1 → stage-2 menu scenarios covering TK90X `.TAP`, F12 restore + tools, oversized media rejection, Pentagon `.TRD`, Calculator, SD retry, and +2A 64 KiB ROM)
 
-## Key files
+## How to test on physical TRHMSX
 
-- [firmware/menu/MENU.md](firmware/menu/MENU.md) — Stage-2 menu user guide, SD `/ROMS/` conventions, controls, build & test commands
-- [firmware/menu/BOOT.md](firmware/menu/BOOT.md) — Stage-1 boot ROM (`boot.hex`) and diagnostic lamp codes (`A1–A5`)
-- [firmware/menu/build_menu.py](firmware/menu/build_menu.py) — Builds CRC-checked `firmware/menu/MENU.BIN` with SDCC
-- [firmware/menu/menu.c](firmware/menu/menu.c), [stage.c](firmware/menu/stage.c), [stage.h](firmware/menu/stage.h), [ui.c](firmware/menu/ui.c), [ui.h](firmware/menu/ui.h), [tools.c](firmware/menu/tools.c) — Stage-2 menu implementation
-- [tests/menu/boot/run.py](tests/menu/boot/run.py) & [tests/menu/app/run.py](tests/menu/app/run.py) — Automated stage-1 and stage-2 Z80 test suites
-- [tests/beta/run.sh](tests/beta/run.sh) — Full-top T80 Pentagon Beta Disk integration test
-- [results/ep1c12-timing.md](results/ep1c12-timing.md) — Recorded Quartus EP1C12 fit & timing history
-
-## Next steps
-
-1. Run `build-xp.cmd` on the newly uploaded timing-fix ZIP in XP `SharedDocs` and verify positive setup slack + assembled `.pof`.
-2. Flash the timing-closed `.pof` to EPCS4 (J8 Active Serial), copy `SD/MENU.BIN` (plus user ROMs and `.TAP`/`.TRD` files) to a FAT16/32 SD card, and run physical board bring-up tests (menu navigation, TK90X `.TAP` `LOAD ""` + F9/F10/F12, Pentagon TR-DOS `LIST`, and tools).
-3. Record board-tested results in `results/` and merge `feature/spectrum-menu` into `main` once validated.
+1. Flash `ep1c12-menu-d3995e0.pof` to EPCS4 via the TRHMSX **J8 Active Serial** header using Quartus Programmer (keep your OCM recovery `.pof` safe).
+2. Copy `firmware/menu/MENU.BIN` to the root of a FAT16 or FAT32 SD card. Optionally place your Spectrum ROMs in `/ROMS/` (see [firmware/menu/MENU.md](firmware/menu/MENU.md)) and `.TAP` / `.TRD` files anywhere on the card.
+3. Power on with VGA, PS/2 keyboard / joysticks, and J11 audio connected:
+   - Verify the startup menu loads (`TRHMSX Spectrum`), test `Settings and tools` (Input monitor, VGA color bars, Speaker check), and test `Calculator`.
+   - Select TK90X ROM + a `.TAP`, boot to BASIC, run `LOAD ""`, press **F9** to play / **F10** to rewind / **F12** to return to the menu.
+   - Optional: test `TR-DOS` with Pentagon 128 ROMs + a 655,360-byte `.TRD` (`RANDOMIZE USR 15616`, `LIST`).
+4. Record physical board results in [results/ep1c12-timing.md](results/ep1c12-timing.md) and merge `feature/spectrum-menu` into `main` once validated.
