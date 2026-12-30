@@ -300,6 +300,9 @@ module spectrum_ps2_keyboard #(
             nmi_key <= key_update && !break_pending && scan == extra_scan(F8) && !extra[F8];
         end
     end
-    assign soft_reset_key = extra[F11];
-    assign recovery_key = extra[F12];
+    // OCM-style reset shortcuts: F12 = soft reboot guest, Ctrl+F12 = return to menu.
+    wire ctrl_held = direct[36] || extra[RC];
+    wire unused_f11 = extra[F11];
+    assign soft_reset_key = extra[F12] && !ctrl_held;
+    assign recovery_key = extra[F12] && ctrl_held;
 endmodule

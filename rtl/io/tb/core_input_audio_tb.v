@@ -38,7 +38,7 @@ module core_input_audio_tb;
     );
     audio_subsystem audio (
         .clk_sys(clk_sys), .rst_n(rst_n), .guest_reset_n(guest_reset_n),
-        .cfg_psg_enable(cfg_psg_enable), .cfg_tape_sound(1'b0), .cfg_volume(3'd5), .ce_psg(psg_ce), .ay_req(ay_req),
+        .cfg_psg_enable(cfg_psg_enable), .cfg_volume(3'd5), .ce_psg(psg_ce), .ay_req(ay_req),
         .ay_op(ay_op), .ay_wdata(ay_wdata), .ay_rdata(ay_rdata), .beeper_bit(beeper_bit),
         .mic_bit(mic_bit), .mic_record(mic_record), .mic_out(mic_out),
         .ear_idle_bit(1'b1), .tap_ear_valid(tap_ear_valid), .tap_ear_bit(1'b0),
@@ -57,10 +57,10 @@ module core_input_audio_tb;
         .boot_overlay(1'b0), .cfg_valid(1'b1), .cfg_timing_id(3'd1), .cfg_paging_id(3'd2),
         .cfg_rom_valid_mask(4'b0011), .cfg_psg_enable(cfg_psg_enable), .cfg_disk_kind(2'd0),
         .cfg_input_map_id(cfg_input_map_id), .cfg_joy1_b_map(cfg_joy1_b_map),
-        .cfg_joy2_b_map(CFG_JOY2_B_MAP), .cfg_turbo(1'b0), .cfg_fast_tap(1'b0),
-        .cfg_snap_boot(1'b0), .tap_playing(1'b0), .nmi_trigger(1'b0), .nmi_done(),
+        .cfg_joy2_b_map(CFG_JOY2_B_MAP), .cfg_turbo(1'b0),
+        .cfg_snap_boot(1'b0), .nmi_trigger(1'b0), .nmi_done(),
         .ce_cpu(ce_cpu), .ce_ula(ce_ula), .ce_psg(ce_psg),
-        .psg_ce(psg_ce), .cpu_tstate_ce(), .mem_ready(1'b1), .cpu_mem_req(cpu_mem_req),
+        .psg_ce(psg_ce), .mem_ready(1'b1), .cpu_mem_req(cpu_mem_req),
         .cpu_mem_accept(1'b1), .cpu_mem_addr(cpu_mem_addr), .cpu_mem_we(cpu_mem_we),
         .cpu_mem_wdata(cpu_mem_wdata), .cpu_mem_rvalid(cpu_mem_rvalid),
         .cpu_mem_rdata(cpu_mem_rdata), .cpu_mem_deadline_miss(cpu_mem_deadline_miss),

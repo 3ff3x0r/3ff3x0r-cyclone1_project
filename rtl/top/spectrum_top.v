@@ -120,11 +120,8 @@ module spectrum_top #(
     wire [1:0]  cfg_input_map_id;
     wire [1:0]  cfg_joy1_b_map;
     wire [1:0]  cfg_joy2_b_map;
-    wire        cfg_tape_sound;
     wire        cfg_turbo;
-    wire        cfg_fast_tap;
     wire        cfg_snap_boot;
-    wire        cfg_tap_autopause;
     wire [1:0]  cfg_vol_preset;
 
     // Select the loader producer at elaboration.
@@ -139,11 +136,8 @@ module spectrum_top #(
     wire [1:0]  regs_pending_input_map_id;
     wire [1:0]  regs_pending_joy1_b_map;
     wire [1:0]  regs_pending_joy2_b_map;
-    wire        regs_pending_tape_sound;
     wire        regs_pending_turbo;
-    wire        regs_pending_fast_tap;
     wire        regs_pending_snap_boot;
-    wire        regs_pending_tap_autopause;
     wire [1:0]  regs_pending_vol_preset;
     wire        regs_pending_tap_mounted;
     wire [21:0] regs_pending_tap_base;
@@ -170,11 +164,8 @@ module spectrum_top #(
     wire [1:0]  loader_pending_input_map_id = USE_INTERNAL_LOADER_REGS ? regs_pending_input_map_id : pending_input_map_id;
     wire [1:0]  loader_pending_joy1_b_map = USE_INTERNAL_LOADER_REGS ? regs_pending_joy1_b_map : pending_joy1_b_map;
     wire [1:0]  loader_pending_joy2_b_map = USE_INTERNAL_LOADER_REGS ? regs_pending_joy2_b_map : pending_joy2_b_map;
-    wire        loader_pending_tape_sound = USE_INTERNAL_LOADER_REGS && regs_pending_tape_sound;
     wire        loader_pending_turbo = USE_INTERNAL_LOADER_REGS && regs_pending_turbo;
-    wire        loader_pending_fast_tap = USE_INTERNAL_LOADER_REGS && regs_pending_fast_tap;
     wire        loader_pending_snap_boot = USE_INTERNAL_LOADER_REGS && regs_pending_snap_boot;
-    wire        loader_pending_tap_autopause = USE_INTERNAL_LOADER_REGS && regs_pending_tap_autopause;
     wire [1:0]  loader_pending_vol_preset = USE_INTERNAL_LOADER_REGS ? regs_pending_vol_preset : 2'd0;
     wire        loader_pending_tap_mounted = USE_INTERNAL_LOADER_REGS ? regs_pending_tap_mounted : pending_tap_mounted;
     wire [21:0] loader_pending_tap_base = USE_INTERNAL_LOADER_REGS ? regs_pending_tap_base : pending_tap_base;
@@ -338,7 +329,6 @@ module spectrum_top #(
     wire [3:0]  core_ula_color;
     wire [9:0]  core_ula_x;
     wire [8:0]  core_ula_y;
-    wire        cpu_tstate_ce;
 
     wire [39:0] key_matrix_n;
     wire [5:0]  joy1, joy2;
@@ -368,17 +358,6 @@ module spectrum_top #(
     end
     wire        ear_bit, mic_bit, beeper_bit, mic_out;
     wire        tap_playing, tap_ear_valid, tap_ear_bit;
-    reg         tap_fast_ce_sel;
-    reg         tap_ce;
-    always @(posedge clk_sys or negedge rst_n) begin
-        if (!rst_n) begin
-            tap_fast_ce_sel <= 1'b0;
-            tap_ce <= 1'b0;
-        end else begin
-            tap_fast_ce_sel <= cfg_fast_tap && tap_playing;
-            tap_ce <= tap_fast_ce_sel ? cpu_tstate_ce : ce_cpu;
-        end
-    end
     wire        ay_req;
     wire [1:0]  ay_op;
     wire [7:0]  ay_wdata, ay_rdata;
@@ -416,11 +395,8 @@ module spectrum_top #(
         .pending_input_map_id(loader_pending_input_map_id),
         .pending_joy1_b_map(loader_pending_joy1_b_map),
         .pending_joy2_b_map(loader_pending_joy2_b_map),
-        .pending_tape_sound(loader_pending_tape_sound),
         .pending_turbo(loader_pending_turbo),
-        .pending_fast_tap(loader_pending_fast_tap),
         .pending_snap_boot(loader_pending_snap_boot),
-        .pending_tap_autopause(loader_pending_tap_autopause),
         .pending_vol_preset(loader_pending_vol_preset),
         .boot_commit_valid(loader_boot_commit_valid),
         .boot_stage_ok(loader_boot_stage_ok),
@@ -435,9 +411,8 @@ module spectrum_top #(
         .cfg_rom_valid_mask(cfg_rom_valid_mask), .cfg_psg_enable(cfg_psg_enable),
         .cfg_disk_kind(cfg_disk_kind), .cfg_input_map_id(cfg_input_map_id),
         .cfg_joy1_b_map(cfg_joy1_b_map), .cfg_joy2_b_map(cfg_joy2_b_map),
-        .cfg_tape_sound(cfg_tape_sound), .cfg_turbo(cfg_turbo),
-        .cfg_fast_tap(cfg_fast_tap), .cfg_snap_boot(cfg_snap_boot),
-        .cfg_tap_autopause(cfg_tap_autopause), .cfg_vol_preset(cfg_vol_preset),
+        .cfg_turbo(cfg_turbo), .cfg_snap_boot(cfg_snap_boot),
+        .cfg_vol_preset(cfg_vol_preset),
         .boot_overlay(boot_overlay), .sd_owner_boot(sd_owner_boot),
         .cpu_reset_n(cpu_reset_n), .guest_reset_n(guest_reset_n),
         .cpu_quiesce(cpu_quiesce), .media_quiesce(media_quiesce),
@@ -494,11 +469,8 @@ module spectrum_top #(
         .pending_input_map_id(regs_pending_input_map_id),
         .pending_joy1_b_map(regs_pending_joy1_b_map),
         .pending_joy2_b_map(regs_pending_joy2_b_map),
-        .pending_tape_sound(regs_pending_tape_sound),
         .pending_turbo(regs_pending_turbo),
-        .pending_fast_tap(regs_pending_fast_tap),
         .pending_snap_boot(regs_pending_snap_boot),
-        .pending_tap_autopause(regs_pending_tap_autopause),
         .pending_vol_preset(regs_pending_vol_preset),
         .pending_tap_mounted(regs_pending_tap_mounted),
         .pending_tap_base(regs_pending_tap_base),
@@ -562,11 +534,9 @@ module spectrum_top #(
         .cfg_rom_valid_mask(cfg_rom_valid_mask), .cfg_psg_enable(cfg_psg_enable),
         .cfg_disk_kind(cfg_disk_kind), .cfg_input_map_id(cfg_input_map_id),
         .cfg_joy1_b_map(cfg_joy1_b_map), .cfg_joy2_b_map(cfg_joy2_b_map),
-        .cfg_turbo(cfg_turbo), .cfg_fast_tap(cfg_fast_tap),
-        .cfg_snap_boot(cfg_snap_boot), .tap_playing(tap_playing),
+        .cfg_turbo(cfg_turbo), .cfg_snap_boot(cfg_snap_boot),
         .nmi_trigger(nmi_key), .nmi_done(nmi_done),
         .ce_cpu(ce_cpu), .ce_ula(ce_ula), .ce_psg(ce_psg), .psg_ce(psg_ce),
-        .cpu_tstate_ce(cpu_tstate_ce),
         .mem_ready(mem_ready),
         .cpu_mem_req(core_mem_req), .cpu_mem_accept(core_mem_accept),
         .cpu_mem_addr(core_mem_addr), .cpu_mem_we(core_mem_we),
@@ -638,8 +608,7 @@ module spectrum_top #(
     tap_player tape (
         .clk_sys(clk_sys), .rst_n(rst_n), .guest_reset_n(guest_reset_n),
         .boot_overlay(boot_overlay), .media_quiesce(media_quiesce),
-        .ce_cpu(tap_ce), .cfg_timing_id(cfg_timing_id),
-        .cfg_tap_autopause(cfg_tap_autopause),
+        .ce_cpu(ce_cpu), .cfg_timing_id(cfg_timing_id),
         .tap_mount_update(boot_publish),
         .tap_mounted(loader_pending_tap_mounted && loader_pending_disk_kind != 2'd2),
         .tap_base(loader_pending_tap_base), .tap_length(loader_pending_tap_length),
@@ -657,7 +626,7 @@ module spectrum_top #(
     audio_subsystem audio (
         .clk_sys(clk_sys), .rst_n(rst_n),
         .guest_reset_n(guest_reset_n), .cfg_psg_enable(cfg_psg_enable),
-        .cfg_tape_sound(cfg_tape_sound), .cfg_volume(master_vol),
+        .cfg_volume(master_vol),
         .ce_psg(psg_ce), .ay_req(ay_req), .ay_op(ay_op),
         .ay_wdata(ay_wdata), .ay_rdata(ay_rdata),
         .beeper_bit(beeper_bit), .mic_bit(mic_bit),

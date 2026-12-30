@@ -264,18 +264,25 @@ module input_subsystem_tb;
         send(8'he1); send(8'h1c); expect_keys(40'h20);
         release_key(8'h1c);
         send(8'h01); send(8'h01); release_key(8'h01); send(8'h01);
-        send(8'h09); send(8'h09); send(8'h78); send(8'h07);
+        send(8'h09); send(8'h09); send(8'h07);
         send(8'h0a); send(8'h0a); release_key(8'h0a); send(8'h0a); release_key(8'h0a);
         expect_keys(0);
-        if (toggles != 2 || rewinds != 1 || nmis != 2 || {soft_reset_key,recovery_key} !== 2'b11) begin
+        // OCM-style: F12 alone = soft_reset_key, Ctrl+F12 = recovery_key.
+        if (toggles != 2 || rewinds != 1 || nmis != 2 || {soft_reset_key,recovery_key} !== 2'b10) begin
             $display("FAIL host shortcut press and typematic behavior");
             $finish;
         end
-        release_key(8'h78);
+        send(8'h14); // Hold Left Ctrl while F12 is held -> switches to recovery_key
         if ({soft_reset_key,recovery_key} !== 2'b01) begin
-            $display("FAIL host reset-key release");
+            $display("FAIL Ctrl+F12 recovery shortcut");
             $finish;
         end
+        release_key(8'h14);
+        if ({soft_reset_key,recovery_key} !== 2'b10) begin
+            $display("FAIL F12 soft reset after Ctrl release");
+            $finish;
+        end
+        send(8'h14); // Hold Ctrl+F12 for reset-clears-recovery check below
 
         // Reset mid-frame with keys held. The remainder of the old frame
         // passes during the reset re-arm guard.

@@ -49,7 +49,7 @@ __sfr __at (0xf7) snap_ay_port;
 #define BANK_SIZE         16384UL
 
 #define STATE_MAGIC       0x4d485254UL /* "TRHM" */
-#define STATE_VER         3u
+#define STATE_VER         4u
 #define SLOT_MAGIC        0x53485254UL /* "TRHS" */
 #define SLOT_VER          1u
 
@@ -340,7 +340,6 @@ static void load_saved_menu_state(void) {
     } else {
         memset(&cur_state, 0, sizeof cur_state);
         cur_state.machine = PROFILE_48K;
-        cur_state.tape_sound = 1;
         cur_state.vol_preset = 2;
         cur_state_valid = 0;
     }
@@ -516,12 +515,9 @@ static uint8_t commit_and_launch(const SlotHeader *hdr, uint8_t need_rom_stage) 
     boot_profile_err = (uint8_t)((p->profile_id << 4) | mask);
     boot_options_diag = (uint8_t)((cur_state.psg_enable << 7) |
                                   (cur_state.input_map << 3) |
-                                  (cur_state.joy1_b << 1) |
-                                  cur_state.tape_sound);
+                                  (cur_state.joy1_b << 1));
     joy2_b_port = (uint8_t)(((cur_state.vol_preset & 3u) << 6) |
-                            (cur_state.tap_autopause ? 0x20u : 0) |
                             0x10u | /* snap_boot = 1 */
-                            (cur_state.fast_tap ? 0x08u : 0) |
                             (cur_state.turbo_mode ? 0x04u : 0) |
                             (cur_state.joy2_b & 3u));
     rom_set0 = (uint8_t)(cur_state.machine + 1);

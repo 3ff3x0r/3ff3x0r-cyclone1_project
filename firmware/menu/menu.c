@@ -569,28 +569,20 @@ void tools(void) {
         text(2, 12, WHITE, "Retry SD card");
         text(2, 13, WHITE, "Core recovery guide");
 
-        text(2, 14, WHITE, "Tape sound");
-        text(14, 14, GOLD, state.tape_sound ? "On" : "Off");
+        text(2, 14, WHITE, "CPU speed");
+        text(14, 14, GOLD, state.turbo_mode ? "Turbo" : "Normal 3.5M");
 
-        text(2, 15, WHITE, "CPU speed");
-        text(14, 15, GOLD, state.turbo_mode ? "Turbo" : "Normal 3.5M");
+        text(2, 15, WHITE, "Volume");
+        text(14, 15, GOLD, vol_names[state.vol_preset & 3]);
 
-        text(2, 16, WHITE, "TAP speed");
-        text(14, 16, GOLD, state.fast_tap ? "Fast turbo" : "Classic 1x");
+        text(2, 16, WHITE, "SD apps (/APPS)");
+        text(2, 17, WHITE, "Save / Load states");
 
-        text(2, 17, WHITE, "TAP pause");
-        text(14, 17, GOLD, state.tap_autopause ? "Auto data" : "Manual F9");
-
-        text(2, 18, WHITE, "Volume");
-        text(14, 18, GOLD, vol_names[state.vol_preset & 3]);
-
-        text(2, 19, WHITE, "SD apps (/APPS)");
-        text(2, 20, WHITE, "Save / Load states");
-
-        text(2, 21, DIM, "F8 frz F9 tap PgUp/Dn F12 mnu");
+        text(2, 19, DIM, "F8 sav F9 tap PgUp/Dn vol");
+        text(2, 20, DIM, "F12 soft rst  Ctrl+F12 menu");
         footer("Enter toggle/run   Esc back");
 
-        sel = choose(4, 17, sel);
+        sel = choose(4, 14, sel);
         if (sel == 255) return;
 
         if (sel == 0) {
@@ -625,18 +617,12 @@ void tools(void) {
         } else if (sel == 9) {
             recovery();
         } else if (sel == 10) {
-            state.tape_sound = !state.tape_sound;
-        } else if (sel == 11) {
             state.turbo_mode = !state.turbo_mode;
-        } else if (sel == 12) {
-            state.fast_tap = !state.fast_tap;
-        } else if (sel == 13) {
-            state.tap_autopause = !state.tap_autopause;
-        } else if (sel == 14) {
+        } else if (sel == 11) {
             state.vol_preset = (state.vol_preset + 1) & 3;
-        } else if (sel == 15) {
+        } else if (sel == 12) {
             apps_menu();
-        } else if (sel == 16) {
+        } else if (sel == 13) {
             open_savemgr();
         }
     }

@@ -6,7 +6,6 @@ module tap_player (
     input  wire        media_quiesce,
     input  wire        ce_cpu,
     input  wire [2:0]  cfg_timing_id,
-    input  wire        cfg_tap_autopause,
 
     input  wire        tap_mount_update,
     input  wire        tap_mounted,
@@ -53,7 +52,6 @@ module tap_player (
     reg [7:0] prefetched_byte;
 
     reg play_requested;
-    reg block_is_data;
     reg [2:0] header_state, phase;
     reg [7:0] length_lo, shift_byte;
     reg [15:0] block_bytes_left;
@@ -162,7 +160,6 @@ module tap_player (
     always @(posedge clk_sys or negedge rst_n) begin
         if (!rst_n) begin
             play_requested   <= 1'b0;
-            block_is_data    <= 1'b0;
             header_state     <= LENGTH_LO;
             phase            <= START;
             length_lo        <= 8'd0;
@@ -198,13 +195,8 @@ module tap_player (
                             header_state <= FLAG_BYTE;
                     end
                     FLAG_BYTE: begin
-                        shift_byte    <= prefetched_byte;
-                        // Standard Spectrum ROM headers are 19 bytes with flag 0x00;
-                        // all other blocks (standard 0xFF data or custom multi-load
-                        // stages) count as data blocks for optional auto-pause.
-                        block_is_data <= !((block_bytes_left == 16'd19) &&
-                                           (prefetched_byte == 8'h00));
-                        header_state  <= BLOCK_READY;
+                        shift_byte   <= prefetched_byte;
+                        header_state <= BLOCK_READY;
                     end
                     default: header_state <= NO_BLOCK;
                 endcase
@@ -264,8 +256,6 @@ module tap_player (
                             header_state <= LENGTH_LO;
                             ticks_left   <= gap_ticks;
                             phase        <= GAP;
-                            if (cfg_tap_autopause && block_is_data)
-                                play_requested <= 1'b0;
                         end else if (take_data) begin
                             block_bytes_left <= block_bytes_left - 16'd1;
                             shift_byte       <= prefetched_byte;

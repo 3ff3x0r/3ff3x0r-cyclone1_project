@@ -187,9 +187,9 @@ module phase1_2_tb;
             @(posedge clk_sys);
         if (boot_overlay || !cfg_valid)
             $fatal(1, "Timed out waiting for boot commit");
-        if (!dut.cfg_tape_sound || !dut.cfg_turbo || !dut.cfg_snap_boot)
-            $fatal(1, "New config bits did not latch: tape=%b turbo=%b snap=%b",
-                   dut.cfg_tape_sound, dut.cfg_turbo, dut.cfg_snap_boot);
+        if (!dut.cfg_turbo || !dut.cfg_snap_boot)
+            $fatal(1, "New config bits did not latch: turbo=%b snap=%b",
+                   dut.cfg_turbo, dut.cfg_snap_boot);
 
         // Wait for guest program at 0x8000 to write 0xA7 to 0x8103 (SDRAM 0x008103)
         for (i = 0; i < 100000 && read_sdram_byte(22'h008103) !== 8'ha7; i = i + 1)
@@ -213,7 +213,7 @@ module phase1_2_tb;
         tstates = 0;
         for (i = 0; i < 1000; i = i + 1) begin
             @(posedge clk_sys);
-            if (dut.cpu_tstate_ce)
+            if (dut.core.cpu_ce_p && dut.core.guest_on)
                 tstates = tstates + 1;
         end
         if (tstates < 55 || cpu_mem_deadline_miss)

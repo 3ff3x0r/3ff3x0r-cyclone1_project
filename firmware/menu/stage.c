@@ -31,7 +31,7 @@ __sfr __at (0xf6) snap_stat_port;
 #define SDRAM_MEDIA_END     0x100000UL
 
 #define STATE_MAGIC 0x4d485254UL /* "TRHM" */
-#define STATE_VER   3
+#define STATE_VER   4
 
 const Profile profiles[PROFILE_COUNT] = {
     {"TK90X 48K 60Hz",   7, 1, 4, 1, 1, 0, "TK90X.ROM",    "TK90X48.ROM"},
@@ -116,10 +116,7 @@ void state_clamp_inputs(MenuState *st) {
     if (st->joy1_b > 3) st->joy1_b = 0;
     if (st->joy1_b == 3 && st->input_map != 1) st->joy1_b = 0;
     st->psg_enable = st->psg_enable ? 1 : 0;
-    st->tape_sound = st->tape_sound ? 1 : 0;
     st->turbo_mode = st->turbo_mode ? 1 : 0;
-    st->fast_tap = st->fast_tap ? 1 : 0;
-    st->tap_autopause = st->tap_autopause ? 1 : 0;
     st->vol_preset &= 3;
 }
 
@@ -132,10 +129,7 @@ void state_defaults(MenuState *st, uint8_t machine) {
     memset(st, 0, sizeof *st);
     st->machine = machine;
     st->psg_enable = profiles[machine].default_psg;
-    st->tape_sound = 1;
     st->turbo_mode = 0;
-    st->fast_tap = 0;
-    st->tap_autopause = 0;
     st->vol_preset = 2; /* 50% default for unattenuated speakers */
     st->input_map = 0;
     st->joy1_b = 0;
@@ -427,12 +421,9 @@ uint8_t stage_and_commit(MenuState *st, void (*progress)(const char *msg)) {
     boot_cfg_status = (uint8_t)((p->ram_size_id << 6) | (p->timing_id << 3) | p->paging_id);
     boot_profile_err = (uint8_t)((p->profile_id << 4) | mask);
     boot_options_diag = (uint8_t)((st->psg_enable << 7) | (disk_kind << 5) |
-                                  (st->input_map << 3) | (st->joy1_b << 1) |
-                                  st->tape_sound);
+                                  (st->input_map << 3) | (st->joy1_b << 1));
     joy2_b_port = (uint8_t)(((st->vol_preset & 0x03) << 6) |
-                            (st->tap_autopause ? 0x20 : 0) |
                             (is_snap ? 0x10 : 0) |
-                            (st->fast_tap ? 0x08 : 0) |
                             (st->turbo_mode ? 0x04 : 0) |
                             (st->joy2_b & 0x03));
     rom_set0 = (uint8_t)(st->machine + 1);

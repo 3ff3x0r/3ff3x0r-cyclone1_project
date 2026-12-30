@@ -59,10 +59,7 @@ typedef struct {
 typedef struct {
     uint8_t machine;       /* Index into profiles[] */
     uint8_t psg_enable;    /* 0 or 1 */
-    uint8_t tape_sound;    /* 0 = silent, 1 = classic audible tape loading */
     uint8_t turbo_mode;    /* 0 = normal 3.5 MHz, 1 = turbo */
-    uint8_t fast_tap;      /* 0 = classic 1x TAP, 1 = fast turbo TAP */
-    uint8_t tap_autopause; /* 0 = manual F9, 1 = auto-pause after data block */
     uint8_t vol_preset;    /* 0 = 100%, 1 = 75%, 2 = 50% (default), 3 = 25% */
     uint8_t input_map;     /* 0 dual IF2, 1 P1 Kempston + P2 IF2, 2 keyboard */
     uint8_t joy1_b;        /* 0 off, 1 Space, 2 Sym, 3 Kempston B2 (map 1 only) */

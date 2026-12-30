@@ -247,7 +247,7 @@ def main():
         assert res["stage2"] == 1 and res["committed"] == 1 and res["err"] == 0
         assert res["cfg"] == ((1 << 6) | (4 << 3) | 1)
         assert res["prof"] == ((7 << 4) | 0x1)
-        assert res["opt"] == 0x01  # tape_sound defaults to 1 (On)
+        assert res["opt"] == 0x00
         assert res["joy2b"] == (2 << 6)  # vol_preset defaults to 2 (50%)
         assert res["taplen"] == len(tap_good)
         mem = sdram.read_bytes()
@@ -274,18 +274,15 @@ def main():
             "B"        # Exit Speaker check
             "DDE"      # Core recovery guide (9)
             "E"        # Exit recovery guide
-            "DE"       # Tape sound (10): 1 -> 0 (Off)
-            "DE"       # CPU speed (11): 0 -> 1 (Turbo)
-            "DE"       # TAP speed (12): 0 -> 1 (Fast turbo)
-            "DE"       # TAP pause (13): 0 -> 1 (Auto data)
-            "DE"       # Volume (14): 2 (50%) -> 3 (25%)
+            "DE"       # CPU speed (10): 0 -> 1 (Turbo)
+            "DE"       # Volume (11): 2 (50%) -> 3 (25%)
             "B"        # Back to Home
             "DE"       # Wrap from Tools (5) -> Start machine (0)
         )
         res, _ = run_case(runner, card, sdram, keys, recovery=1)
         assert res["stage2"] == 1 and res["committed"] == 1 and res["err"] == 0
-        assert res["opt"] == ((1 << 7) | (0 << 5) | (1 << 3) | (3 << 1) | 0)
-        assert res["joy2b"] == ((3 << 6) | 0x20 | 0x08 | 0x04 | 1)  # vol=25%, autopause=1, fast_tap=1, turbo=1, joy2_b=1
+        assert res["opt"] == ((1 << 7) | (0 << 5) | (1 << 3) | (3 << 1))
+        assert res["joy2b"] == ((3 << 6) | 0x04 | 1)  # vol=25%, turbo=1, joy2_b=1
         assert res["taplen"] == len(tap_good)
         assert res["spk"] >= 2
         print("PASS Case 2")
@@ -321,7 +318,7 @@ def main():
         assert res["stage2"] == 1 and res["committed"] == 1 and res["err"] == 0
         assert res["cfg"] == ((2 << 6) | (5 << 3) | 4)
         assert res["prof"] == ((8 << 4) | 0x7)
-        assert res["opt"] == ((1 << 7) | (2 << 5) | 1)
+        assert res["opt"] == ((1 << 7) | (2 << 5))
         assert res["taplen"] == 0
         mem4 = sdram4.read_bytes()
         assert mem4[0x060000:0x100000] == trd_good
@@ -402,9 +399,9 @@ def main():
         print("Case 8: Modular on-SD app (/APPS/DEMO.BIN) CRC check & trampoline launch")
         sdram8 = work / "sdram8.bin"
         keys = (
-            "DDDDDE"              # Tools (item 5)
-            "DDDDDDDDDDDDDDDE"    # SD apps (/APPS) (item 15)
-            "E"                   # Launch DEMO.BIN (item 0 inside /APPS)
+            "DDDDDE"           # Tools (item 5)
+            "DDDDDDDDDDDDE"    # SD apps (/APPS) (item 12)
+            "E"                # Launch DEMO.BIN (item 0 inside /APPS)
         )
         res, _ = run_case(runner, card, sdram8, keys, recovery=0)
         assert res["stage2"] == 1 and res["committed"] == 0
@@ -480,9 +477,9 @@ def main():
         m10[0x000000:0x020000] = bytes([0x55]) * 0x20000  # clobber ALL guest RAM!
         sdram10.write_bytes(m10)
         keys = (
-            "DDDDDE"               # Settings and tools (item 5)
-            "DDDDDDDDDDDDDDDDE"    # Save / Load states (item 16) -> launches /APPS/SAVEMGR.BIN
-            "E"                    # Not frozen -> defaults to item 1 (SDRAM quick-save slots)
+            "DDDDDE"            # Settings and tools (item 5)
+            "DDDDDDDDDDDDDE"    # Save / Load states (item 13) -> launches /APPS/SAVEMGR.BIN
+            "E"                 # Not frozen -> defaults to item 1 (SDRAM quick-save slots)
             "E"                    # Slot 1
             "E"                    # Not frozen, occupied -> defaults to item 1 (Load and resume slot)
         )
@@ -498,9 +495,9 @@ def main():
         print("Case 11: Load SD SAVE01.SNA (128K written via CMD24) from cold boot")
         sdram11 = work / "sdram11.bin"
         keys = (
-            "DDDDDE"               # Settings and tools (item 5)
-            "DDDDDDDDDDDDDDDDE"    # Save / Load states (item 16) -> launches /APPS/SAVEMGR.BIN
-            "DE"                   # SD .SNA slots (item 2, since cursor started at 1)
+            "DDDDDE"            # Settings and tools (item 5)
+            "DDDDDDDDDDDDDE"    # Save / Load states (item 13) -> launches /APPS/SAVEMGR.BIN
+            "DE"                # SD .SNA slots (item 2, since cursor started at 1)
             "E"                    # SAVE01.SNA
             "E"                    # Not frozen, present -> defaults to item 1 (Load .SNA and resume)
         )
