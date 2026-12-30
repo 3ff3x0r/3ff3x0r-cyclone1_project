@@ -94,7 +94,7 @@ module core_subsystem (
     wire [7:0] cpu_DO;
     wire [7:0] cpu_DI;
     wire m1_n, mreq_n, iorq_n, rd_n, wr_n, rfsh_n;
-    wire cpu_ce_p, cpu_ce_n, ula_int_n;
+    wire cpu_ce_p, cpu_ce_n, mem_ce_n, ula_int_n;
     wire phase_ready, phase_pending;
     wire read_on_neg;
     wire strobed_memory, strobed_read, mem_write, io_cycle;
@@ -156,7 +156,7 @@ module core_subsystem (
             confirmed_read <= 1'b0;
         else if (!guest_on || strobed_read)
             confirmed_read <= 1'b0;
-        else if (cpu_ce_n && read_on_neg && rfsh_n && wr_n && !access_cycle)
+        else if (mem_ce_n && read_on_neg && rfsh_n && wr_n && !access_cycle)
             confirmed_read <= 1'b1;
     end
 
@@ -262,6 +262,7 @@ module core_subsystem (
     // Only the positive phase has a read deadline. While guest I/O is
     // active the bus is busy and the boot bus cannot stall the CPU.
     wire neg_ready = phase_ready && neg_phase && !io_delay && !late_write;
+    assign mem_ce_n = phase_ready && neg_phase && !late_write && !hold_idle && !boot_wait;
     assign cpu_ce_p = cpu_clock_run && pos_phase && !mem_delay && !boot_wait && !late_read;
     assign cpu_ce_n = neg_ready && !hold_idle && !boot_wait;
     assign io_done = guest_on && io_cycle && neg_ready && io_age == 2'd2;
@@ -374,7 +375,7 @@ module core_subsystem (
         .ula_bus_is_ram(ula_bus_is_ram), .ula_bus_ram_bank(ula_bus_ram_bank),
         .ula_contend_id(ula_contend_id), .bus_contended(bus_contended), .raster_delay(raster_delay),
         .contended_transfer(is_plus3 && bus_contended &&
-                            ((mem_read_due && cpu_ce_p) || (mem_write_due && cpu_ce_n))),
+                            ((mem_read_due && cpu_ce_p) || (mem_write_due && mem_ce_n))),
         .transfer_data(mem_write ? cpu_DO : cpu_DI), .floating_bus(floating_bus),
         .asic_bus(asic_bus)
     );
