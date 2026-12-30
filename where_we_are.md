@@ -31,6 +31,5 @@ Checkout: **/home/leon/Projects/cyclone1_project**, branch **main** (synced with
    - Optional: test `TR-DOS` with Pentagon 128 ROMs + a 655,360-byte `.TRD` (`RANDOMIZE USR 15616`, `LIST`).
 4. **Initial physical TRHMSX validation (2026-12-30):**
    - `ep1c12-menu-d3995e0.pof` + `MENU.BIN` booted on physical hardware and TAP loading works.
-   - **Open kinks to fix:**
-     - Mix `tap_ear_bit` (when `tap_ear_valid`) into `audio_l`/`audio_r` in `rtl/audio/audio_subsystem.v` so the tape loading audio is audible on J11 during `LOAD ""`.
+   - **Open kinks & next phases:** See [docs/ROADMAP.md](docs/ROADMAP.md) for the updated phased plan (Phase 1: classic tape-loading audio toggle in Settings + hardware validation kinks; Phase 2: `.SNA`/`.Z80` instant load + Turbo Z80; Phase 3: in-system EPCS4 core flasher/updater via `cyclone_asmiblock` + save/load states; Phase 4: onboard ESP8266 Wi-Fi UART for BBSs; Phase 5: cherry-picked Next-Lite pack).
    - Record additional physical test results and fixes in [results/ep1c12-timing.md](results/ep1c12-timing.md).
