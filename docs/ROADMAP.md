@@ -36,13 +36,13 @@ Last updated: 2026-12-30
   - Configurable from `Settings and tools` and/or hotkey.
 
 ### Phase 3 — In-System EPCS4 Core Flasher & Save/Load States
-- **In-system EPCS4 core updater / switcher / recovery (no PC or USB Blaster needed)** (`Diff 4/10`, `Feas 9.5/10`, ~80–120 LEs, 0 M4Ks):
-  - Complete the `Settings and tools` → **Core recovery / Core updater** option, modeled on OCM's `PLDFLASH`.
-  - Instantiate Cyclone I's native `cyclone_asmiblock` primitive (as used in `vendor/ocm-pld-dev/esemsx3/src/emsx_top.vhd`) behind a compact SPI bridge **strictly gated to `boot_overlay == 1`** (inaccessible from guest Spectrum code).
-  - Run at full menu speed (turbo-eligible while in the menu):
-    1. Select a `.POF` (Quartus EPCS4 programming file, parsing its payload header) or raw 512 KiB `.RPD` file from SD card.
-    2. Stage the full 512 KiB image into SDRAM (`0x080000–0x0FFFFF`) and verify file length, checksum/header, and EPCS4 silicon ID (`0x12`) **before** erasing flash.
-    3. Require explicit user confirmation, erase/program the 8 × 64 KiB EPCS4 sectors, and read-back verify every byte against SDRAM.
+- **In-system EPCS4 core updater / switcher / recovery (no PC or USB Blaster needed)** (`Diff 4/10`, `Feas 9.5/10`, **~15–25 LEs**, 0 M4Ks in FPGA — app lives on SD card):
+  - **Software-first architecture (like OCM `PLDFLASH.COM`):** All flasher logic (UI, `.POF`/`.RPD` header parsing, safety prompts, sector erase/program, and read-back verification) lives in a **standalone Z80 app on the SD card** (e.g., `/FLASH.BIN`) loaded into RAM on demand from `Settings and tools` → **Core updater / recovery**, keeping `MENU.BIN` small and saving FPGA LEs for Phase 5 Next-Lite features.
+  - **Minimal FPGA pin bridge (~15–25 LEs, 0 M4Ks):** Because Cyclone I physically disconnects the EPCS4 pins after boot unless `cyclone_asmiblock` is instantiated (just as in `vendor/ocm-pld-dev/esemsx3/src/emsx_top.vhd`), the FPGA only exposes a tiny **3-bit/1-bit bit-banged I/O register** (`DCLK`, `nCSO`, `ASDO`, `DATA0`) wired directly to the silicon `cyclone_asmiblock` primitive and **strictly gated to `boot_overlay == 1`** (inaccessible from guest Spectrum code).
+  - Runs at full Z80 menu speed (and turbo speed once Phase 2 is in):
+    1. Browse and select a `.POF` (Quartus EPCS4 file) or raw 512 KiB `.RPD` file on the SD card.
+    2. Stage the full 512 KiB payload into SDRAM (`0x080000–0x0FFFFF`) and verify file length, checksum/header, and EPCS4 silicon ID (`0x12`) **before** erasing flash.
+    3. Require explicit user confirmation, erase/program the 8 × 64 KiB EPCS4 sectors via bit-banged SPI, and read-back verify every byte against SDRAM.
     4. Enables updating the Spectrum core, testing alternate `.pof` builds, or switching back to OCM MSX directly from the SD card (retaining J8 Active Serial + USB Blaster as hard recovery fallback).
 - **Save / Load Memory State** (`Diff 5/10` SDRAM / `7/10` SD, `Feas 9/10` / `8/10`, ~200–350 LEs):
   - **Step 3a (SDRAM quick-save slots):** Trigger an NMI into the boot overlay to freeze CPU registers, `7FFDh`/`1FFDh`, border, AY registers, and 128 KiB RAM into reserved SDRAM save slots (`0x100000+`, supporting 16+ instant slots while powered on).
