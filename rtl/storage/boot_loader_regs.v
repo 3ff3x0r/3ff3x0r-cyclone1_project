@@ -79,7 +79,8 @@ module boot_loader_regs (
     wire selected = rst_n && boot_overlay && boot_bus_req && boot_bus_io &&
                     ((port_number >= PORT_ADDR0 && port_number <= PORT_COMMIT) ||
                      (port_number >= PORT_KEYS && port_number <= PORT_TOOLS));
-    wire dma_selected = selected && port_number == PORT_DATA;
+    wire dma_selected = rst_n && boot_overlay && boot_bus_req && boot_bus_io &&
+                        port_number == PORT_DATA;
     wire dma_cpu_read = dma_selected && !boot_bus_we;
     wire dma_mem_take = ext_ld_mem_req && ext_ld_mem_accept;
     wire dma_write_take = dma_mem_take && boot_bus_we;

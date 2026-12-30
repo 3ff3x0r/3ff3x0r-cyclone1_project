@@ -243,11 +243,12 @@ module tap_player (
                     DATA: begin
                         tap_ear_bit <= !tap_ear_bit;
                         second_half <= !second_half;
+                        if (second_half)
+                            bit_index <= bit_index - 3'd1;
                         if (!second_half) begin
                             ticks_left <= bit_ticks(shift_byte[7]);
                         end else if (!last_bit) begin
                             shift_byte <= {shift_byte[6:0], 1'b0};
-                            bit_index  <= bit_index - 3'd1;
                             ticks_left <= bit_ticks(shift_byte[6]);
                         end else if (block_bytes_left == 16'd1) begin
                             // Starting high with an odd pilot count puts the
@@ -258,7 +259,6 @@ module tap_player (
                         end else if (take_data) begin
                             block_bytes_left <= block_bytes_left - 16'd1;
                             shift_byte       <= prefetched_byte;
-                            bit_index        <= 3'd7;
                             ticks_left       <= bit_ticks(prefetched_byte[7]);
                         end else begin
                             // A missed SDRAM deadline ends playback instead
