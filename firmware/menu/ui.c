@@ -103,9 +103,23 @@ void footer(const char *hint) {
     line(22, NAVY, hint);
 }
 
+static byte read_joysticks(void) __naked {
+    __asm
+        in  a, (0xe8)
+        ld  c, a
+        in  a, (0xe9)
+        or  c
+        ret
+    __endasm;
+}
+
+static void debounce_delay(void) {
+    for (volatile word d = 0; d < 1200; ++d) {}
+}
+
 static byte pressed(void) {
     byte rows[8];
-    byte joy = stick1 | stick2;
+    byte joy = read_joysticks();
     if (joy & 32) return BACK;
     if (joy & 16) return OK;
     if (joy & 1) return UP;
@@ -146,12 +160,14 @@ static byte pressed(void) {
 
 void wait_release(void) {
     while (pressed()) {}
+    debounce_delay();
 }
 
 byte key(void) {
     byte k;
     wait_release();
     do k = pressed(); while (!k);
+    debounce_delay();
     return k;
 }
 
