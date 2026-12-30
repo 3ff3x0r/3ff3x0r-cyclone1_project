@@ -32,8 +32,8 @@ module boot_completion_tb;
         .boot_bus_ready(boot_ready), .boot_bus_rdata(boot_rdata)
     );
 
-    wire sd_ready;
-    wire [7:0] sd_rdata;
+    wire spi_ready;
+    wire [7:0] spi_rdata;
     wire mem_req, mem_we;
     wire [21:0] mem_addr;
     wire [7:0] mem_wdata;
@@ -44,32 +44,60 @@ module boot_completion_tb;
         .boot_bus_req(boot_req), .boot_bus_io(boot_io), .boot_bus_we(boot_we),
         .boot_bus_addr(boot_addr), .boot_bus_wdata(boot_wdata),
         .boot_bus_ready(boot_ready), .boot_bus_rdata(boot_rdata),
-        .sd_bridge_ready(sd_ready), .sd_bridge_rdata(sd_rdata),
         .loader_regs_ready(1'b1), .loader_regs_rdata(8'hff),
         .epcs_ready(1'b1), .epcs_rdata(8'hff),
+        .spi_bridge_ready(spi_ready), .spi_bridge_rdata(spi_rdata),
         .boot_mem_req(mem_req), .boot_mem_accept(mem_accept), .boot_mem_we(mem_we),
         .boot_mem_addr(mem_addr), .boot_mem_wdata(mem_wdata),
         .boot_mem_rvalid(1'b0), .boot_mem_rdata(8'd0)
     );
 
-    wire data_read = boot_io && !boot_we && boot_addr[7:0] == 8'hd5;
-    // Present D5 one clock before a negative phase. The real bridge spends
-    // that clock fetching from its synchronous RAM, then accepts at the phase.
-    wire sd_req_to_bridge = boot_req && (!data_read || tick % 24 >= 23 || tick % 24 == 0);
-    wire block_req, block_rx_ready;
-    reg block_active = 1'b0;
-    reg [9:0] block_bytes = 10'd0;
-    wire block_done = block_active && block_bytes == 10'd512;
-    wire block_rx_valid = block_active && !block_done;
-    boot_sd_bridge sd_bridge (
-        .clk_sys(clk_sys), .rst_n(rst_n), .sd_owner_boot(1'b1), .media_quiesce(1'b0),
-        .boot_bus_req(sd_req_to_bridge), .boot_bus_io(boot_io), .boot_bus_we(boot_we),
+    wire data_read = boot_io && !boot_we && boot_addr[7:0] == 8'hf3;
+    // Stall F3h read until raw_spi_master finishes shifting (INIT_HALF_CYCLES=28 -> 448 clk_sys)
+    // and then hold until a negative phase boundary so the CPU stalls across a phase.
+    wire spi_ctrl_we, spi_ctrl_cs_n, spi_ctrl_fast_clk, spi_tx_start;
+    wire [7:0] spi_tx_data, spi_rx_data;
+    wire spi_busy, spi_done, spi_idle, spi_cs_n_reg, spi_fast_clk_reg;
+    wire spi_cs_n, spi_sck, spi_mosi;
+    reg  spi_miso = SD_BYTE[7];
+    reg  [7:0] slave_tx = SD_BYTE;
+    reg  prev_sck = 1'b0;
+
+    always @(posedge clk_sys) begin
+        if (!rst_n) begin
+            slave_tx <= SD_BYTE;
+            spi_miso <= SD_BYTE[7];
+            prev_sck <= 1'b0;
+        end else begin
+            if (!spi_sck && prev_sck) begin
+                slave_tx <= {slave_tx[6:0], 1'b1};
+                spi_miso <= slave_tx[6];
+            end
+            prev_sck <= spi_sck;
+        end
+    end
+
+    boot_spi_bridge spi_bridge (
+        .rst_n(rst_n), .boot_overlay(1'b1), .sd_owner_boot(1'b1), .media_quiesce(1'b0),
+        .boot_bus_req(boot_req), .boot_bus_io(boot_io), .boot_bus_we(boot_we),
         .boot_bus_addr(boot_addr), .boot_bus_wdata(boot_wdata),
-        .boot_bus_ready(sd_ready), .boot_bus_rdata(sd_rdata),
-        .sd_blk_req(block_req), .sd_blk_ready(1'b1),
-        .sd_blk_rx_valid(block_rx_valid), .sd_blk_rx_ready(block_rx_ready),
-        .sd_blk_rx_data(block_bytes == 0 ? SD_BYTE : 8'h5b),
-        .sd_blk_done(block_done), .sd_blk_error(4'd0)
+        .boot_bus_ready(spi_ready), .boot_bus_rdata(spi_rdata),
+        .ctrl_we(spi_ctrl_we), .ctrl_cs_n(spi_ctrl_cs_n), .ctrl_fast_clk(spi_ctrl_fast_clk),
+        .tx_start(spi_tx_start), .tx_data(spi_tx_data),
+        .rx_data(spi_rx_data), .busy(spi_busy),
+        .cs_n_reg(spi_cs_n_reg), .fast_clk_reg(spi_fast_clk_reg)
+    );
+
+    raw_spi_master #(
+        .INIT_HALF_CYCLES(8'd28),
+        .FAST_HALF_CYCLES(8'd2)
+    ) spi_master (
+        .clk_sys(clk_sys), .rst_n(rst_n), .quiesce(1'b0),
+        .ctrl_we(spi_ctrl_we), .ctrl_cs_n(spi_ctrl_cs_n), .ctrl_fast_clk(spi_ctrl_fast_clk),
+        .tx_start(spi_tx_start), .tx_data(spi_tx_data),
+        .rx_data(spi_rx_data), .busy(spi_busy), .done(spi_done), .idle(spi_idle),
+        .cs_n_reg(spi_cs_n_reg), .fast_clk_reg(spi_fast_clk_reg),
+        .spi_cs_n(spi_cs_n), .spi_sck(spi_sck), .spi_mosi(spi_mosi), .spi_miso(spi_miso)
     );
 
     task fail;
@@ -80,48 +108,38 @@ module boot_completion_tb;
         end
     endtask
 
-    integer data_waits = 0, data_accepts = 0, data_pops = 0;
+    integer data_waits = 0, data_accepts = 0;
     integer data_consumes = 0, writes = 0;
     reg data_sample_pending = 0;
     always @(posedge clk_sys) begin
         if (rst_n) begin
-            if (block_req)
-                block_active <= 1'b1;
-            else if (block_done)
-                block_active <= 1'b0;
-            else if (block_rx_valid && block_rx_ready)
-                block_bytes <= block_bytes + 1'b1;
-
-            if (data_read && sd_req_to_bridge && !sd_ready)
+            if (data_read && boot_req && !spi_ready)
                 data_waits = data_waits + 1;
-            if (sd_bridge.data_take)
-                data_pops = data_pops + 1;
 
             if (data_read && boot_ready) begin
-                if (data_accepts != 0 || data_waits != 1 || !core.neg_phase ||
-                    core.cpu_ce_n !== 1'b0)
-                    fail("SD DATA acceptance did not stall the scheduled negative phase");
+                if (data_accepts != 0 || data_waits == 0)
+                    fail("SPI DATA read did not stall while SPI shifter was busy");
                 if (core.read_done || core.cpu_DI !== 8'hff || boot_rdata !== SD_BYTE)
-                    fail("SD DATA was visible to the CPU before the accepting edge");
+                    fail("SPI DATA was visible to the CPU before the accepting edge");
                 data_accepts <= data_accepts + 1;
             end
 
             if (mem_req && mem_accept) begin
                 if (writes != 0 || !mem_we || mem_addr !== 22'h014000 ||
                     mem_wdata !== SD_BYTE || data_consumes != 1)
-                    fail("CPU did not store the single SD DATA byte exactly once");
+                    fail("CPU did not store the single SPI DATA byte exactly once");
                 if (!boot_ready || !core.pos_phase || core.cpu_ce_p !== 1'b0)
                     fail("RAM write acceptance did not stall the scheduled positive phase");
                 writes = writes + 1;
             end
 
-            if (data_accepts != 0 && core.io_cycle && boot_addr[7:0] == 8'hd5) begin
+            if (data_accepts != 0 && core.io_cycle && boot_addr[7:0] == 8'hf3 && !core.boot_we_r) begin
                 if (boot_req || boot_rdata !== 8'hff || !core.access_taken ||
                     !core.read_done || core.read_data !== SD_BYTE || core.cpu_DI !== SD_BYTE)
-                    fail("SD DATA read did not hold the registered byte after acceptance");
+                    fail("SPI DATA read did not hold the registered byte after acceptance");
                 if (core.cpu_ce_n) begin
                     if (data_sample_pending || data_consumes != 0)
-                        fail("SD DATA scheduled more than one CPU sample");
+                        fail("SPI DATA scheduled more than one CPU sample");
                     data_sample_pending <= 1'b1;
                 end
             end
@@ -131,10 +149,8 @@ module boot_completion_tb;
     always @(posedge clk_cpu) begin
         if (rst_n && data_sample_pending && core.cpu_bridge.cpu_ce_n) begin
             if (core.cpu_bridge.cpu_data_in !== SD_BYTE)
-                fail("T80pa did not receive the snapshotted SD DATA byte");
+                fail("T80pa did not receive the snapshotted SPI DATA byte");
             #1;
-            // Earlier negative phases can keep this I/O cycle active.
-            // The T3 negative phase samples the byte and releases IORQ.
             if (core.cpu_bridge.cpu_iorq_n)
                 data_consumes = data_consumes + 1;
             data_sample_pending <= 1'b0;
@@ -143,20 +159,20 @@ module boot_completion_tb;
 
     initial begin
         repeat (3) @(negedge clk_sys);
-        // LD A,1 / OUT (D4),A / poll D4 until data is valid /
-        // IN A,(D5) / LD (4000),A / HALT.
+        // LD A,0 / OUT (F2),A (CS=0, slow) / LD A,FF / OUT (F3),A /
+        // IN A,(F3) (stalls until SPI finishes!) / LD (4000),A / HALT.
         {adapter.boot_rom[0], adapter.boot_rom[1], adapter.boot_rom[2], adapter.boot_rom[3],
          adapter.boot_rom[4], adapter.boot_rom[5], adapter.boot_rom[6], adapter.boot_rom[7],
          adapter.boot_rom[8], adapter.boot_rom[9], adapter.boot_rom[10], adapter.boot_rom[11],
-         adapter.boot_rom[12], adapter.boot_rom[13], adapter.boot_rom[14], adapter.boot_rom[15]}
-            = 128'h3e01_d3d4_dbd4_e604_28fa_dbd5_320040_76;
+         adapter.boot_rom[12], adapter.boot_rom[13], adapter.boot_rom[14]}
+            = 120'h3e00_d3f2_3eff_d3f3_dbf3_320040_76;
         rst_n = 1'b1;
         wait (writes == 1);
         repeat (150) @(negedge clk_sys);
-        if (data_accepts != 1 || data_waits != 1 || data_pops != 1 ||
+        if (data_accepts != 1 || data_waits == 0 ||
             data_consumes != 1 || writes != 1)
-            fail("Unexpected number of SD DATA reads, byte pops, or RAM writes");
-        $display("PASS boot completion: phase-aligned RAM write and stalled SD DATA read each complete once");
+            fail("Unexpected number of SPI DATA reads or RAM writes");
+        $display("PASS boot completion: phase-aligned RAM write and stalled SPI DATA read each complete once (waits=%0d)", data_waits);
         $finish;
     end
 

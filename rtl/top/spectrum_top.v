@@ -93,10 +93,9 @@ module spectrum_top #(
     wire        cpu_quiesced;
     wire        media_quiesce;
     wire        sd_idle;
-    wire        boot_sd_idle;
     wire        tap_idle, disk_idle;
     wire        loader_regs_idle;
-    wire        boot_media_idle_raw = sd_idle && boot_sd_idle &&
+    wire        boot_media_idle_raw = sd_idle &&
                                       (!USE_INTERNAL_LOADER_REGS || loader_regs_idle);
     reg         boot_media_idle;
     always @(posedge clk_sys or negedge rst_n) begin
@@ -294,12 +293,12 @@ module spectrum_top #(
                              select_disk ? LD_DISK : LD_LOADER;
     end
 
-    // Boot CPU bus & SD bridge wires
+    // Boot CPU bus & raw SPI bridge wires
     wire        boot_bus_req, boot_bus_io, boot_bus_we, boot_bus_ready;
     wire [15:0] boot_bus_addr;
     wire [7:0]  boot_bus_wdata, boot_bus_rdata;
-    wire        sd_bridge_ready;
-    wire [7:0]  sd_bridge_rdata;
+    wire        spi_bridge_ready;
+    wire [7:0]  spi_bridge_rdata;
     wire        loader_regs_ready;
     wire [7:0]  loader_regs_rdata;
     wire        epcs_ready;
@@ -310,14 +309,10 @@ module spectrum_top #(
     wire        epcs_sim_oe_n;
     wire        epcs_sim_data0 = 1'b1;
 
-    wire        sd_blk_req, sd_blk_ready, sd_blk_we;
-    wire [31:0] sd_blk_lba;
-    wire        sd_blk_tx_valid, sd_blk_tx_ready;
-    wire [7:0]  sd_blk_tx_data;
-    wire        sd_blk_rx_valid, sd_blk_rx_ready;
-    wire [7:0]  sd_blk_rx_data;
-    wire        sd_blk_done;
-    wire [3:0]  sd_blk_error;
+    wire        spi_ctrl_we, spi_ctrl_cs_n, spi_ctrl_fast_clk;
+    wire        spi_tx_start, spi_busy, spi_done;
+    wire        spi_cs_n_reg, spi_fast_clk_reg;
+    wire [7:0]  spi_tx_data, spi_rx_data;
 
     // Video, input, audio wires
     localparam [2:0] BOOT_TIMING_ID = 3'd4; // TK90X 60 Hz
@@ -393,7 +388,7 @@ module spectrum_top #(
         1'b0, cfg_profile_id, cfg_ram_size_id, cfg_rom_set_id, cfg_vol_preset,
         tap_playing, tap_rd_offset[31:19], mic_out,
         disk_motor,
-        sd_blk_tx_ready,
+        sd_remount, spi_done,
         epcs_sim_dclk, epcs_sim_sce_n, epcs_sim_sdo, epcs_sim_oe_n
     };
 
@@ -454,11 +449,11 @@ module spectrum_top #(
         .boot_bus_we(boot_bus_we), .boot_bus_addr(boot_bus_addr),
         .boot_bus_wdata(boot_bus_wdata),
         .boot_bus_ready(boot_bus_ready), .boot_bus_rdata(boot_bus_rdata),
-        .sd_bridge_ready(sd_bridge_ready), .sd_bridge_rdata(sd_bridge_rdata),
         .loader_regs_ready(USE_INTERNAL_LOADER_REGS ? loader_regs_ready : 1'b1),
         .loader_regs_rdata(USE_INTERNAL_LOADER_REGS ? loader_regs_rdata : 8'hff),
         .epcs_ready(USE_INTERNAL_LOADER_REGS ? epcs_ready : 1'b1),
         .epcs_rdata(USE_INTERNAL_LOADER_REGS ? epcs_rdata : 8'hff),
+        .spi_bridge_ready(spi_bridge_ready), .spi_bridge_rdata(spi_bridge_rdata),
         .boot_mem_req(boot_mem_req), .boot_mem_accept(boot_mem_accept),
         .boot_mem_addr(boot_mem_addr), .boot_mem_we(boot_mem_we),
         .boot_mem_wdata(boot_mem_wdata),
@@ -471,7 +466,7 @@ module spectrum_top #(
         .mem_ready(mem_ready), .clocks_ready(clocks_ready),
         .loader_regs_idle(loader_regs_idle),
         .key_matrix_n(key_matrix_n), .joy1(joy1), .joy2(joy2),
-        .sd_path_idle(sd_owner_boot && sd_idle && boot_sd_idle),
+        .sd_path_idle(sd_owner_boot && sd_idle),
         .sd_remount(sd_remount), .speaker_level(speaker_level),
         .boot_bus_req(USE_INTERNAL_LOADER_REGS && boot_bus_req),
         .boot_bus_io(boot_bus_io), .boot_bus_we(boot_bus_we),
@@ -653,32 +648,50 @@ module spectrum_top #(
         .ear_bit(ear_bit), .audio_l(guest_audio_l), .audio_r(guest_audio_r)
     );
 
-    boot_sd_bridge sd_bridge (
-        .clk_sys(clk_sys), .rst_n(rst_n),
-        .sd_owner_boot(sd_owner_boot), .media_quiesce(media_quiesce),
-        .boot_sd_idle(boot_sd_idle),
-        .boot_bus_req(boot_bus_req), .boot_bus_io(boot_bus_io),
-        .boot_bus_we(boot_bus_we), .boot_bus_addr(boot_bus_addr),
+    boot_spi_bridge #(
+        .PORT_CTRL(8'hf2),
+        .PORT_DATA(8'hf3)
+    ) spi_bridge (
+        .rst_n(rst_n),
+        .boot_overlay(boot_overlay),
+        .sd_owner_boot(sd_owner_boot),
+        .media_quiesce(media_quiesce),
+        .boot_bus_req(boot_bus_req),
+        .boot_bus_io(boot_bus_io),
+        .boot_bus_we(boot_bus_we),
+        .boot_bus_addr(boot_bus_addr),
         .boot_bus_wdata(boot_bus_wdata),
-        .boot_bus_ready(sd_bridge_ready), .boot_bus_rdata(sd_bridge_rdata),
-        .sd_blk_req(sd_blk_req), .sd_blk_ready(sd_blk_ready),
-        .sd_blk_lba(sd_blk_lba), .sd_blk_we(sd_blk_we),
-        .sd_blk_tx_valid(sd_blk_tx_valid), .sd_blk_tx_data(sd_blk_tx_data),
-        .sd_blk_rx_valid(sd_blk_rx_valid), .sd_blk_rx_data(sd_blk_rx_data),
-        .sd_blk_rx_ready(sd_blk_rx_ready),
-        .sd_blk_done(sd_blk_done), .sd_blk_error(sd_blk_error)
+        .boot_bus_ready(spi_bridge_ready),
+        .boot_bus_rdata(spi_bridge_rdata),
+        .ctrl_we(spi_ctrl_we),
+        .ctrl_cs_n(spi_ctrl_cs_n),
+        .ctrl_fast_clk(spi_ctrl_fast_clk),
+        .tx_start(spi_tx_start),
+        .tx_data(spi_tx_data),
+        .rx_data(spi_rx_data),
+        .busy(spi_busy),
+        .cs_n_reg(spi_cs_n_reg),
+        .fast_clk_reg(spi_fast_clk_reg)
     );
 
-    sd_spi_reader sd_reader (
-        .clk_sys(clk_sys), .rst_n(rst_n), .remount(sd_remount),
-        .sd_blk_req(sd_blk_req), .sd_blk_ready(sd_blk_ready),
-        .sd_blk_lba(sd_blk_lba), .sd_blk_we(sd_blk_we),
-        .sd_blk_tx_valid(sd_blk_tx_valid), .sd_blk_tx_data(sd_blk_tx_data),
-        .sd_blk_tx_ready(sd_blk_tx_ready),
-        .sd_blk_rx_valid(sd_blk_rx_valid), .sd_blk_rx_data(sd_blk_rx_data),
-        .sd_blk_rx_ready(sd_blk_rx_ready),
-        .sd_blk_done(sd_blk_done), .sd_blk_error(sd_blk_error),
-        .media_quiesce(media_quiesce && (!sd_owner_boot || boot_sd_idle)), .sd_idle(sd_idle),
-        .sd_cs_n(sd_cs_n), .sd_sck(sd_sck), .sd_mosi(sd_mosi), .sd_miso(sd_miso)
+    raw_spi_master sd_spi (
+        .clk_sys(clk_sys),
+        .rst_n(rst_n),
+        .quiesce(media_quiesce),
+        .ctrl_we(spi_ctrl_we),
+        .ctrl_cs_n(spi_ctrl_cs_n),
+        .ctrl_fast_clk(spi_ctrl_fast_clk),
+        .tx_start(spi_tx_start),
+        .tx_data(spi_tx_data),
+        .rx_data(spi_rx_data),
+        .busy(spi_busy),
+        .done(spi_done),
+        .idle(sd_idle),
+        .cs_n_reg(spi_cs_n_reg),
+        .fast_clk_reg(spi_fast_clk_reg),
+        .spi_cs_n(sd_cs_n),
+        .spi_sck(sd_sck),
+        .spi_mosi(sd_mosi),
+        .spi_miso(sd_miso)
     );
 endmodule

@@ -15,10 +15,6 @@ module boot_bus_adapter #(
     output reg         boot_bus_ready,
     output reg  [7:0]  boot_bus_rdata,
 
-    // SD bridge I/O response (ports D0h-D5h)
-    input  wire        sd_bridge_ready,
-    input  wire [7:0]  sd_bridge_rdata,
-
     // Loader register I/O response (ports D6h-DEh and E0h-F0h)
     input  wire        loader_regs_ready,
     input  wire [7:0]  loader_regs_rdata,
@@ -26,6 +22,10 @@ module boot_bus_adapter #(
     // EPCS4 ASMI bridge I/O response (port F1h)
     input  wire        epcs_ready,
     input  wire [7:0]  epcs_rdata,
+
+    // Raw SPI bridge I/O response (ports F2h-F3h)
+    input  wire        spi_bridge_ready,
+    input  wire [7:0]  spi_bridge_rdata,
 
     // Fabric memory client (muxed onto cpu_mem_* while boot_overlay=1)
     output wire        boot_mem_req,
@@ -52,11 +52,11 @@ module boot_bus_adapter #(
     wire active      = boot_overlay && boot_bus_req;
     wire is_io       = active && boot_bus_io;
     wire is_mem      = active && !boot_bus_io;
-    wire is_sd_io    = is_io && (boot_bus_addr[7:0] >= 8'hd0) && (boot_bus_addr[7:0] <= 8'hd5);
     wire is_loader_io = is_io &&
                         ((boot_bus_addr[7:0] >= 8'hd6 && boot_bus_addr[7:0] <= 8'hde) ||
                          (boot_bus_addr[7:0] >= 8'he0 && boot_bus_addr[7:0] <= 8'hf0));
     wire is_epcs_io  = is_io && (boot_bus_addr[7:0] == 8'hf1);
+    wire is_spi_io   = is_io && ((boot_bus_addr[7:0] == 8'hf2) || (boot_bus_addr[7:0] == 8'hf3));
     wire is_rom      = is_mem && (boot_bus_addr[15:12] == 4'h0);
     wire is_bank5    = is_mem && (boot_bus_addr[15:13] == 3'b010);
     wire is_lram     = is_mem && (boot_bus_addr >= 16'h6000);
@@ -103,15 +103,15 @@ module boot_bus_adapter #(
         boot_bus_rdata = 8'hff;
         if (active) begin
             if (is_io) begin
-                if (is_sd_io) begin
-                    boot_bus_ready = sd_bridge_ready;
-                    boot_bus_rdata = sd_bridge_rdata;
-                end else if (is_loader_io) begin
+                if (is_loader_io) begin
                     boot_bus_ready = loader_regs_ready;
                     boot_bus_rdata = loader_regs_rdata;
                 end else if (is_epcs_io) begin
                     boot_bus_ready = epcs_ready;
                     boot_bus_rdata = epcs_rdata;
+                end else if (is_spi_io) begin
+                    boot_bus_ready = spi_bridge_ready;
+                    boot_bus_rdata = spi_bridge_rdata;
                 end else begin
                     boot_bus_ready = 1'b1;
                     boot_bus_rdata = 8'hff;

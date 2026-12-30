@@ -9,6 +9,11 @@ typedef struct {
     uint8_t dir;
 } File;
 
+/* Raw SD SPI block I/O over ports F2h (control) / F3h (data). */
+uint8_t sd_init(void);                                    /* 1 = ok, 0 = error */
+uint8_t sd_read_sector(uint32_t lba, uint8_t *buf);       /* 1 = ok, 0 = error */
+uint8_t sd_write_sector(uint32_t lba, const uint8_t *buf);/* 1 = ok, 0 = error */
+
 /* One read-only cursor. Opening a directory or file replaces the cursor.
  * Copy the directory entry before opening it. A final short sector still
  * occupies 512 bytes in sector[], so limit consumption using File.size. */

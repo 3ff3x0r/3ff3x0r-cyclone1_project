@@ -21,13 +21,14 @@ wait_ready:
 
 
 def main():
-    flags = ["-mz80", "--opt-code-size"]
+    flags = ["-mz80", "--opt-code-size", "--max-allocs-per-node", "100000"]
     with tempfile.TemporaryDirectory() as tmp:
         build = Path(tmp)
         (build / "startup.s").write_text(START)
         subprocess.run(["sdasz80", "-o", "startup.s"], cwd=tmp, check=True)
         for name in ("fat", "boot"):
-            subprocess.run(["sdcc", *flags, "-c", str(SOURCE / f"{name}.c")],
+            extra = ["-DBOOT_STAGE1"] if name == "fat" else []
+            subprocess.run(["sdcc", *flags, *extra, "-c", str(SOURCE / f"{name}.c")],
                            cwd=tmp, check=True)
         subprocess.run(["sdcc", *flags, "--no-std-crt0", "--code-loc", "0x10",
                         "--data-loc", "0xf000", "startup.rel", "boot.rel",

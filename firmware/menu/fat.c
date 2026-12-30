@@ -1,14 +1,13 @@
-/* Read-only FAT16/32 for the boot overlay. The Z80 permits unaligned
- * little-endian loads. All cursor state is explicitly set on mount/open. */
+/* FAT16/32 filesystem and raw Mode-0 SD SPI driver over ports F2h/F3h.
+ * The Z80 permits unaligned little-endian loads. All cursor state is
+ * explicitly set on mount/open. */
 #include "fat.h"
 
-__sfr __at (0xd0) lba0;
-__sfr __at (0xd1) lba1;
-__sfr __at (0xd2) lba2;
-__sfr __at (0xd3) lba3;
-__sfr __at (0xd4) sd_status;
+__sfr __at (0xf2) spi_ctrl;
+__sfr __at (0xf3) spi_data;
 
 uint8_t sector[512];
+static uint8_t sd_flags; /* bit 0: ready/fast, bit 1: SDHC block addressing */
 static uint32_t fat_start, data_start, root_start, max_cluster;
 static uint8_t fat32, sectors_per_cluster;
 static uint32_t cluster, lba, remaining;
@@ -18,22 +17,230 @@ static uint8_t in_cluster;
 #define WORD(p) (*(const uint16_t *)(p))
 #define DWORD(p) (*(const uint32_t *)(p))
 
-static uint8_t read_sector(uint32_t address) {
-    lba0 = (uint8_t)address;
-    lba1 = (uint8_t)(address >> 8);
-    lba2 = (uint8_t)(address >> 16);
-    lba3 = (uint8_t)(address >> 24);
-    sd_status = 1;
-    while (sd_status & 1) {}
-    if (sd_status != 6) return 0;
+static uint8_t spi_xfer(uint8_t b) __naked {
+    b;
     __asm
-        ld hl,#_sector
-        ld bc,#0x00d5
-        inir
-        inir
+        out (#0xf3), a
+    00001$:
+        in a, (#0xf2)
+        rrca
+        jr c, 00001$
+        in a, (#0xf3)
+        ret
     __endasm;
+}
+
+static uint8_t spi_ff(void) {
+    return spi_xfer(0xff);
+}
+
+static uint8_t sd_skip(uint8_t n) {
+    uint8_t r = 0xff;
+    while (n--) r = spi_ff();
+    return r;
+}
+
+static void spi_read_512(uint8_t *dst) __naked {
+    dst;
+    __asm
+        ld de, #0x02ff
+        ld c, #0xf3
+    00001$:
+        ld b, #0
+    00002$:
+        out (c), e
+        ini
+        jr nz, 00002$
+        dec d
+        jr nz, 00001$
+        ret
+    __endasm;
+}
+
+#ifndef BOOT_STAGE1
+static void spi_write_512(const uint8_t *src) __naked {
+    src;
+    __asm
+        ld c, #0xf3
+        ld b, #0
+        otir
+        otir
+        ret
+    __endasm;
+}
+#endif
+
+static void sd_deselect(void) {
+    spi_ctrl = (sd_flags & 1) ? 0x03 : 0x01;
+    spi_ff();
+}
+
+static uint8_t sd_wait_r1(void) {
+    uint8_t i = 16, r;
+    do {
+        r = spi_ff();
+        if (!(r & 0x80)) return r;
+    } while (--i);
+    return 0xff;
+}
+
+static uint8_t sd_cmd_pkt(const uint8_t *pkt) {
+    uint8_t i = 6;
+    spi_ctrl = (sd_flags & 1) ? 0x02 : 0x00;
+    do { spi_xfer(*pkt++); } while (--i);
+    return sd_wait_r1();
+}
+
+static uint8_t sd_cmd_end(const uint8_t *pkt) {
+    uint8_t r = sd_cmd_pkt(pkt);
+    sd_deselect();
+    return r;
+}
+
+static uint8_t sd_cmd_blk(uint8_t cmd, uint32_t blk) {
+    const uint8_t *p = (const uint8_t *)&blk;
+    spi_ctrl = 0x02; /* CS=0, fast clock */
+    spi_xfer(cmd);
+    if (sd_flags & 2) {
+        spi_xfer(p[3]);
+        spi_xfer(p[2]);
+        spi_xfer(p[1]);
+        spi_xfer(p[0]);
+    } else {
+        if (p[3] || (p[2] & 0x80)) return 0xff;
+        blk += blk;
+        spi_xfer(p[2]);
+        spi_xfer(p[1]);
+        spi_xfer(p[0]);
+        spi_xfer(0);
+    }
+    spi_ff();
+    return sd_wait_r1();
+}
+
+static const uint8_t cmd0_pkt[6]  = {0x40, 0x00, 0x00, 0x00, 0x00, 0x95};
+static const uint8_t cmd8_pkt[6]  = {0x48, 0x00, 0x00, 0x01, 0xaa, 0x87};
+static const uint8_t cmd55_pkt[6] = {0x77, 0x00, 0x00, 0x00, 0x00, 0x65};
+static const uint8_t acmd41_v2[6] = {0x69, 0x40, 0x00, 0x00, 0x00, 0x77};
+static const uint8_t acmd41_v1[6] = {0x69, 0x00, 0x00, 0x00, 0x00, 0xe5};
+static const uint8_t cmd58_pkt[6] = {0x7a, 0x00, 0x00, 0x00, 0x00, 0xfd};
+static const uint8_t cmd16_pkt[6] = {0x50, 0x00, 0x00, 0x02, 0x00, 0x15};
+
+uint8_t sd_init(void) {
+    uint8_t r, v2 = 0, ocr0 = 0;
+    uint16_t retry = 2000;
+
+    sd_flags = 0;
+    spi_ctrl = 0x01; /* CS=1, slow ~398 kHz init clock */
+    sd_skip(16);     /* 128 dummy clocks (>= 80) */
+
+    if (sd_cmd_end(cmd0_pkt) != 1) return 0;
+
+    r = sd_cmd_pkt(cmd8_pkt);
+    if (r == 1) {
+        uint8_t b2 = sd_skip(3);
+        uint8_t b3 = spi_ff();
+        sd_deselect();
+        if ((b2 & 0x0f) != 1 || b3 != 0xaa) return 0;
+        v2 = 1;
+    } else {
+        sd_deselect();
+        if (r != 5) return 0;
+    }
+
+    do {
+        if (sd_cmd_end(cmd55_pkt) > 1) return 0;
+        r = sd_cmd_end(v2 ? acmd41_v2 : acmd41_v1);
+        if (!r) break;
+        if (r != 1) return 0;
+    } while (--retry);
+    if (!retry) return 0;
+
+    if (v2) {
+        r = sd_cmd_pkt(cmd58_pkt);
+        if (!r) {
+            ocr0 = spi_ff();
+            sd_skip(3);
+        }
+        sd_deselect();
+        if (r || !(ocr0 & 0x80)) return 0;
+        if (ocr0 & 0x40) sd_flags |= 2;
+    }
+
+    if (!(sd_flags & 2) && sd_cmd_end(cmd16_pkt)) return 0;
+
+    sd_flags |= 1;
+    spi_ctrl = 0x03; /* CS=1, fast ~21.5 MHz clock */
     return 1;
 }
+
+#ifdef BOOT_STAGE1
+static uint8_t read_sector(uint32_t address) {
+    uint16_t wait = 0xffff;
+    uint8_t tok;
+
+    if (sd_cmd_blk(0x51, address)) goto fail;
+    do {
+        tok = spi_ff();
+        if (tok != 0xff) break;
+    } while (--wait);
+    if (tok != 0xfe) goto fail;
+    spi_read_512(sector);
+    sd_skip(2);
+    sd_deselect();
+    return 1;
+fail:
+    sd_deselect();
+    return 0;
+}
+#else
+uint8_t sd_read_sector(uint32_t address, uint8_t *buf) {
+    uint16_t wait = 0xffff;
+    uint8_t tok;
+
+    if (!(sd_flags & 1) && !sd_init()) return 0;
+    if (sd_cmd_blk(0x51, address)) goto fail;
+    do {
+        tok = spi_ff();
+        if (tok != 0xff) break;
+    } while (--wait);
+    if (tok != 0xfe) goto fail;
+    spi_read_512(buf);
+    sd_skip(2);
+    sd_deselect();
+    return 1;
+fail:
+    sd_deselect();
+    return 0;
+}
+
+uint8_t sd_write_sector(uint32_t address, const uint8_t *buf) {
+    uint16_t wait = 0xffff;
+    uint8_t resp;
+
+    if (!(sd_flags & 1) && !sd_init()) return 0;
+    if (sd_cmd_blk(0x58, address)) goto fail;
+    spi_ff();       /* Nwr >= 1 byte */
+    spi_xfer(0xfe); /* Single-block write start token */
+    spi_write_512(buf);
+    sd_skip(2);     /* Dummy CRC16 */
+    resp = spi_ff();
+    if ((resp & 0x1f) != 0x05) goto fail;
+    do {
+        if (spi_ff()) {
+            sd_deselect();
+            return 1;
+        }
+    } while (--wait);
+fail:
+    sd_deselect();
+    return 0;
+}
+
+static uint8_t read_sector(uint32_t address) {
+    return sd_read_sector(address, sector);
+}
+#endif
 
 static uint8_t valid(uint32_t n) {
     return n >= 2 && n <= max_cluster;
@@ -46,10 +253,10 @@ static uint8_t boot_record(uint32_t address) {
 uint8_t mount(void) {
     uint32_t base = 0, limit = 0xffffffffUL;
     uint32_t size, fat_size, first_root, first_data, count;
-    uint16_t root_entries;
+    uint16_t reserved, root_entries;
     uint8_t copies;
 
-    if (!boot_record(0)) return 0;
+    if (!sd_init() || !boot_record(0)) return 0;
     if (WORD(sector + 11) != 512) {
         /* First FAT partition in the four primary MBR entries. */
         uint8_t *part = sector + 446;
@@ -66,11 +273,12 @@ uint8_t mount(void) {
     }
 
     sectors_per_cluster = sector[13];
+    reserved = WORD(sector + 14);
     copies = sector[16];
     size = WORD(sector + 19);
     if (!size) size = DWORD(sector + 32);
     if (!sectors_per_cluster || (sectors_per_cluster & (sectors_per_cluster - 1)) ||
-        !WORD(sector + 14) || (copies != 1 && copies != 2) ||
+        !reserved || (copies != 1 && copies != 2) ||
         size > limit || base + size < base) return 0;
 
     root_entries = WORD(sector + 17);
@@ -83,7 +291,7 @@ uint8_t mount(void) {
 
     /* Bound size before doubling or adding reserved sectors and directory. */
     if (fat_size > 0x3fffffffUL) return 0;
-    first_root = WORD(sector + 14) + fat_size;
+    first_root = reserved + fat_size;
     if (copies == 2) first_root += fat_size;
     first_data = first_root + (root_entries >> 4);
     if (first_data >= size) return 0;
@@ -94,7 +302,7 @@ uint8_t mount(void) {
     max_cluster = count + 1;
     if ((max_cluster >> (fat32 ? 7 : 8)) >= fat_size) return 0;
 
-    fat_start = base + WORD(sector + 14);
+    fat_start = base + reserved;
     data_start = base + first_data;
     root_start = base + first_root;
     if (fat32) {

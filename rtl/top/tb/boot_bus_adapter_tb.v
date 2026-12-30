@@ -15,12 +15,12 @@ module boot_bus_adapter_tb;
     wire       boot_bus_ready;
     wire [7:0] boot_bus_rdata;
 
-    reg        sd_bridge_ready = 1'b1;
-    reg [7:0]  sd_bridge_rdata = 8'h5a;
     reg        loader_regs_ready = 1'b0;
     reg [7:0]  loader_regs_rdata = 8'hc3;
     reg        epcs_ready = 1'b0;
     reg [7:0]  epcs_rdata = 8'h1d;
+    reg        spi_bridge_ready = 1'b0;
+    reg [7:0]  spi_bridge_rdata = 8'h5a;
     integer port_number;
 
     wire        boot_mem_req;
@@ -38,9 +38,9 @@ module boot_bus_adapter_tb;
         .boot_bus_we(boot_bus_we), .boot_bus_addr(boot_bus_addr),
         .boot_bus_wdata(boot_bus_wdata),
         .boot_bus_ready(boot_bus_ready), .boot_bus_rdata(boot_bus_rdata),
-        .sd_bridge_ready(sd_bridge_ready), .sd_bridge_rdata(sd_bridge_rdata),
         .loader_regs_ready(loader_regs_ready), .loader_regs_rdata(loader_regs_rdata),
         .epcs_ready(epcs_ready), .epcs_rdata(epcs_rdata),
+        .spi_bridge_ready(spi_bridge_ready), .spi_bridge_rdata(spi_bridge_rdata),
         .boot_mem_req(boot_mem_req), .boot_mem_accept(boot_mem_accept),
         .boot_mem_addr(boot_mem_addr), .boot_mem_we(boot_mem_we),
         .boot_mem_wdata(boot_mem_wdata),
@@ -111,11 +111,11 @@ module boot_bus_adapter_tb;
             $fatal(1, "Loader RAM read: ready=%b data=%h", boot_bus_ready, boot_bus_rdata);
         boot_bus_req = 1'b0; tick;
 
-        // 5. SD I/O port D5h routes to sd_bridge
+        // 5. Legacy D0h-D5h ports are now unmapped and return FFh immediately
         boot_bus_req = 1'b1; boot_bus_io = 1'b1; boot_bus_we = 1'b0; boot_bus_addr = 16'ha5d5;
         #1;
-        if (!boot_bus_ready || boot_bus_rdata !== 8'h5a)
-            $fatal(1, "SD IO route: ready=%b data=%h", boot_bus_ready, boot_bus_rdata);
+        if (!boot_bus_ready || boot_bus_rdata !== 8'hff)
+            $fatal(1, "Legacy D5h should be unmapped: ready=%b data=%h", boot_bus_ready, boot_bus_rdata);
 
         // 6. Every loader register forwards its own wait and response.
         for (port_number = 'hd6; port_number <= 'hf0; port_number = port_number + 1) begin
@@ -148,10 +148,23 @@ module boot_bus_adapter_tb;
         if (boot_bus_ready !== 1'b1 || boot_bus_rdata !== epcs_rdata)
             $fatal(1, "EPCS IO port F1h did not forward epcs_rdata");
 
-        boot_bus_addr = 16'ha5f2;
+        // 8. Raw SPI bridge ports F2h and F3h route to spi_bridge.
+        for (port_number = 'hf2; port_number <= 'hf3; port_number = port_number + 1) begin
+            boot_bus_addr = {8'ha5, port_number[7:0]};
+            spi_bridge_ready = 1'b0;
+            #1;
+            if (boot_bus_ready !== 1'b0 || boot_mem_req !== 1'b0)
+                $fatal(1, "SPI IO port %h did not wait for spi_bridge_ready", boot_bus_addr);
+            spi_bridge_ready = 1'b1;
+            #1;
+            if (boot_bus_ready !== 1'b1 || boot_bus_rdata !== spi_bridge_rdata)
+                $fatal(1, "SPI IO port %h did not forward spi_bridge_rdata", boot_bus_addr);
+        end
+
+        boot_bus_addr = 16'ha5f4;
         #1;
         if (boot_bus_ready !== 1'b1 || boot_bus_rdata !== 8'hff)
-            $fatal(1, "F2h should remain unmapped");
+            $fatal(1, "F4h should remain unmapped");
         boot_overlay = 1'b0;
         boot_bus_addr = 16'ha5de;
         #1;
@@ -161,8 +174,12 @@ module boot_bus_adapter_tb;
         #1;
         if (boot_bus_ready !== 1'b0 || boot_bus_rdata !== 8'hff)
             $fatal(1, "EPCS IO answered outside the boot overlay");
+        boot_bus_addr = 16'ha5f2;
+        #1;
+        if (boot_bus_ready !== 1'b0 || boot_bus_rdata !== 8'hff)
+            $fatal(1, "SPI IO answered outside the boot overlay");
 
-        $display("PASS boot_bus_adapter: ROM, unmapped, bank5, loader RAM, SD, loader and EPCS IO routing");
+        $display("PASS boot_bus_adapter: ROM, unmapped, bank5, loader RAM, loader, EPCS and SPI IO routing");
         $finish;
     end
 endmodule

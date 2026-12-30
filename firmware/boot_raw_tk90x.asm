@@ -1,12 +1,7 @@
-; Milestone 1: read a raw 16 KiB TK90X ROM from sectors 1 through 32.
+; Milestone 1: read a raw 16 KiB TK90X ROM from sectors 1 through 32
+; using raw_spi_master on ports F2h (control) and F3h (data).
         org 0000h
 
-SD_LBA0       equ 0D0h
-SD_LBA1       equ 0D1h
-SD_LBA2       equ 0D2h
-SD_LBA3       equ 0D3h
-SD_STATUS     equ 0D4h
-SD_DATA       equ 0D5h
 DMA_ADDR0     equ 0D6h
 DMA_ADDR1     equ 0D7h
 DMA_ADDR2     equ 0D8h
@@ -16,6 +11,8 @@ BOOT_PROFILE  equ 0DBh
 BOOT_OPTIONS  equ 0DCh
 BOOT_DIAG     equ 0DDh
 BOOT_COMMIT   equ 0DEh
+SPI_CTRL      equ 0F2h
+SPI_DATA      equ 0F3h
 BORDER        equ 0FEh
 SECTOR_BUFFER equ 6000h
 
@@ -40,6 +37,130 @@ wait_ready:
         jr nz,wait_ready
         ld sp,0FFFFh
 
+        ; Power-up: CS=1, slow clock (~398 kHz), send 80 dummy clocks (10 bytes).
+        ld a,01h
+        out (SPI_CTRL),a
+        ld b,10
+init_clks:
+        call spi_rx
+        djnz init_clks
+
+        ; CMD0 (GO_IDLE_STATE): 40 00 00 00 00 95 -> expect R1 = 01h
+        xor a
+        out (SPI_CTRL),a
+        ld a,40h
+        call spi_tx
+        xor a
+        call spi_tx
+        xor a
+        call spi_tx
+        xor a
+        call spi_tx
+        xor a
+        call spi_tx
+        ld a,95h
+        call spi_tx
+        call sd_wait_r1
+        call sd_desel_slow
+        cp 01h
+        jp nz,sd_fail
+
+        ; CMD8 (SEND_IF_COND): 48 00 00 01 AA 87 -> expect R1 = 01h + 4 bytes
+        xor a
+        out (SPI_CTRL),a
+        ld a,48h
+        call spi_tx
+        xor a
+        call spi_tx
+        xor a
+        call spi_tx
+        ld a,01h
+        call spi_tx
+        ld a,0AAh
+        call spi_tx
+        ld a,87h
+        call spi_tx
+        call sd_wait_r1
+        cp 01h
+        jp nz,sd_fail
+        call spi_rx
+        call spi_rx
+        call spi_rx
+        call spi_rx
+        call sd_desel_slow
+        cp 0AAh
+        jp nz,sd_fail
+
+        ; CMD55 + ACMD41 (HCS=1) until R1 == 00h
+acmd41_loop:
+        xor a
+        out (SPI_CTRL),a
+        ld a,77h
+        call spi_tx
+        xor a
+        call spi_tx
+        xor a
+        call spi_tx
+        xor a
+        call spi_tx
+        xor a
+        call spi_tx
+        ld a,65h
+        call spi_tx
+        call sd_wait_r1
+        call sd_desel_slow
+
+        xor a
+        out (SPI_CTRL),a
+        ld a,69h
+        call spi_tx
+        ld a,40h
+        call spi_tx
+        xor a
+        call spi_tx
+        xor a
+        call spi_tx
+        xor a
+        call spi_tx
+        ld a,77h
+        call spi_tx
+        call sd_wait_r1
+        call sd_desel_slow
+        or a
+        jr z,acmd41_ok
+        cp 01h
+        jp nz,sd_fail
+        jr acmd41_loop
+
+acmd41_ok:
+        ; CMD58 (READ_OCR): 7A 00 00 00 00 FD -> expect R1 = 00h + 4 bytes
+        xor a
+        out (SPI_CTRL),a
+        ld a,7Ah
+        call spi_tx
+        xor a
+        call spi_tx
+        xor a
+        call spi_tx
+        xor a
+        call spi_tx
+        xor a
+        call spi_tx
+        ld a,0FDh
+        call spi_tx
+        call sd_wait_r1
+        or a
+        jp nz,sd_fail
+        call spi_rx
+        call spi_rx
+        call spi_rx
+        call spi_rx
+        call sd_desel_slow
+
+        ; Switch to fast SPI clock (~21.5 MHz), CS=1
+        ld a,03h
+        out (SPI_CTRL),a
+
         ; DMA increments across all 32 sectors of staging slot 0.
         xor a
         out (DMA_ADDR0),a
@@ -48,27 +169,63 @@ wait_ready:
         out (DMA_ADDR2),a
         ld e,1
 read_sector:
-        ld a,e
-        out (SD_LBA0),a
+        ld a,02h
+        out (SPI_CTRL),a
+        ld a,51h
+        call spi_tx
         xor a
-        out (SD_LBA1),a
-        out (SD_LBA2),a
-        out (SD_LBA3),a
-        inc a
-        out (SD_STATUS),a
-wait_sd:
-        in a,(SD_STATUS)
-        bit 0,a
-        jr nz,wait_sd
-        cp 06h
-        jr nz,fail
+        call spi_tx
+        xor a
+        call spi_tx
+        xor a
+        call spi_tx
+        ld a,e
+        call spi_tx
+        ld a,0FFh
+        call spi_tx
+        call sd_wait_r1
+        or a
+        jp nz,sd_fail
 
-        ld hl,SECTOR_BUFFER
-        ld c,SD_DATA
+        ; Wait for data start token 0xFE
         ld b,0
-        inir
-        inir
-        call write_sector
+wait_tok:
+        call spi_rx
+        cp 0FFh
+        jr nz,got_tok
+        djnz wait_tok
+        ld a,42h
+        jp fail
+got_tok:
+        cp 0FEh
+        jp nz,sd_fail
+
+        ; Stream 512 bytes directly from SPI_DATA (F3h) to DMA_DATA (D9h).
+        push de
+        ld c,SPI_DATA
+        ld e,0FFh
+        ld d,2
+rd_half:
+        ld b,128
+rd_stream:
+        out (c),e
+        in a,(SPI_DATA)
+        out (DMA_DATA),a
+        out (c),e
+        in a,(SPI_DATA)
+        out (DMA_DATA),a
+        djnz rd_stream
+        dec d
+        jr nz,rd_half
+        pop de
+
+        ; Discard 2 CRC16 bytes and deselect with 8 idle clocks
+        call spi_rx
+        call spi_rx
+        ld a,03h
+        out (SPI_CTRL),a
+        call spi_rx
+
         inc e
         ld a,e
         cp 33
@@ -116,12 +273,47 @@ wait_commit_done:
         in a,(BOOT_PROFILE)
         or a
         jr z,halt_loader
+        jr fail
+
+sd_fail:
+        ld a,42h
 fail:
         out (BOOT_DIAG),a
         ld a,02h
         out (BORDER),a
 halt_loader:
         halt
+
+spi_rx:
+        ld a,0FFh
+spi_tx:
+        out (SPI_DATA),a
+spi_wait:
+        in a,(SPI_CTRL)
+        bit 0,a
+        jr nz,spi_wait
+        in a,(SPI_DATA)
+        ret
+
+sd_wait_r1:
+        ld b,16
+r1_loop:
+        call spi_rx
+        bit 7,a
+        jr z,r1_done
+        djnz r1_loop
+r1_done:
+        ret
+
+sd_desel_slow:
+        push de
+        ld d,a
+        ld a,01h
+        out (SPI_CTRL),a
+        call spi_rx
+        ld a,d
+        pop de
+        ret
 
 write_sector:
         ld hl,SECTOR_BUFFER

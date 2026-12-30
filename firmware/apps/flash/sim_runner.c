@@ -1,7 +1,7 @@
 /* Z80 simulator harness for /APPS/FLASH.BIN end-to-end verification.
  *
  * Models:
- *   - Stage-1 boot ROM (boot.hex) + 4 MiB SDRAM + DMA (D6h-D9h) + SD (D0h-D5h)
+ *   - Stage-1 boot ROM (boot.hex) + 4 MiB SDRAM + DMA (D6h-D9h) + raw SPI SD (F2h-F3h)
  *   - epcs_asmi_bridge on port F1h + full 512 KiB behavioral EPCS4 SPI flash
  *     (RDID 0xAB, RDSR 0x05, WRSR 0x01, WREN 0x06, WRDI 0x04, SE 0xD8,
  *      PP 0x02 with NOR 1->0 bit semantics, READ 0x03)
@@ -13,6 +13,7 @@
 #include <string.h>
 
 #include "z80.h"
+#include "../../../tests/menu/sd_spi_model.h"
 
 #define SDRAM_BYTES 0x400000u
 #define EPCS4_BYTES 0x080000u
@@ -20,13 +21,8 @@
 static uint8_t rom[4096];
 static uint8_t sdram[SDRAM_BYTES];
 static uint8_t epcs_mem[EPCS4_BYTES];
-static uint8_t sector_buf[512];
 static FILE *card;
-
-/* SD SPI bridge state (D0h-D5h) */
-static uint32_t sd_lba;
-static uint8_t sd_status;
-static unsigned sd_offset;
+static SdSpiModel sd;
 
 /* Loader registers */
 static uint32_t dma_addr;
@@ -234,10 +230,6 @@ static void advance_input_state(void) {
 static uint8_t io_in(z80 *cpu, uint8_t port) {
     (void)cpu;
     switch (port) {
-        case 0xd4: return sd_status;
-        case 0xd5:
-            assert(sd_status == 6 && sd_offset < 512);
-            return sector_buf[sd_offset++];
         case 0xd6: return (uint8_t)dma_addr;
         case 0xd7: return (uint8_t)(dma_addr >> 8);
         case 0xd8: return (uint8_t)((dma_addr >> 16) & 0x3f);
@@ -259,6 +251,8 @@ static uint8_t io_in(z80 *cpu, uint8_t port) {
         case 0xf1:
             return (uint8_t)((epcs_port_reg & 0x0eu) | (epcs_data0 & 1u) |
                              ((epcs_port_reg & 1u) << 4));
+        case 0xf2: return sd_spi_read_ctrl(&sd);
+        case 0xf3: return sd_spi_read_data(&sd);
         default:
             if (port >= 0xe0 && port <= 0xe7)
                 return key_row_value((uint8_t)(port - 0xe0));
@@ -269,22 +263,7 @@ static uint8_t io_in(z80 *cpu, uint8_t port) {
 
 static void io_out(z80 *cpu, uint8_t port, uint8_t data) {
     (void)cpu;
-    if (port >= 0xd0 && port <= 0xd3) {
-        unsigned shift = 8u * (port - 0xd0u);
-        sd_lba = (sd_lba & ~((uint32_t)0xff << shift)) | ((uint32_t)data << shift);
-        return;
-    }
     switch (port) {
-        case 0xd4:
-            assert(data == 1);
-            if (fseek(card, 512L * (long)sd_lba, SEEK_SET) == 0 &&
-                fread(sector_buf, 1, 512, card) == 512) {
-                sd_status = 6;
-                sd_offset = 0;
-            } else {
-                sd_status = 0x52;
-            }
-            break;
         case 0xd6: dma_addr = (dma_addr & 0x3fff00u) | data; break;
         case 0xd7: dma_addr = (dma_addr & 0x3f00ffu) | ((uint32_t)data << 8); break;
         case 0xd8: dma_addr = (dma_addr & 0x00ffffu) | ((uint32_t)(data & 0x3f) << 16); break;
@@ -298,6 +277,8 @@ static void io_out(z80 *cpu, uint8_t port, uint8_t data) {
         case 0xf1:
             epcs_port_write(data);
             break;
+        case 0xf2: sd_spi_write_ctrl(&sd, data); break;
+        case 0xf3: sd_spi_write_data(&sd, data); break;
         default:
             fprintf(stderr, "Unexpected port write %02x = %02x\n", port, data);
             exit(2);
@@ -316,8 +297,9 @@ int main(int argc, char **argv) {
     }
     fclose(f);
 
-    card = fopen(argv[2], "rb");
+    card = fopen(argv[2], "r+b");
     assert(card != NULL);
+    sd_spi_init(&sd, card, SD_MODE_SDHC, 0);
 
     memset(sdram, 0xa5, sizeof sdram);
     memset(epcs_mem, 0xaa, sizeof epcs_mem); /* Non-FF initial flash contents */
