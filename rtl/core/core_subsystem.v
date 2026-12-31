@@ -118,9 +118,12 @@ module core_subsystem #(
         else
             cpu_on <= cpu_run;
     end
-    // Local pipeline register for quasi-static cfg_valid from boot_orchestrator
-    // to break the cross-chip fanout into guest_on / hold_idle / cpu_bridge.
+    // Local pipeline registers for quasi-static control signals from
+    // boot_orchestrator / mem_subsystem to break cross-chip fanout into
+    // guest_on / hold_idle / cpu_ce_p / cpu_ce_n / start_confirmed_read.
     reg cfg_valid_r;
+    reg cpu_quiesce_r;
+    reg hold_idle_cond_r;
     wire guest_on = cpu_on && !boot_overlay && cfg_valid_r;
     wire guest_run = guest_reset_n && !boot_overlay;
     reg  [2:0] timing_id;
@@ -133,6 +136,8 @@ module core_subsystem #(
     always @(posedge clk_sys or negedge rst_n) begin
         if (!rst_n) begin
             cfg_valid_r      <= 1'b0;
+            cpu_quiesce_r    <= 1'b0;
+            hold_idle_cond_r <= 1'b0;
             timing_id        <= OVERLAY_TIMING_ID;
             paging_id_r      <= 3'd0;
             rom_valid_mask_r <= 4'd0;
@@ -142,6 +147,8 @@ module core_subsystem #(
             is_tk            <= (OVERLAY_TIMING_ID == 3'd3 || OVERLAY_TIMING_ID == 3'd4);
         end else begin
             cfg_valid_r      <= cfg_valid;
+            cpu_quiesce_r    <= cpu_quiesce;
+            hold_idle_cond_r <= cpu_quiesce || (!boot_overlay && (!cfg_valid || !mem_ready));
             timing_id        <= cfg_valid && !boot_overlay ? cfg_timing_id : OVERLAY_TIMING_ID;
             paging_id_r      <= cfg_paging_id;
             rom_valid_mask_r <= cfg_rom_valid_mask;
@@ -447,9 +454,9 @@ module core_subsystem #(
     // phase pending and omits whole T-states from CPU time only.
     wire pos_phase = (turbo_active ? 1'b1 : ce_cpu) && !cpu_high;
     wire neg_phase = (turbo_active ? 1'b1 : (ce_ula && !ce_cpu)) && cpu_high;
-    wire hold_idle = !bus_busy && (cpu_quiesce || (!boot_overlay && (!cfg_valid_r || !mem_ready)));
+    wire hold_idle = !bus_busy && hold_idle_cond_r;
     wire cpu_clock_run = phase_ready && !hold_idle;
-    assign cpu_quiesced = cpu_quiesce && (!cpu_on || !bus_busy) &&
+    assign cpu_quiesced = cpu_quiesce && cpu_quiesce_r && (!cpu_on || !bus_busy) &&
                           !read_pending && !cpu_mem_req_r && !phase_pending;
     // Complete the fabric handshake before releasing the CPU phase.
     wire boot_wait = boot_access && !access_taken;
@@ -482,10 +489,11 @@ module core_subsystem #(
     // active the bus is busy and the boot bus cannot stall the CPU.
     wire neg_ready = phase_ready && neg_phase && !io_delay && !late_write;
     assign mem_ce_n = phase_ready && neg_phase && !late_write && !hold_idle && !boot_wait;
-    // Identical to mem_ce_n when !access_cycle (late_write is 0 when !mem_write),
-    // without a combinational dependency on late_write/guest_access/mapped.
+    // Identical to mem_ce_n when !access_cycle (late_write is 0 when !mem_write,
+    // and boot_wait is 0 when guest_on), without a combinational dependency on
+    // late_write/guest_access/mapped.
     assign start_confirmed_read = guest_on && !strobed_read &&
-                                  phase_ready && neg_phase && !hold_idle && !boot_wait &&
+                                  phase_ready && neg_phase && !hold_idle &&
                                   read_on_neg && rfsh_n && wr_n && !access_cycle;
     assign cpu_ce_p = cpu_clock_run && pos_phase && !mem_delay && !boot_wait && !late_read;
     assign cpu_ce_n = neg_ready && !hold_idle && !boot_wait;

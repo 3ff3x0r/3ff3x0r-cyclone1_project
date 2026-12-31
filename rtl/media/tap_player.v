@@ -61,10 +61,11 @@ module tap_player (
     reg [21:0] ticks_left;
     reg [21:0] gap_ticks;
     reg boot_overlay_r;
+    reg guest_reset_n_r;
 
-    wire transport_enabled = guest_reset_n && mounted &&
+    wire transport_enabled = guest_reset_n_r && mounted &&
                              !boot_overlay_r && !media_quiesce;
-    wire restart = !guest_reset_n || tap_mount_update ||
+    wire restart = !guest_reset_n_r || tap_mount_update ||
                    (transport_enabled && tap_rewind);
     wire run = tap_playing && !tap_play_toggle && !tap_rewind;
     wire tick = run && ce_cpu;
@@ -104,11 +105,13 @@ module tap_player (
 
     always @(posedge clk_sys or negedge rst_n) begin
         if (!rst_n) begin
-            mounted        <= 1'b0;
-            file_length    <= 20'd0;
-            boot_overlay_r <= 1'b1;
+            mounted         <= 1'b0;
+            file_length     <= 20'd0;
+            boot_overlay_r  <= 1'b1;
+            guest_reset_n_r <= 1'b0;
         end else begin
-            boot_overlay_r <= boot_overlay;
+            boot_overlay_r  <= boot_overlay;
+            guest_reset_n_r <= guest_reset_n;
             if (tap_mount_update) begin
                 mounted     <= mount_ok;
                 file_length <= mount_ok ? tap_length[19:0] : 20'd0;
