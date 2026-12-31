@@ -129,67 +129,78 @@ module boot_loader_regs #(
     assign boot_commit_valid = rst_n && boot_overlay && commit_pending;
     assign loader_diag_active = |loader_diag_code;
 
+    reg [7:0] reg_rdata_c, reg_rdata_r;
+    always @* begin
+        reg_rdata_c = 8'hff;
+        case (port_number)
+            PORT_ADDR0: reg_rdata_c = dma_addr[7:0];
+            PORT_ADDR1: reg_rdata_c = dma_addr[15:8];
+            PORT_ADDR2: reg_rdata_c = {2'b00, dma_addr[21:16]};
+            PORT_CONFIG: reg_rdata_c = {boot_recovery, commit_done_latched,
+                                        boot_commit_ready, mem_ready, clocks_ready, 3'b000};
+            PORT_PROFILE: reg_rdata_c = boot_error;
+            PORT_OPTIONS: reg_rdata_c = loader_diag_code;
+            PORT_DIAG, PORT_COMMIT: reg_rdata_c = 8'h00;
+            PORT_JOY1: reg_rdata_c = {2'd0, joy1};
+            PORT_JOY2: reg_rdata_c = {2'd0, joy2};
+            PORT_TAP0: reg_rdata_c = tape_bytes[7:0];
+            PORT_TAP1: reg_rdata_c = tape_bytes[15:8];
+            PORT_TAP2: reg_rdata_c = tape_bytes[23:16];
+            PORT_JOY2_B: reg_rdata_c = {pending_vol_preset, pending_divmmc_en,
+                                        pending_snap_boot, 1'b0,
+                                        pending_turbo, pending_joy2_b_map};
+            PORT_ROM0: reg_rdata_c = pending_rom_set_id[7:0];
+            PORT_ROM1: reg_rdata_c = pending_rom_set_id[15:8];
+            PORT_TOOLS: reg_rdata_c = {5'd0, f8_boot_latched, sd_path_idle, speaker_level};
+            PORT_SNAP_7FFD: reg_rdata_c = {2'd0, snap_7ffd};
+            PORT_SNAP_1FFD: reg_rdata_c = {4'd0, snap_1ffd};
+            PORT_SNAP_STAT: reg_rdata_c = {snap_im, boot_nmi_frozen, snap_mic,
+                                           snap_beeper, snap_border};
+            PORT_SNAP_AY:   reg_rdata_c = {3'd0, snap_psg_en, snap_ay_sel};
+            PORT_VER_MAJ:   reg_rdata_c = CORE_VER_MAJ_MIN;
+            PORT_VER_PATCH: reg_rdata_c = CORE_VER_PATCH;
+            PORT_VER_HASH: begin
+                case (ver_hash_idx)
+                    2'd0: reg_rdata_c = {4'd0, CORE_GIT_HASH[27:24]};
+                    2'd1: reg_rdata_c = CORE_GIT_HASH[23:16];
+                    2'd2: reg_rdata_c = CORE_GIT_HASH[15:8];
+                    2'd3: reg_rdata_c = CORE_GIT_HASH[7:0];
+                endcase
+            end
+            PORT_JOY_IDX:   reg_rdata_c = {5'd0, joy_map_idx};
+            PORT_JOY_KEY: begin
+                case (joy_map_idx)
+                    3'd0:    reg_rdata_c = {2'd0, pending_joy1_custom[5:0]};
+                    3'd1:    reg_rdata_c = {2'd0, pending_joy1_custom[11:6]};
+                    3'd2:    reg_rdata_c = {2'd0, pending_joy1_custom[17:12]};
+                    3'd3:    reg_rdata_c = {2'd0, pending_joy1_custom[23:18]};
+                    3'd4:    reg_rdata_c = {2'd0, pending_joy1_custom[29:24]};
+                    3'd5:    reg_rdata_c = {2'd0, pending_joy1_custom[35:30]};
+                    default: reg_rdata_c = 8'h3f;
+                endcase
+            end
+            8'he0: reg_rdata_c = {3'd0, ~key_matrix_n[4:0]};
+            8'he1: reg_rdata_c = {3'd0, ~key_matrix_n[9:5]};
+            8'he2: reg_rdata_c = {3'd0, ~key_matrix_n[14:10]};
+            8'he3: reg_rdata_c = {3'd0, ~key_matrix_n[19:15]};
+            8'he4: reg_rdata_c = {3'd0, ~key_matrix_n[24:20]};
+            8'he5: reg_rdata_c = {3'd0, ~key_matrix_n[29:25]};
+            8'he6: reg_rdata_c = {3'd0, ~key_matrix_n[34:30]};
+            8'he7: reg_rdata_c = {3'd0, ~key_matrix_n[39:35]};
+            default: ;
+        endcase
+    end
+
+    always @(posedge clk_sys)
+        reg_rdata_r <= reg_rdata_c;
+
     always @* begin
         boot_bus_rdata = 8'hff;
         if (selected && !boot_bus_we) begin
-            case (port_number)
-                PORT_ADDR0: boot_bus_rdata = dma_addr[7:0];
-                PORT_ADDR1: boot_bus_rdata = dma_addr[15:8];
-                PORT_ADDR2: boot_bus_rdata = {2'b00, dma_addr[21:16]};
-                PORT_DATA: if (dma_read_take) boot_bus_rdata = ext_ld_mem_rdata;
-                PORT_CONFIG: boot_bus_rdata = {boot_recovery, commit_done_latched,
-                                               boot_commit_ready, mem_ready, clocks_ready, 3'b000};
-                PORT_PROFILE: boot_bus_rdata = boot_error;
-                PORT_OPTIONS: boot_bus_rdata = loader_diag_code;
-                PORT_DIAG, PORT_COMMIT: boot_bus_rdata = 8'h00;
-                PORT_JOY1: boot_bus_rdata = {2'd0, joy1};
-                PORT_JOY2: boot_bus_rdata = {2'd0, joy2};
-                PORT_TAP0: boot_bus_rdata = tape_bytes[7:0];
-                PORT_TAP1: boot_bus_rdata = tape_bytes[15:8];
-                PORT_TAP2: boot_bus_rdata = tape_bytes[23:16];
-                PORT_JOY2_B: boot_bus_rdata = {pending_vol_preset, pending_divmmc_en,
-                                               pending_snap_boot, 1'b0,
-                                               pending_turbo, pending_joy2_b_map};
-                PORT_ROM0: boot_bus_rdata = pending_rom_set_id[7:0];
-                PORT_ROM1: boot_bus_rdata = pending_rom_set_id[15:8];
-                PORT_TOOLS: boot_bus_rdata = {5'd0, f8_boot_latched, sd_path_idle, speaker_level};
-                PORT_SNAP_7FFD: boot_bus_rdata = {2'd0, snap_7ffd};
-                PORT_SNAP_1FFD: boot_bus_rdata = {4'd0, snap_1ffd};
-                PORT_SNAP_STAT: boot_bus_rdata = {snap_im, boot_nmi_frozen, snap_mic,
-                                                  snap_beeper, snap_border};
-                PORT_SNAP_AY:   boot_bus_rdata = {3'd0, snap_psg_en, snap_ay_sel};
-                PORT_VER_MAJ:   boot_bus_rdata = CORE_VER_MAJ_MIN;
-                PORT_VER_PATCH: boot_bus_rdata = CORE_VER_PATCH;
-                PORT_VER_HASH: begin
-                    case (ver_hash_idx)
-                        2'd0: boot_bus_rdata = {4'd0, CORE_GIT_HASH[27:24]};
-                        2'd1: boot_bus_rdata = CORE_GIT_HASH[23:16];
-                        2'd2: boot_bus_rdata = CORE_GIT_HASH[15:8];
-                        2'd3: boot_bus_rdata = CORE_GIT_HASH[7:0];
-                    endcase
-                end
-                PORT_JOY_IDX:   boot_bus_rdata = {5'd0, joy_map_idx};
-                PORT_JOY_KEY: begin
-                    case (joy_map_idx)
-                        3'd0:    boot_bus_rdata = {2'd0, pending_joy1_custom[5:0]};
-                        3'd1:    boot_bus_rdata = {2'd0, pending_joy1_custom[11:6]};
-                        3'd2:    boot_bus_rdata = {2'd0, pending_joy1_custom[17:12]};
-                        3'd3:    boot_bus_rdata = {2'd0, pending_joy1_custom[23:18]};
-                        3'd4:    boot_bus_rdata = {2'd0, pending_joy1_custom[29:24]};
-                        3'd5:    boot_bus_rdata = {2'd0, pending_joy1_custom[35:30]};
-                        default: boot_bus_rdata = 8'h3f;
-                    endcase
-                end
-                8'he0: boot_bus_rdata = {3'd0, ~key_matrix_n[4:0]};
-                8'he1: boot_bus_rdata = {3'd0, ~key_matrix_n[9:5]};
-                8'he2: boot_bus_rdata = {3'd0, ~key_matrix_n[14:10]};
-                8'he3: boot_bus_rdata = {3'd0, ~key_matrix_n[19:15]};
-                8'he4: boot_bus_rdata = {3'd0, ~key_matrix_n[24:20]};
-                8'he5: boot_bus_rdata = {3'd0, ~key_matrix_n[29:25]};
-                8'he6: boot_bus_rdata = {3'd0, ~key_matrix_n[34:30]};
-                8'he7: boot_bus_rdata = {3'd0, ~key_matrix_n[39:35]};
-                default: ;
-            endcase
+            if (port_number == PORT_DATA)
+                boot_bus_rdata = dma_read_take ? ext_ld_mem_rdata : 8'hff;
+            else
+                boot_bus_rdata = reg_rdata_r;
         end
     end
 

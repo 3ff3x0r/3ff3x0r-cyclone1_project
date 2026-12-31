@@ -678,12 +678,20 @@ module spectrum_top #(
         .rd_valid(disk_rd_valid), .rd_data(ld_mem_rdata), .idle(disk_idle)
     );
 
+    reg tap_mount_update_r;
+    always @(posedge clk_sys or negedge rst_n) begin
+        if (!rst_n)
+            tap_mount_update_r <= 1'b0;
+        else
+            tap_mount_update_r <= boot_publish;
+    end
+
     // Publish the mount while guest reset and media quiesce are asserted.
     tap_player tape (
         .clk_sys(clk_sys), .rst_n(rst_n), .guest_reset_n(guest_reset_n),
         .boot_overlay(boot_overlay), .media_quiesce(media_quiesce),
         .ce_cpu(ce_cpu), .cfg_timing_id(cfg_timing_id),
-        .tap_mount_update(boot_publish),
+        .tap_mount_update(tap_mount_update_r),
         .tap_mounted(loader_pending_tap_mounted && loader_pending_disk_kind != 2'd2),
         .tap_base(loader_pending_tap_base), .tap_length(loader_pending_tap_length),
         .tap_rd_req(tap_rd_req), .tap_rd_offset(tap_rd_offset),
