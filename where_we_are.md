@@ -2,13 +2,13 @@
 
 As of 2026-12-31
 
-## Quick status — PHASE 5.5 `v0.8.0` TIMING-CLOSED & SD-SYNCED (`8888778`, `main` / `feature/phase5-turbo-z80n2`)
+## Quick status — PHASE 5.5 `v0.8.0` TIMING-CLOSED, FLASHED & BOOTING (`656e1d4`, `main`)
 
-1. **Timing-closed Phase 5.5 `v0.8.0` EP1C12 `.pof` & `.pld` (`8888778`, Quartus II 11.0 SP1):**
-   - **Files:** `../xp-quartus-reports/ep1c12-menu-8888778.pof` (524,489 bytes, checksum `0x062EDBB9`) & `ep1c12-menu-8888778.pld` (524,288 bytes, OCM `PLDFLASH.COM`-compatible via `scripts/pof2pld.py`) — synced to SD card `F:\` (`MENU.BIN`, `CORES/SPEC080.POF`, `CORES/SPEC080.PLD`).
-   - **SHA-256:** `.pof` `64d5f1a669ba2b3e15eb70d795baf7ff1f46c6adfda4fb0a3890758c5fcc145e` | `.pld` `3dfa72290128a9bf7df89889ac92b98b0cce418c6d2fc362564326b70f44df7c`
-   - **Resources:** **8,418 / 12,060 LEs (70%, `3,642` free LEs)**, **39 / 52 M4Ks (75%, `0` extra M4Ks, `13` free M4Ks)**, **1 / 1 ASMI Block**, 157,184 / 239,616 RAM bits (66%), 1 / 2 PLLs (50%).
-   - **TimeQuest:** 0 unconstrained clocks, fabric setup **`+0.178 ns` WNS / `0.000 ns` TNS** (`clk[1]` **`+1.051 ns`**, `extclk[0]` **`+4.357 ns`**), hold **`+0.822 ns`**, recovery **`+2.888 ns`**, removal **`+6.531 ns`**, minimum pulse width **`+4.002 ns`**.
+1. **Timing-closed Phase 5.5 `v0.8.0` EP1C12 `.pof` & `.pld` (`656e1d4`, Quartus II 11.0 SP1):**
+   - **Files:** `../xp-quartus-reports/ep1c12-menu-656e1d4.pof` (524,489 bytes, checksum `0x06311426`) & `ep1c12-menu-656e1d4.pld` (524,288 bytes, OCM `PLDFLASH.COM`-compatible via `scripts/pof2pld.py`) — flashed & verified on EPCS4 via USB-Blaster, boot confirmed on physical TRHMSX!
+   - **SHA-256:** `.pof` `77b44c31bde7afd7c1617145ce45c447891e51952e390ea126b2a8a79c599711` | `.pld` `0f30a30668ac59bd900f29d4e04c2f38b9553ff3b90618b052947326705674e3`
+   - **Resources:** **8,437 / 12,060 LEs (70%, `3,623` free LEs)**, **39 / 52 M4Ks (75%, `0` extra M4Ks, `13` free M4Ks)**, **1 / 1 ASMI Block**, 157,184 / 239,616 RAM bits (66%), 1 / 2 PLLs (50%).
+   - **TimeQuest:** 0 unconstrained clocks, fabric setup **`+0.114 ns` WNS / `0.000 ns` TNS** (`clk[1]` **`+0.875 ns`**, `extclk[0]` **`+4.357 ns`**), hold **`+0.822 ns`**, recovery **`+3.250 ns`**, removal **`+6.267 ns`**, minimum pulse width **`+4.002 ns`**.
    - **New in `v0.8.0` (Phase 5.5):**
      - **7.16 MHz 2× Turbo (`rtl/core/cpu_clock_bridge.v`):** Eliminated the redundant `PUBLISH` stage (2-state `IDLE`/`EXECUTE`), raising Turbo from `5.37 MHz` (62 T-states/1000 cyc) to **`7.16 MHz` (83 T-states/1000 cyc)** and cutting SD menu boot time by ~24% (`161 ms` vs `211 ms` in `sd_boot_tk90x_tb`).
      - **4 Extra Multi-Byte Z80N Opcodes (`rtl/core/T80.vhd`, 18 Z80N opcodes total):** `ED 27` (`TEST n`), `ED 34` (`ADD HL, nn`), `ED 35` (`ADD DE, nn`), `ED 36` (`ADD BC, nn`).
