@@ -113,14 +113,19 @@ module core_subsystem #(
     wire guest_on = cpu_on && !boot_overlay && cfg_valid;
     wire guest_run = guest_reset_n && !boot_overlay;
     reg  [2:0] timing_id;
+    reg        is_plus3;
+    reg        is_tk;
     always @(posedge clk_sys or negedge rst_n) begin
-        if (!rst_n)
+        if (!rst_n) begin
             timing_id <= OVERLAY_TIMING_ID;
-        else
+            is_plus3  <= 1'b0;
+            is_tk     <= (OVERLAY_TIMING_ID == 3'd3 || OVERLAY_TIMING_ID == 3'd4);
+        end else begin
             timing_id <= cfg_valid && !boot_overlay ? cfg_timing_id : OVERLAY_TIMING_ID;
+            is_plus3  <= (cfg_paging_id == 3'd3);
+            is_tk     <= (timing_id == 3'd3 || timing_id == 3'd4);
+        end
     end
-    wire is_plus3 = cfg_paging_id == 3'd3;
-    wire is_tk = timing_id == 3'd3 || timing_id == 3'd4;
 
     wire [15:0] addr;
     wire [7:0] cpu_DO;
@@ -237,7 +242,7 @@ module core_subsystem #(
     wire mem_take = cpu_mem_req && cpu_mem_accept;
     wire boot_take = boot_bus_req && boot_bus_ready;
     wire response_available = access_taken && read_pending && cpu_mem_rvalid;
-    wire live_response = guest_access && response_available;
+    wire live_response = guest_on && response_available;
 
     always @(posedge clk_sys or negedge rst_n) begin
         if (!rst_n) begin
