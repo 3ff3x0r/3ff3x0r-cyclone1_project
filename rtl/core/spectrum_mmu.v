@@ -62,6 +62,7 @@ module spectrum_mmu (
                               addr == 16'h04c6 || addr == 16'h0562);
     wire divmmc_delayed_off = divmmc_enable && (addr[15:3] == 13'h03ff);
     wire divmmc_automap_now = divmmc_automap || (opcode_read && divmmc_instant_on);
+    wire divmmc_paged_reg = divmmc_enable && !all_ram && (divmmc_conmem || divmmc_automap);
     wire divmmc_paged = divmmc_enable && !all_ram && (divmmc_conmem || divmmc_automap_now);
     wire divmmc_low_win = divmmc_paged && (addr[15:14] == 2'b00);
     wire divmmc_ram_wp  = !divmmc_conmem && divmmc_mapram && (divmmc_bank == 4'd3);
@@ -160,7 +161,7 @@ module spectrum_mmu (
             endcase
         end else begin
             case (addr[15:14])
-                2'd0: is_ram = divmmc_paged && addr[13] && !divmmc_ram_wp;
+                2'd0: is_ram = divmmc_paged_reg && addr[13] && !divmmc_ram_wp;
                 2'd1: ram_bank = 3'd5;
                 2'd2: begin
                     is_ram = paging_id != 3'd0;
