@@ -356,6 +356,49 @@ static void mini_terminal(void) {
     }
 }
 
+static void probe_msx_unapi(void) {
+    uint16_t n;
+    title("Probe MSX-UNAPI ESP-01");
+    text(2, 3, ICE, "Baud: 859372 (presc 33)");
+    text(2, 4, DIM, "Sending '?' (query) + 'g'");
+    log_clear();
+    log_redraw();
+    footer("Probing MSX-UNAPI...");
+
+    uart_set_prescaler(33u); /* 28.63636 MHz / 33 = 867.8k (~0.97% of 859372) */
+    uart_flush_rx();
+    log_append_str("> '?' (QUERY): ");
+    uart_putc('?');
+    n = collect_response(25000u);
+    if (!n) {
+        /* Fallback: some older MSX-UNAPI builds use 115200 */
+        uart_set_prescaler(249u);
+        uart_flush_rx();
+        log_append_str("none@859k");
+        log_newline();
+        log_append_str("> '?' @115200: ");
+        uart_putc('?');
+        n = collect_response(25000u);
+    }
+    if (n) {
+        log_newline();
+        log_append_str("> 'g' (AP/SSID): ");
+        uart_putc('g');
+        collect_response(35000u);
+        log_newline();
+        log_append_str("> 'V' (VER): ");
+        uart_putc('V');
+        collect_response(35000u);
+    } else {
+        log_append_str("(No reply)");
+    }
+    log_newline();
+    log_redraw();
+    uart_set_prescaler(baud_presc[baud_idx]);
+    footer("Press any key");
+    key();
+}
+
 void main(void) {
     uint8_t sel = 0;
     uart_set_prescaler(baud_presc[baud_idx]);
@@ -367,37 +410,40 @@ void main(void) {
         text(2, 5, WHITE, "Baud rate");
         text(16, 5, GOLD, baud_names[baud_idx]);
 
-        text(2, 6, WHITE, "Probe ESP-01 (AT)");
-        text(2, 7, WHITE, "Firmware info (AT+GMR)");
-        text(2, 8, WHITE, "Wi-Fi IP (AT+CIFSR)");
-        text(2, 9, WHITE, "Zimodem info (ATI)");
-        text(2, 10, WHITE, "Join Wi-Fi (AT+CWJAP)");
-        text(2, 11, WHITE, "Mini AT/BBS terminal");
-        text(2, 12, WHITE, "Return to Menu");
+        text(2, 6, WHITE, "Probe MSX-UNAPI (859k)");
+        text(2, 7, WHITE, "Probe AT / Zimodem");
+        text(2, 8, WHITE, "Firmware info (AT+GMR)");
+        text(2, 9, WHITE, "Wi-Fi IP (AT+CIFSR)");
+        text(2, 10, WHITE, "Zimodem info (ATI)");
+        text(2, 11, WHITE, "Join Wi-Fi (AT+CWJAP)");
+        text(2, 12, WHITE, "Mini AT/BBS terminal");
+        text(2, 13, WHITE, "Return to Menu");
 
-        text(2, 15, DIM, "Guest BBS apps (NXTel,");
-        text(2, 16, DIM, "SpecTerm, BobsTerm) use");
-        text(2, 17, DIM, "Next UART 133B-153Bh.");
+        text(2, 16, DIM, "Guest BBS apps (NXTel,");
+        text(2, 17, DIM, "SpecTerm, BobsTerm) use");
+        text(2, 18, DIM, "Next UART 133B-153Bh.");
         footer("Enter select   Esc -> Menu");
 
-        sel = choose(5, 8, sel);
-        if (sel == CHOOSE_BACK || sel == 7) return;
+        sel = choose(5, 9, sel);
+        if (sel == CHOOSE_BACK || sel == 8) return;
         if (sel == CHOOSE_F8) continue;
 
         if (sel == 0) {
             baud_idx = (uint8_t)((baud_idx + 1u) % 7u);
             uart_set_prescaler(baud_presc[baud_idx]);
         } else if (sel == 1) {
-            run_at_cmd("Probe ESP-01", "AT", 25000u);
+            probe_msx_unapi();
         } else if (sel == 2) {
-            run_at_cmd("ESP-01 Firmware", "AT+GMR", 35000u);
+            run_at_cmd("Probe ESP-01", "AT", 25000u);
         } else if (sel == 3) {
-            run_at_cmd("Wi-Fi IP Address", "AT+CIFSR", 35000u);
+            run_at_cmd("ESP-01 Firmware", "AT+GMR", 35000u);
         } else if (sel == 4) {
-            run_at_cmd("Zimodem Info", "ATI", 35000u);
+            run_at_cmd("Wi-Fi IP Address", "AT+CIFSR", 35000u);
         } else if (sel == 5) {
-            join_wifi_at();
+            run_at_cmd("Zimodem Info", "ATI", 35000u);
         } else if (sel == 6) {
+            join_wifi_at();
+        } else if (sel == 7) {
             mini_terminal();
         }
     }
