@@ -2,20 +2,20 @@
 
 As of 2026-12-30
 
-## Quick status — COMPLETE PHASE 3 TIMING-CLOSED (`8f5ab04`, `feature/phase3-spi-flash-savestate` / `feature/phase3c-savestates`)
+## Quick status — PHASE 3.5 `v0.4.0` TIMING-CLOSED (`98f91d7`, `feature/phase3-spi-flash-savestate` / `feature/phase3c-savestates`)
 
-1. **Timing-closed Complete Phase 3 EP1C12 `.pof` (`8f5ab04`, Quartus II 11.0 SP1):**
-   - **File:** `../xp-quartus-reports/ep1c12-menu-8f5ab04.pof` (524,489 bytes) — also in XP Shared Documents with full reports (`ep1c12-menu-8f5ab04.*`) and matching `MENU.BIN`, `FLASH.BIN`, `SAVEMGR.BIN`
-   - **SHA-256:** `abe5480d7c2f8c04044356fef8d84a745ff118c3b9ac755661568181527e735a`
-   - **Resources:** **6,599 / 12,060 LEs (55%, −616 LEs vs M2 `d3995e0`)**, **37 / 52 M4Ks (71%, −1 M4K)**, **1 / 1 ASMI Block (`cyclone_asmiblock`)**, 151,552 / 239,616 RAM bits (63%), 1 / 2 PLLs (50%)
-   - **TimeQuest:** 0 unconstrained clocks, fabric setup **+0.366 ns WNS / 0.000 ns TNS** (`clk[1]` +2.168 ns, `extclk[0]` +4.357 ns), hold **+0.860 ns**, recovery **+2.546 ns**, removal **+6.928 ns**, minimum pulse width **+4.002 ns**.
-   - **Full feature set:** Shared `raw_spi_master` (`F2h`/`F3h`) with `CMD24` SD writes, `epcs_asmi_bridge` (`F1h` gated to `boot_overlay == 1`) + `/APPS/FLASH.BIN`, **`F8` NMI Save/Load States** (`nmi_overlay` + `F4h–F7h` readback + lossless Bank 5 screen backup + `/APPS/SAVEMGR.BIN` with 8 SDRAM slots & persistent SD `.SNA` saves), instant `.SNA`/`.Z80` loading (`snap_overlay`), Turbo Z80, always-on classic tape audio, `PgUp`/`PgDn` 6-level master volume, OCM-style `F12` soft reset / `Ctrl+F12` menu return, and MSX 2-button joystick menu navigation.
-2. **Matching SD binaries (all built & verified on `8f5ab04`):**
-   - `firmware/menu/MENU.BIN` (`28,982` B, CRC-16 `0xc388`, SHA-256 `3c78f50b60fefee1f99b0ad46c332039f4b60fa3137df5c40b0279ea04c248bd`)
-   - `firmware/apps/flash/FLASH.BIN` (`13,678` B, CRC-16 `0x4238`, SHA-256 `ec06c425ef2d830639fdb2bd575d396955c69df19a8e00fadb8c88f409c5d014`)
-   - `firmware/apps/savemgr/SAVEMGR.BIN` (`17,116` B, CRC-16 `0x4875`, SHA-256 `6f9621d5f151c7c0a8a21cefcf660d260a2c27de5fcb42c06c74a2714cd1c61d`)
-3. **All automated verification suites passing on `8f5ab04`:**
-   - `rtl/io/tb`, `rtl/media/tb`, `rtl/storage/tb/run_phase3_checks.sh`, `rtl/core/tb`, `rtl/top/tb` (Verilator lint, Yosys 0 loops/0 latches, `spectrum_top_tb`, `phase1_2_tb`, `phase3_epcs_tb`, `phase3_nmi_tb`, `sd_boot_tk90x_tb`), `tests/beta/run.sh`, `tests/menu/boot/run.py` (FAT16/32 + SDHC/SDSC/SDv1 + `CMD24`), `tests/menu/app/run.py` (11/11 incl. `F8` NMI freeze + SDRAM slot + SD `.SNA` cold-boot reload), and `firmware/apps/flash/test_flash.py` (4/4 E2E).
+1. **Timing-closed Phase 3.5 `v0.4.0` EP1C12 `.pof` & `.pld` (`98f91d7`, Quartus II 11.0 SP1):**
+   - **Files:** `../xp-quartus-reports/ep1c12-menu-98f91d7.pof` (524,489 bytes) & `ep1c12-menu-98f91d7.pld` (524,288 bytes, OCM `PLDFLASH.COM`-compatible) — also staged in XP Shared Documents and `../sd-phase3-pack/` (`CORES/SPEC040.POF`, `CORES/SPEC040.PLD`)
+   - **SHA-256:** `.pof` `6a1093cb8c6e715866d64931dbf1e8382359291e71cf810d048595cc68cdf6f2` | `.pld` `8ad8f644f23428afc487d38606efb42e58b4f346a9b5f18637b4ba959af3e31b`
+   - **Resources:** **6,834 / 12,060 LEs (57%, 5,226 free LEs)**, **37 / 52 M4Ks (71%, 15 free M4Ks)**, **1 / 1 ASMI Block (`cyclone_asmiblock`)**, 151,552 / 239,616 RAM bits (63%), 1 / 2 PLLs (50%)
+   - **TimeQuest:** 0 unconstrained clocks, fabric setup **+0.141 ns WNS / 0.000 ns TNS** (`clk[1]` +2.636 ns, `extclk[0]` +4.357 ns), hold **+0.837 ns**, recovery **+2.853 ns**, removal **+6.846 ns**, minimum pulse width **+4.002 ns**.
+   - **New in `v0.4.0` (Phase 3.5):** Hardware 8-bit Mode-0 EPCS4 SPI shifter (`F8h`, 5.37 MHz `DCLK` + `OTIR`/`INI`, ~9–11 s full flash) + `.PLD` support in `/APPS/FLASH.BIN`; full-speed 5.37 MHz Turbo menu/apps; auto-normal 3.5 MHz during `.TAP` playback + live `F11` Normal↔Turbo toggle; Core/Menu version registers (`F9h`/`FAh`); fast 256-entry CRC-16 table + skip slow 128 KiB RAM CRC on load; direct `F8` game resume right from `MENU.BIN` (< 30 ms, zero SD reads); Calculator removed; full 6-input custom Joy 1 remapper (`FBh`/`FCh` + 4 presets, any of 40 Spectrum keys).
+2. **Matching SD binaries (`v0.4.0`, built & verified on `98f91d7`):**
+   - `firmware/menu/MENU.BIN` (`30,864` B, CRC-16 `0x29e9`, SHA-256 `0c1f843794d99c5008ae6a8dad57fa158cfd2a1d8910406e0ce82924181bbf6b`)
+   - `firmware/apps/flash/FLASH.BIN` (`13,838` B, CRC-16 `0x3ee0`, SHA-256 `5295af233b448054a40cea9ea9c0d068fa473f774eb60371ada3bc30833f3a2d`)
+   - `firmware/apps/savemgr/SAVEMGR.BIN` (`17,250` B, CRC-16 `0x7f63`, SHA-256 `d6f3af9e810b49bcfdfe672c3c0c20f7f4639f0af7ad3e7cf629681d803f9b8d`)
+3. **All automated verification suites passing on `98f91d7`:**
+   - `rtl/io/tb`, `rtl/media/tb`, `rtl/storage/tb/run_phase3_checks.sh` (incl. fast `F8h` SPI), `rtl/core/tb`, `rtl/top/tb` (Verilator lint, Yosys 0 loops/0 latches, `spectrum_top_tb`, `phase1_2_tb` incl. live `F11` turbo + TAP auto-normal, `phase3_epcs_tb`, `phase3_nmi_tb`, `sd_boot_tk90x_tb`), `tests/menu/boot/run.py` (FAT16/32 + `CMD24`), `tests/menu/app/run.py` (12/12 incl. direct `F8` resume + custom Joy 1 remap), and `firmware/apps/flash/test_flash.py` (5/5 incl. `.PLD`).
 
 ## How to test on physical TRHMSX
 
