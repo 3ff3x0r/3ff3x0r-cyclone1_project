@@ -121,9 +121,9 @@ module spectrum_ula (
     assign screen_rd_offset = request_x[1] ? {3'b110, row[7:3], column} :
                                               {row[7:6], row[2:0], row[5:3], column};
 
-    reg [1:0] read_pending;
-    reg [1:0] read_slot, capture_slot;
-    wire capture_read = read_pending[1] && screen_rd_valid;
+    reg       read_inflight;
+    reg [1:0] capture_slot;
+    wire capture_read = read_inflight && screen_rd_valid;
     reg [7:0] bitmap_even, bitmap_odd, attr_even, attr_odd;
     reg [15:0] pixel_pair;
     reg [7:0] active_attr_even, active_attr_odd;
@@ -164,8 +164,7 @@ module spectrum_ula (
             ula_y <= 9'd0;
             flash_phase <= 1'b0;
             flash_count <= 4'd0;
-            read_pending <= 2'b0;
-            read_slot <= 2'd0;
+            read_inflight <= 1'b0;
             capture_slot <= 2'd0;
             bitmap_even <= 8'd0;
             bitmap_odd <= 8'd0;
@@ -186,18 +185,20 @@ module spectrum_ula (
             ula_y <= 9'd0;
             flash_phase <= 1'b0;
             flash_count <= 4'd0;
-            read_pending <= 2'b0;
+            read_inflight <= 1'b0;
             last_asic_bus <= 8'hff;
             cpu_bus_sample_valid <= 1'b0;
             float_active_r <= 1'b0;
             bus_x_lo <= 3'd0 - bus_start_x[2:0];
         end else begin
-            // Keep the destination tag aligned with the registered mirror byte.
-            read_pending <= {read_pending[0], screen_rd_req};
-            if (screen_rd_req)
-                read_slot <= request_x[2:1];
-            if (read_pending[0])
-                capture_slot <= read_slot;
+            // Capture the destination slot on request and accept the response
+            // regardless of screen_mirror's pipeline depth (2 or 3 cycles).
+            if (screen_rd_req) begin
+                read_inflight <= 1'b1;
+                capture_slot  <= request_x[2:1];
+            end else if (screen_rd_valid) begin
+                read_inflight <= 1'b0;
+            end
             if (capture_read) begin
                 case (capture_slot)
                     2'd0: bitmap_even <= screen_rd_data;
