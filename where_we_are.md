@@ -1,29 +1,31 @@
-# Where we are: Phase 5.4 DivMMC + esxDOS (`v0.7.0`) timing-closed & flashed
+# Where we are: Phase 5.5 — 7.16 MHz Turbo, 18 Z80N Opcodes & `Ctrl+F8` DivMMC NMI (`v0.8.0`)
 
 As of 2026-12-31
 
-## Quick status — PHASE 5.4 `v0.7.0` TIMING-CLOSED & FLASHED (`cb15290`, `main` / `feature/phase5-divmmc`)
+## Quick status — PHASE 5.5 `v0.8.0` TIMING-CLOSED & SD-SYNCED (`8888778`, `main` / `feature/phase5-turbo-z80n2`)
 
-1. **Timing-closed Phase 5.4 `v0.7.0` EP1C12 `.pof` & `.pld` (`cb15290`, Quartus II 11.0 SP1):**
-   - **Files:** `../xp-quartus-reports/ep1c12-menu-cb15290.pof` (524,489 bytes) & `ep1c12-menu-cb15290.pld` (524,288 bytes, OCM `PLDFLASH.COM`-compatible) — flashed & verified on EPCS4 via USB-Blaster, and staged on SD card `F:\` + `../sd-phase54-pack/` (`CORES/SPEC070.POF`, `CORES/SPEC070.PLD`).
-   - **SHA-256:** `.pof` `2b1f02400cc04d7689f11390cf6e31cd25974ed76daa7827c8dfa33098025fdb` | `.pld` `8e8b47c21a8c463244612b24e4d2e1290926c53654e35b65400dc9a962ee3387`
-   - **Resources:** **8,264 / 12,060 LEs (69%, only `+83` LEs vs `v0.6.0`, `3,796` free LEs)**, **39 / 52 M4Ks (75%, `0` extra M4Ks, `13` free M4Ks)**, **1 / 1 ASMI Block**, 157,184 / 239,616 RAM bits (66%), 1 / 2 PLLs (50%).
-   - **TimeQuest:** 0 unconstrained clocks, fabric setup **0.000 ns WNS / 0.000 ns TNS** (`clk[1]` +1.313 ns, `extclk[0]` +4.357 ns), hold **+0.860 ns**, recovery **+3.123 ns**, removal **+6.367 ns**, minimum pulse width **+4.002 ns**.
-   - **New in `v0.7.0` (Phase 5.4 — DivMMC + esxDOS):**
-     - **DivMMC MMU (`rtl/core/spectrum_mmu.v`):** Port `E3h` (`CONMEM`, sticky `MAPRAM`, `bank[3:0]`), standard instant (`0x3D00–0x3DFF`) and delayed (`0x0000`, `0x0008`, `0x0038`, `0x0066`, `0x04C6`, `0x0562`, exit `0x1FF8–0x1FFF`) M1 auto-paging, backed by SDRAM `0x280000` (8 KiB `ESXMMC.ROM`) and `0x2A0000–0x2BFFFF` (128 KiB DivMMC RAM, `0` extra M4Ks!).
-     - **Shared Guest SPI (`E7h` / `EBh`):** Reuses `raw_spi_master.v` at 21.48 MHz with standard 1-byte DivMMC read-ahead (`IN A,(EBh)` returns previous byte and shifts `0xFF`), zero duplicate SPI hardware.
-     - **Menu & SaveMgr (`v0.7.0`):** `DivMMC: Off / On (esxDOS)` toggle in `Settings and tools`, auto-stages `/ROMS/ESXMMC.ROM` into SDRAM `0x280000`, and exposes NextREG `0x0A` bit 4.
-2. **Matching SD binaries & bench suite (`v0.7.0`, synced to `F:\`):**
-   - `MENU.BIN` (`32,260` B, CRC-16 `0x60be`, SHA-256 `d70c01459bdd6f5d86ccdab8a881691d31a3deab7c28144a21c8bd79208d7e24`)
-   - `APPS/SAVEMGR.BIN` (`17,265` B, CRC-16 `0xa232`, SHA-256 `c5a615bd66efcb9b6a85280394b03287e9b5b716c37657b6861d2162433c2e64`)
+1. **Timing-closed Phase 5.5 `v0.8.0` EP1C12 `.pof` & `.pld` (`8888778`, Quartus II 11.0 SP1):**
+   - **Files:** `../xp-quartus-reports/ep1c12-menu-8888778.pof` (524,489 bytes, checksum `0x062EDBB9`) & `ep1c12-menu-8888778.pld` (524,288 bytes, OCM `PLDFLASH.COM`-compatible via `scripts/pof2pld.py`) — synced to SD card `F:\` (`MENU.BIN`, `CORES/SPEC080.POF`, `CORES/SPEC080.PLD`).
+   - **SHA-256:** `.pof` `64d5f1a669ba2b3e15eb70d795baf7ff1f46c6adfda4fb0a3890758c5fcc145e` | `.pld` `3dfa72290128a9bf7df89889ac92b98b0cce418c6d2fc362564326b70f44df7c`
+   - **Resources:** **8,418 / 12,060 LEs (70%, `3,642` free LEs)**, **39 / 52 M4Ks (75%, `0` extra M4Ks, `13` free M4Ks)**, **1 / 1 ASMI Block**, 157,184 / 239,616 RAM bits (66%), 1 / 2 PLLs (50%).
+   - **TimeQuest:** 0 unconstrained clocks, fabric setup **`+0.178 ns` WNS / `0.000 ns` TNS** (`clk[1]` **`+1.051 ns`**, `extclk[0]` **`+4.357 ns`**), hold **`+0.822 ns`**, recovery **`+2.888 ns`**, removal **`+6.531 ns`**, minimum pulse width **`+4.002 ns`**.
+   - **New in `v0.8.0` (Phase 5.5):**
+     - **7.16 MHz 2× Turbo (`rtl/core/cpu_clock_bridge.v`):** Eliminated the redundant `PUBLISH` stage (2-state `IDLE`/`EXECUTE`), raising Turbo from `5.37 MHz` (62 T-states/1000 cyc) to **`7.16 MHz` (83 T-states/1000 cyc)** and cutting SD menu boot time by ~24% (`161 ms` vs `211 ms` in `sd_boot_tk90x_tb`).
+     - **4 Extra Multi-Byte Z80N Opcodes (`rtl/core/T80.vhd`, 18 Z80N opcodes total):** `ED 27` (`TEST n`), `ED 34` (`ADD HL, nn`), `ED 35` (`ADD DE, nn`), `ED 36` (`ADD BC, nn`).
+     - **`Ctrl+F8` DivMMC NMI Button:** Plain `F8` remains Menu NMI Save-State (`SAVEMGR.BIN`); `Ctrl+F8` fires a direct guest NMI (`0x0066`) without arming `nmi_overlay`, triggering DivMMC `0x0066` delayed automap straight into esxDOS `NMI.SYS`!
+     - **Major Structural Timing Overhaul (ready for Layer 2):** Pre-registered `boot_loader_regs` decode (`is_reg_port_r`), registered `core_subsystem` SDRAM request bus (`cpu_mem_req_r`/`addr_r`/`we_r`/`wdata_r` with 0-cycle read latency via `start_confirmed_read`), pre-registered `spectrum_io` read selects, 2-stage 4-group pipelined `screen_mirror` M4K read mux, pipelined `audio_subsystem` inputs, and registered `bus_contended_r` / `hold_idle_cond_r` / `guest_reset_n_r`.
+2. **Matching SD binaries (`v0.8.0`, synced to `F:\`):**
+   - `MENU.BIN` (`32,260` B, CRC-16 `0xa752`, SHA-256 `31174b8921ce3741dfa7b17ac572f821490d6b4b1d94c8b4df727b1e4b757cd2`)
+   - `APPS/SAVEMGR.BIN` (`17,265` B, SHA-256 `c5a615bd66efcb9b6a85280394b03287e9b5b716c37657b6861d2162433c2e64`)
    - `APPS/FLASH.BIN` (`13,906` B) & `APPS/WIFICFG.BIN` (`6,623` B)
-   - Full **esxDOS 0.8.9** (`/ROMS/ESXMMC.ROM`, `/SYS/*`, `/BIN/*`), `/SPECTRUM/DEMO.SNA`, `/SPECTRUM/NEXTTEST.SNA`, `/SPECTRUM/ULAPLUS.SNA`, and `/SPECTRUM/BENCH/{KEYJOY.Z80, ZEXDOC.TAP, ZEXALL.TAP, Z80DOC.TAP, Z80FULL.TAP}`.
-3. **All automated verification suites passing on `cb15290`:**
-   - `rtl/io/tb`, `rtl/media/tb`, `rtl/core/tb` (GHDL donor-equivalence, Verilator, Yosys 0 loops/0 latches), `rtl/top/tb` (incl. new **`phase5_divmmc_tb`**, `phase5_nextlite_tb`, `phase4_wifi_ulaplus_tb`, `sd_boot_tk90x_tb`), and `tests/menu/app/run.py` (12/12).
+   - `CORES/SPEC080.POF` & `CORES/SPEC080.PLD`
+3. **All automated verification suites passing on `8888778`:**
+   - `rtl/storage/tb/run_phase3_checks.sh`, `rtl/core/tb/run_checks.sh` (GHDL donor-equivalence, Verilator, Yosys 0 loops/0 latches, `core_sdram_tb` `max_service=19`, `min_margin=16`, `late_reads=0`, `late_writes=0`), `rtl/top/tb/run_checks.sh` (incl. `phase1_2_tb` 7.16 MHz Turbo, `phase5_nextlite_tb` 18 Z80N opcodes, `phase5_divmmc_tb`, `sd_boot_tk90x_tb`), and `tests/menu/app/run.py` (12/12).
 
-## How to test on physical TRHMSX (`v0.7.0`)
+## How to test on physical TRHMSX (`v0.8.0`)
 
-1. Verify `Settings and tools` -> `About & credits` shows **`Core: v0.7.0 (cb15290)`** and **`Menu: v0.7.0`**.
-2. In `Settings and tools`, toggle **`DivMMC: On (esxDOS)`**, select Sinclair 48K or 128K, and **`Start machine`**: esxDOS 0.8.9 should detect the SD card at boot (`esxDOS 0.8.9`), and `.ls` / `.cd` / `.snapload` / `.tapein` / `.tsplay` dot-commands should work right from BASIC!
-3. Run `/SPECTRUM/DEMO.SNA` and the open-source torture tests in `/SPECTRUM/BENCH/` (`KEYJOY.Z80`, `ZEXDOC.TAP`, `Z80DOC.TAP`, `Z80FULL.TAP`).
-4. **Next up on the ladder:** True **7/14 MHz Turbo** -> **Extra Z80N opcodes** -> **Layer 2 (`256×192×8bpp`)** (`3,796` free LEs & `13` free M4Ks remaining!).
+1. Power on TRHMSX and flash `ep1c12-menu-8888778.pof` over USB-Blaster (or flash `CORES/SPEC080.PLD` directly from `/APPS/FLASH.BIN`!).
+2. Verify `Settings and tools` -> `About & credits` shows **`Core: v0.8.0 (8888778)`** and **`Menu: v0.8.0`**.
+3. With **`DivMMC: On (esxDOS)`**, boot into BASIC and press **`Ctrl+F8`** to open the esxDOS `NMI.SYS` file browser; press plain **`F8`** for the TRHMSX Save-State menu.
+4. Toggle **`F11`** for **7.16 MHz 2× Turbo** (and notice the ~24% snappier SD menu & snapshot loading!).
+5. **Next up on the ladder:** **Layer 2 (`256×192×8bpp`, SDRAM-backed)** → optional `screen_mirror` 27→2 M4K refactor → hardware sprites & tilemaps (`3,642` free LEs & `13` free M4Ks remaining!).
