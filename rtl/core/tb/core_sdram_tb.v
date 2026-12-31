@@ -69,7 +69,7 @@ module core_sdram_tb;
         .cfg_paging_id(paging_id), .cfg_rom_valid_mask(4'd1), .cfg_psg_enable(1'b0), .cfg_disk_kind(2'd0),
         .cfg_input_map_id(2'd2), .cfg_joy1_b_map(2'd0), .cfg_joy2_b_map(2'd0),
         .cfg_turbo(1'b0), .cfg_snap_boot(1'b0), .cfg_divmmc_en(1'b0),
-        .nmi_trigger(1'b0), .nmi_done(),
+        .nmi_trigger(1'b0), .divmmc_nmi_trigger(1'b0), .nmi_done(),
         .ce_cpu(ce_cpu), .ce_ula(ce_ula), .ce_psg(ce_psg), .psg_ce(),
         .mem_ready(mem_ready), .cpu_mem_req(cpu_mem_req), .cpu_mem_accept(cpu_mem_accept),
         .cpu_mem_addr(cpu_mem_addr), .cpu_mem_we(cpu_mem_we), .cpu_mem_wdata(cpu_mem_wdata),

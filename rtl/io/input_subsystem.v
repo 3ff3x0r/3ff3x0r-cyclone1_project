@@ -18,6 +18,7 @@ module input_subsystem #(
     output wire        vol_up,
     output wire        vol_down,
     output wire        nmi_key,
+    output wire        divmmc_nmi_key,
     output wire        turbo_toggle
 );
     wire [7:0] byte_data;
@@ -37,7 +38,7 @@ module input_subsystem #(
         .soft_reset_key(soft_reset_key), .recovery_key(recovery_key),
         .tap_play_toggle(tap_play_toggle), .tap_rewind(tap_rewind),
         .vol_up(vol_up), .vol_down(vol_down), .nmi_key(nmi_key),
-        .turbo_toggle(turbo_toggle)
+        .divmmc_nmi_key(divmmc_nmi_key), .turbo_toggle(turbo_toggle)
     );
 
     // The board pulls each of the six switches high. Publish both ports in

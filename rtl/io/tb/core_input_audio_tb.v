@@ -34,7 +34,7 @@ module core_input_audio_tb;
         .clk_sys(clk_sys), .rst_n(rst_n), .ps2_clk(ps2_clk), .ps2_data(ps2_data),
         .joy1_n(joy1_n), .joy2_n(joy2_n), .key_matrix_n(key_matrix_n),
         .joy1(joy1), .joy2(joy2), .soft_reset_key(), .recovery_key(),
-        .tap_play_toggle(), .tap_rewind(), .vol_up(), .vol_down(), .nmi_key()
+        .tap_play_toggle(), .tap_rewind(), .vol_up(), .vol_down(), .nmi_key(), .divmmc_nmi_key(), .turbo_toggle()
     );
     audio_subsystem audio (
         .clk_sys(clk_sys), .rst_n(rst_n), .guest_reset_n(guest_reset_n),
@@ -60,7 +60,7 @@ module core_input_audio_tb;
         .cfg_rom_valid_mask(4'b0011), .cfg_psg_enable(cfg_psg_enable), .cfg_disk_kind(2'd0),
         .cfg_input_map_id(cfg_input_map_id), .cfg_joy1_b_map(cfg_joy1_b_map),
         .cfg_joy2_b_map(CFG_JOY2_B_MAP), .cfg_turbo(1'b0),
-        .cfg_snap_boot(1'b0), .cfg_divmmc_en(1'b0), .nmi_trigger(1'b0), .nmi_done(),
+        .cfg_snap_boot(1'b0), .cfg_divmmc_en(1'b0), .nmi_trigger(1'b0), .divmmc_nmi_trigger(1'b0), .nmi_done(),
         .ce_cpu(ce_cpu), .ce_ula(ce_ula), .ce_psg(ce_psg),
         .psg_ce(psg_ce), .mem_ready(1'b1), .cpu_mem_req(cpu_mem_req),
         .cpu_mem_accept(1'b1), .cpu_mem_addr(cpu_mem_addr), .cpu_mem_we(cpu_mem_we),

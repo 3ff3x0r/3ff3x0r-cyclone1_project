@@ -19,7 +19,7 @@ module input_subsystem_tb;
         .joy1_n(joy1_n), .joy2_n(joy2_n), .key_matrix_n(key_matrix_n),
         .joy1(joy1), .joy2(joy2), .soft_reset_key(soft_reset_key),
         .recovery_key(recovery_key), .tap_play_toggle(tap_play_toggle), .tap_rewind(tap_rewind),
-        .vol_up(), .vol_down(), .nmi_key(nmi_key)
+        .vol_up(), .vol_down(), .nmi_key(nmi_key), .divmmc_nmi_key(), .turbo_toggle()
     );
 
     always @(posedge clk_sys) begin

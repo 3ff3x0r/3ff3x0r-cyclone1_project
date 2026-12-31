@@ -14,6 +14,7 @@ module spectrum_ps2_keyboard #(
     output reg         vol_up,
     output reg         vol_down,
     output reg         nmi_key,
+    output reg         divmmc_nmi_key,
     output reg         turbo_toggle
 );
     function integer count_width;
@@ -280,6 +281,7 @@ module spectrum_ps2_keyboard #(
         shortcuts[39] = extra[BACKSLASH];
     end
     assign key_matrix_n = ~({direct[39:1], 1'b0} | shortcuts);
+    wire ctrl_held = direct[36] || extra[RC];
     always @(posedge clk_sys or negedge rst_n) begin
         if (!rst_n) begin
             tap_play_toggle <= 1'b0;
@@ -287,6 +289,7 @@ module spectrum_ps2_keyboard #(
             vol_up <= 1'b0;
             vol_down <= 1'b0;
             nmi_key <= 1'b0;
+            divmmc_nmi_key <= 1'b0;
             turbo_toggle <= 1'b0;
         end else if (keyboard_reset) begin
             tap_play_toggle <= 1'b0;
@@ -294,18 +297,19 @@ module spectrum_ps2_keyboard #(
             vol_up <= 1'b0;
             vol_down <= 1'b0;
             nmi_key <= 1'b0;
+            divmmc_nmi_key <= 1'b0;
             turbo_toggle <= 1'b0;
         end else begin
             tap_play_toggle <= key_update && !break_pending && scan == extra_scan(F9) && !extra[F9];
             tap_rewind <= key_update && !break_pending && scan == extra_scan(F10) && !extra[F10];
             vol_up <= key_update && !break_pending && scan == extra_scan(PGUP) && !extra[PGUP];
             vol_down <= key_update && !break_pending && scan == extra_scan(PGDN) && !extra[PGDN];
-            nmi_key <= key_update && !break_pending && scan == extra_scan(F8) && !extra[F8];
+            nmi_key <= key_update && !break_pending && scan == extra_scan(F8) && !extra[F8] && !ctrl_held;
+            divmmc_nmi_key <= key_update && !break_pending && scan == extra_scan(F8) && !extra[F8] && ctrl_held;
             turbo_toggle <= key_update && !break_pending && scan == extra_scan(F11) && !extra[F11];
         end
     end
     // OCM-style reset shortcuts: F12 = soft reboot guest, Ctrl+F12 = return to menu.
-    wire ctrl_held = direct[36] || extra[RC];
     assign soft_reset_key = extra[F12] && !ctrl_held;
     assign recovery_key = extra[F12] && ctrl_held;
 endmodule

@@ -4,7 +4,7 @@ module spectrum_top #(
     parameter [14:0] ROM_SLOT_BYTES = 15'd16384,
     parameter USE_INTERNAL_LOADER_REGS = 1'b0,
     parameter [0:0] EPCS_SIM_MODEL = 1'b0,
-    parameter [7:0]  CORE_VER_MAJ_MIN = 8'h07,
+    parameter [7:0]  CORE_VER_MAJ_MIN = 8'h08,
     parameter [7:0]  CORE_VER_PATCH   = 8'd0,
     parameter [27:0] CORE_GIT_HASH    = 28'h0000000
 ) (
@@ -350,7 +350,7 @@ module spectrum_top #(
     wire [39:0] key_matrix_n;
     wire [5:0]  joy1, joy2;
     wire        soft_reset_key, recovery_key, tap_play_toggle, tap_rewind;
-    wire        vol_up, vol_down, nmi_key, turbo_toggle, nmi_done, boot_nmi_frozen;
+    wire        vol_up, vol_down, nmi_key, divmmc_nmi_key, turbo_toggle, nmi_done, boot_nmi_frozen;
     reg         live_turbo;
     always @(posedge clk_sys or negedge rst_n) begin
         if (!rst_n)
@@ -591,7 +591,7 @@ module spectrum_top #(
         .cfg_joy1_custom(cfg_joy1_custom),
         .cfg_turbo(live_turbo), .tap_playing(tap_playing), .cfg_snap_boot(cfg_snap_boot),
         .cfg_divmmc_en(cfg_divmmc_en),
-        .nmi_trigger(nmi_key), .nmi_done(nmi_done),
+        .nmi_trigger(nmi_key), .divmmc_nmi_trigger(divmmc_nmi_key), .nmi_done(nmi_done),
         .ce_cpu(ce_cpu), .ce_ula(ce_ula), .ce_psg(ce_psg), .psg_ce(psg_ce),
         .mem_ready(mem_ready),
         .cpu_mem_req(core_mem_req), .cpu_mem_accept(core_mem_accept),
@@ -666,7 +666,7 @@ module spectrum_top #(
         .soft_reset_key(soft_reset_key), .recovery_key(recovery_key),
         .tap_play_toggle(tap_play_toggle), .tap_rewind(tap_rewind),
         .vol_up(vol_up), .vol_down(vol_down), .nmi_key(nmi_key),
-        .turbo_toggle(turbo_toggle)
+        .divmmc_nmi_key(divmmc_nmi_key), .turbo_toggle(turbo_toggle)
     );
 
     beta_disk disk (

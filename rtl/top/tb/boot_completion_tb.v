@@ -22,7 +22,7 @@ module boot_completion_tb;
         .cfg_psg_enable(1'b0), .cfg_disk_kind(2'd0), .cfg_input_map_id(2'd0),
         .cfg_joy1_b_map(2'd0), .cfg_joy2_b_map(2'd0),
         .cfg_turbo(1'b0), .cfg_snap_boot(1'b0), .cfg_divmmc_en(1'b0),
-        .nmi_trigger(1'b0), .nmi_done(),
+        .nmi_trigger(1'b0), .divmmc_nmi_trigger(1'b0), .nmi_done(),
         .ce_cpu(ce_cpu), .ce_ula(ce_ula), .ce_psg(1'b0),
         .mem_ready(1'b1), .cpu_mem_accept(1'b0), .cpu_mem_rvalid(1'b0),
         .cpu_mem_rdata(8'd0), .screen_rd_valid(1'b0), .screen_rd_data(8'd0),

@@ -297,6 +297,8 @@ architecture rtl of T80 is
 
 	-- Lean Z80N extended ED-prefix opcodes (14 single-M-cycle opcodes, 0 M4Ks)
 	signal z80n_exec            : std_logic;
+	signal z80n_add16_exec      : std_logic;
+	signal z80n_imm_lo          : std_logic_vector(7 downto 0);
 	signal z80n_bc              : std_logic_vector(15 downto 0);
 	signal z80n_de              : std_logic_vector(15 downto 0);
 	signal z80n_hl              : std_logic_vector(15 downto 0);
@@ -419,6 +421,7 @@ begin
 	process (RESET_n, CLK_n)
 		variable n : std_logic_vector(7 downto 0);
 		variable ioq : std_logic_vector(8 downto 0);
+		variable z80n_test : std_logic_vector(7 downto 0);
 	begin
 		if RESET_n = '0' then
 			PC <= (others => '0');  -- Program Counter
@@ -449,6 +452,7 @@ begin
 			PreserveC_r <= '0';
 			XY_Ind <= '0';
 			I_RXDD <= '0';
+			z80n_imm_lo <= (others => '0');
 
 		elsif rising_edge(CLK_n) then
 
@@ -469,7 +473,13 @@ begin
 				Save_ALU_r <= '0';
 				Read_To_Reg_r <= "00000";
 
-				MCycles <= MCycles_d;
+				if ISet = "10" and IR = x"27" then
+					MCycles <= "010"; -- Z80N TEST n
+				elsif ISet = "10" and (IR = x"34" or IR = x"35" or IR = x"36") then
+					MCycles <= "011"; -- Z80N ADD HL/DE/BC, nn
+				else
+					MCycles <= MCycles_d;
+				end if;
 
 				if IMode /= "11" then
 					IStatus <= IMode;
@@ -669,7 +679,10 @@ begin
 						if JumpE = '1' then
 							PC <= unsigned(signed(PC) + signed(DI_Reg));
 							WZ <= std_logic_vector(signed(PC) + signed(DI_Reg));
-						elsif Inc_PC = '1' then
+						elsif Inc_PC = '1' or
+							(ISet = "10" and
+							 ((MCycle = "010" and (IR = x"27" or IR = x"34" or IR = x"35" or IR = x"36")) or
+							  (MCycle = "011" and (IR = x"34" or IR = x"35" or IR = x"36")))) then
 							PC <= PC + 1;
 						end if;
 						if BTR_r = '1' then
@@ -809,6 +822,26 @@ begin
 					F(Flag_P) <= not (DI_Reg(0) xor DI_Reg(1) xor DI_Reg(2) xor DI_Reg(3) xor
 						DI_Reg(4) xor DI_Reg(5) xor DI_Reg(6) xor DI_Reg(7));
 				end if;
+				if T_Res = '1' and ISet = "10" and MCycle = "010" then
+					if IR = x"27" then -- Z80N TEST n
+						z80n_test := ACC and DI_Reg;
+						F(Flag_S) <= z80n_test(7);
+						if z80n_test = x"00" then
+							F(Flag_Z) <= '1';
+						else
+							F(Flag_Z) <= '0';
+						end if;
+						F(Flag_Y) <= z80n_test(5);
+						F(Flag_H) <= '1';
+						F(Flag_X) <= z80n_test(3);
+						F(Flag_P) <= not (z80n_test(0) xor z80n_test(1) xor z80n_test(2) xor z80n_test(3) xor
+							z80n_test(4) xor z80n_test(5) xor z80n_test(6) xor z80n_test(7));
+						F(Flag_N) <= '0';
+						F(Flag_C) <= '0';
+					elsif IR = x"34" or IR = x"35" or IR = x"36" then
+						z80n_imm_lo <= DI_Reg;
+					end if;
+				end if;
 
 				if TState = 1 and Auto_Wait_t1 = '0' then
 					-- Keep D0 from M3 for RLD/RRD (Sorgelig)
@@ -921,11 +954,13 @@ begin
 	end process;
 
 	z80n_exec <= '1' when ISet = "10" and MCycle = "001" and TState = "011" else '0';
+	z80n_add16_exec <= '1' when ISet = "10" and MCycle = "011" and T_Res = '1' and
+	                            (IR = x"34" or IR = x"35" or IR = x"36") else '0';
 	z80n_bc   <= DOR(15 downto 0)  when Alternate = '0' else DOR(79 downto 64);
 	z80n_de   <= DOR(31 downto 16) when Alternate = '0' else DOR(95 downto 80);
 	z80n_hl   <= DOR(47 downto 32) when Alternate = '0' else DOR(111 downto 96);
 
-	process (z80n_exec, IR, z80n_bc, z80n_de, z80n_hl, ACC)
+	process (z80n_exec, z80n_add16_exec, IR, z80n_bc, z80n_de, z80n_hl, ACC, DI_Reg, z80n_imm_lo)
 		variable sh4      : std_logic_vector(3 downto 0);
 		variable sh_ge    : std_logic;
 		variable is_left  : std_logic;
@@ -1046,6 +1081,19 @@ begin
 				z80n_reg_val <= "010" & z80n_de(15 downto 14) & z80n_de(10 downto 8) &
 								z80n_de(13 downto 11) & z80n_de(7 downto 3);
 			when others =>
+			end case;
+		elsif z80n_add16_exec = '1' then
+			z80n_reg_we <= '1';
+			case IR is
+			when x"34" => -- ADD HL, nn
+				z80n_reg_sel <= "10";
+				z80n_reg_val <= std_logic_vector(unsigned(z80n_hl) + unsigned(DI_Reg & z80n_imm_lo));
+			when x"35" => -- ADD DE, nn
+				z80n_reg_sel <= "01";
+				z80n_reg_val <= std_logic_vector(unsigned(z80n_de) + unsigned(DI_Reg & z80n_imm_lo));
+			when others => -- x"36" ADD BC, nn
+				z80n_reg_sel <= "00";
+				z80n_reg_val <= std_logic_vector(unsigned(z80n_bc) + unsigned(DI_Reg & z80n_imm_lo));
 			end case;
 		end if;
 	end process;

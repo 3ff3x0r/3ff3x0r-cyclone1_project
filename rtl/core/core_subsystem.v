@@ -24,6 +24,7 @@ module core_subsystem #(
     input  wire        cfg_snap_boot,
     input  wire        cfg_divmmc_en,
     input  wire        nmi_trigger,
+    input  wire        divmmc_nmi_trigger,
     output reg         nmi_done,
     input  wire        ce_cpu,
     input  wire        ce_ula,
@@ -241,6 +242,7 @@ module core_subsystem #(
     reg nextreg_turbo_ovr;
     reg nextreg_turbo_val;
     reg nmi_armed;
+    reg divmmc_nmi_armed;
     reg nmi_push_seen;
     reg nmi_overlay;
     reg nmi_done_sent;
@@ -272,27 +274,29 @@ module core_subsystem #(
 
     always @(posedge clk_sys or negedge rst_n) begin
         if (!rst_n) begin
-            snap_overlay  <= 1'b0;
-            turbo_active  <= 1'b0;
-            nmi_armed     <= 1'b0;
-            nmi_push_seen <= 1'b0;
-            nmi_overlay   <= 1'b0;
-            nmi_done      <= 1'b0;
-            nmi_done_sent <= 1'b0;
+            snap_overlay     <= 1'b0;
+            turbo_active     <= 1'b0;
+            nmi_armed        <= 1'b0;
+            divmmc_nmi_armed <= 1'b0;
+            nmi_push_seen    <= 1'b0;
+            nmi_overlay      <= 1'b0;
+            nmi_done         <= 1'b0;
+            nmi_done_sent    <= 1'b0;
         end else begin
             if (!guest_reset_n || boot_overlay) begin
-                snap_overlay  <= cfg_valid && cfg_snap_boot;
-                nmi_armed     <= 1'b0;
-                nmi_push_seen <= 1'b0;
-                nmi_overlay   <= 1'b0;
-                nmi_done      <= 1'b0;
-                nmi_done_sent <= 1'b0;
+                snap_overlay     <= cfg_valid && cfg_snap_boot;
+                nmi_armed        <= 1'b0;
+                divmmc_nmi_armed <= 1'b0;
+                nmi_push_seen    <= 1'b0;
+                nmi_overlay      <= 1'b0;
+                nmi_done         <= 1'b0;
+                nmi_done_sent    <= 1'b0;
             end else begin
                 if (snap_overlay && live_response && (addr == 16'h00fd))
                     snap_overlay <= 1'b0;
 
                 nmi_done <= 1'b0;
-                if (nmi_trigger && guest_on && !snap_overlay && !nmi_overlay && !nmi_armed) begin
+                if (nmi_trigger && guest_on && !snap_overlay && !nmi_overlay && !nmi_armed && !divmmc_nmi_armed) begin
                     nmi_armed     <= 1'b1;
                     nmi_push_seen <= 1'b0;
                 end else if (nmi_enter) begin
@@ -301,6 +305,12 @@ module core_subsystem #(
                     nmi_overlay   <= 1'b1;
                 end else if (nmi_armed && mem_write) begin
                     nmi_push_seen <= 1'b1;
+                end
+
+                if (divmmc_nmi_trigger && guest_on && divmmc_en_r && !snap_overlay && !nmi_overlay && !nmi_armed && !divmmc_nmi_armed) begin
+                    divmmc_nmi_armed <= 1'b1;
+                end else if (divmmc_nmi_armed && guest_on && !m1_n && (addr == 16'h0066)) begin
+                    divmmc_nmi_armed <= 1'b0;
                 end
 
                 if (nmi_overlay && !nmi_done_sent && live_response && (addr == 16'h00fe)) begin
@@ -526,7 +536,7 @@ module core_subsystem #(
         .advance(cpu_ce_p || cpu_ce_n), .phase_pos(pos_phase),
         .phase_ready(phase_ready), .phase_pending(phase_pending),
         .int_n(boot_overlay || snap_overlay || nmi_overlay || ula_int_n),
-        .nmi_n(!nmi_armed), .im_mode(cpu_im_mode),
+        .nmi_n(!(nmi_armed || divmmc_nmi_armed)), .im_mode(cpu_im_mode),
         .m1_n(m1_n), .mreq_n(mreq_n),
         .iorq_n(iorq_n), .rd_n(rd_n), .wr_n(wr_n), .rfsh_n(rfsh_n), .addr(addr),
         .data_in(cpu_DI), .data_out(cpu_DO), .read_on_neg(read_on_neg),
@@ -577,7 +587,7 @@ module core_subsystem #(
                 8'h07:   nextreg_rdata_c = {2'b00, eff_turbo_cfg, 1'b0, 2'b00, eff_turbo_cfg, 1'b0};
                 8'h08:   nextreg_rdata_c = {2'b00, nextreg_ay_acb, 1'b0, nextreg_dac_en, 1'b0, nextreg_turbosound_en, 1'b0};
                 8'h0a:   nextreg_rdata_c = {3'b000, divmmc_en_r, 4'b0000};
-                8'h0e:   nextreg_rdata_c = 8'h07; // Core Sub-version: v0.7.0
+                8'h0e:   nextreg_rdata_c = 8'h08; // Core Sub-version: v0.8.0
                 8'h43:   nextreg_rdata_c = {7'd0, ulaplus_en};
                 default: nextreg_rdata_c = 8'h00;
             endcase

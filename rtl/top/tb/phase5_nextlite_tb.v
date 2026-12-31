@@ -193,6 +193,31 @@ module phase5_nextlite_tb;
         gemit(8'hed); gemit(8'h95);
         gemit(8'h32); gemit(8'h0e); gemit(8'h40);
 
+        // TEST n (ED 27): A=0x5A, TEST 0x0F -> A stays 0x5A (4016h), Z=0; TEST 0xA0 -> Z=1
+        gemit(8'h3e); gemit(8'h5a);
+        gemit(8'hed); gemit(8'h27); gemit(8'h0f); // 5A & 0F = 0A (NZ)
+        gemit(8'h32); gemit(8'h16); gemit(8'h40); // A must still be 5A
+        gemit(8'hed); gemit(8'h27); gemit(8'ha5); // 5A & A5 = 00 (Z=1)
+        gemit(8'h3e); gemit(8'h00);
+        gemit(8'h20); gemit(8'h02); // JR NZ, +2 (should not jump)
+        gemit(8'h3e); gemit(8'h99); // LD A, 99h (taken when Z=1)
+        gemit(8'h32); gemit(8'h17); gemit(8'h40);
+
+        // ADD HL, nn (ED 34): HL=1000h + 0234h = 1234h -> 4018h..4019h
+        gemit(8'h21); gemit(8'h00); gemit(8'h10);
+        gemit(8'hed); gemit(8'h34); gemit(8'h34); gemit(8'h02);
+        gemit(8'h22); gemit(8'h18); gemit(8'h40);
+
+        // ADD DE, nn (ED 35): DE=2000h + 0456h = 2456h -> 401Ah..401Bh
+        gemit(8'h11); gemit(8'h00); gemit(8'h20);
+        gemit(8'hed); gemit(8'h35); gemit(8'h56); gemit(8'h04);
+        gemit(8'hed); gemit(8'h53); gemit(8'h1a); gemit(8'h40);
+
+        // ADD BC, nn (ED 36): BC=3000h + 0678h = 3678h -> 401Ch..401Dh
+        gemit(8'h01); gemit(8'h00); gemit(8'h30);
+        gemit(8'hed); gemit(8'h36); gemit(8'h78); gemit(8'h06);
+        gemit(8'hed); gemit(8'h43); gemit(8'h1c); gemit(8'h40);
+
         // --- 2. NextREG (243Bh / 253Bh) ---
         // Read NextREG 00h (0Ah) -> 4010h, 01h (30h) -> 4011h, 0Eh (06h) -> 4012h
         gemit(8'h01); gemit(8'h3b); gemit(8'h24); // LD BC, 243Bh
@@ -267,10 +292,18 @@ module phase5_nextlite_tb;
         check_ram(16'h400e, 8'h20, "Z80N SETAE");
         check_ram(16'h4010, 8'h0a, "NextREG 00h ID");
         check_ram(16'h4011, 8'h30, "NextREG 01h VER");
-        check_ram(16'h4012, 8'h07, "NextREG 0Eh SUB");
+        check_ram(16'h4012, 8'h08, "NextREG 0Eh SUB");
         check_ram(16'h4013, 8'h01, "NextREG 43h->ULA+");
         check_ram(16'h4014, 8'haa, "TurboSound AY1 R0");
         check_ram(16'h4015, 8'h55, "TurboSound AY0 R0");
+        check_ram(16'h4016, 8'h5a, "Z80N TEST A intact");
+        check_ram(16'h4017, 8'h99, "Z80N TEST Z flag");
+        check_ram(16'h4018, 8'h34, "Z80N ADD HL,nn L");
+        check_ram(16'h4019, 8'h12, "Z80N ADD HL,nn H");
+        check_ram(16'h401a, 8'h56, "Z80N ADD DE,nn L");
+        check_ram(16'h401b, 8'h24, "Z80N ADD DE,nn H");
+        check_ram(16'h401c, 8'h78, "Z80N ADD BC,nn L");
+        check_ram(16'h401d, 8'h36, "Z80N ADD BC,nn H");
         if (max_dac_l < 6'd30) begin
             $display("FAIL SpecDrum DAC: expected audio_l >= 30, got %0d", max_dac_l);
             errors = errors + 1;
@@ -280,7 +313,7 @@ module phase5_nextlite_tb;
             $display("FAIL phase5_nextlite_tb (%0d errors)", errors);
             $finish_and_return(1);
         end
-        $display("PASS phase5_nextlite_tb (Z80N 14 opcodes + NextREG 243B/253Bh + TurboSound 2xAY + SpecDrum DAC audio_l=%0d)", max_dac_l);
+        $display("PASS phase5_nextlite_tb (Z80N 18 opcodes + NextREG 243B/253Bh + TurboSound 2xAY + SpecDrum DAC audio_l=%0d)", max_dac_l);
         $finish;
     end
 endmodule
