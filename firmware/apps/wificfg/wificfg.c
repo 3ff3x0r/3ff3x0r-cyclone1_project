@@ -74,8 +74,10 @@ static void uart_flush_rx(void) {
 }
 
 /* Baud table for 28.63636 MHz UART base clock (85.90908 MHz / 3) */
-static const uint16_t baud_presc[5] = { 249u, 497u, 746u, 1491u, 2983u };
-static const char *const baud_names[5] = { "115200", "57600", "38400", "19200", "9600" };
+static const uint16_t baud_presc[7] = { 249u, 124u, 33u, 497u, 746u, 1491u, 2983u };
+static const char *const baud_names[7] = {
+    "115200", "230400", "859372 (UNAPI)", "57600", "38400", "19200", "9600"
+};
 static uint8_t baud_idx = 0;
 
 /* Log window: 12 lines x 28 chars (rows 5..16, cols 2..29) */
@@ -110,12 +112,20 @@ static void log_newline(void) {
 }
 
 static void log_append_char(uint8_t c) {
+    static const char hex[] = "0123456789ABCDEF";
     if (c == '\r') return;
     if (c == '\n') {
         log_newline();
         return;
     }
-    if (c < 32u || c > 126u) return;
+    if (c < 32u || c > 126u) {
+        if (log_col + 3u > LOG_COLS) log_newline();
+        log_lines[log_row][log_col++] = '<';
+        log_lines[log_row][log_col++] = hex[c >> 4];
+        log_lines[log_row][log_col++] = hex[c & 0x0fu];
+        log_lines[log_row][log_col] = 0;
+        return;
+    }
     if (log_col >= LOG_COLS) log_newline();
     log_lines[log_row][log_col++] = (char)c;
     log_lines[log_row][log_col] = 0;
@@ -167,17 +177,79 @@ static void run_at_cmd(const char *heading, const char *cmd, uint16_t wait_loops
     key();
 }
 
+/* Full ASCII text key reader: unshifted = lowercase, Caps Shift = UPPERCASE,
+ * Sym Shift = standard Spectrum punctuation/symbols (for Wi-Fi SSID/password). */
+static byte poll_text_key(void) {
+    static const char lower_map[41] = "_zxcvasdfgqwert1234509876poiuy\005lkjh _mnb";
+    static const char upper_map[41] = "_ZXCVASDFGQWERT1234509876POIUY\005LKJH _MNB";
+    static const char sym_map[41]   = "_:?/^~|\\{}<=><>!@#$%_)(&'\" ;\"[\005=+-^ _.,*";
+    byte rows[8];
+    rows[0] = keys0; rows[1] = keys1; rows[2] = keys2; rows[3] = keys3;
+    rows[4] = keys4; rows[5] = keys5; rows[6] = keys6; rows[7] = keys7;
+    byte caps = rows[0] & 1u;
+    byte sym  = rows[7] & 2u;
+    if (caps && (rows[7] & 1u)) return BACK;
+    if (caps && (rows[4] & 1u)) return DEL;
+    if (rows[6] & 1u) return OK;
+    rows[0] &= 30u;
+    rows[7] &= 29u;
+    for (byte r = 0; r < 8u; ++r) {
+        if (!rows[r]) continue;
+        for (byte b = 0; b < 5u; ++b) {
+            if (rows[r] & (1u << b)) {
+                byte idx = (byte)(r * 5u + b);
+                if (sym) {
+                    if (idx == 15u) return '!';
+                    if (idx == 16u) return '@';
+                    if (idx == 17u) return '#';
+                    if (idx == 18u) return '$';
+                    if (idx == 19u) return '%';
+                    if (idx == 20u) return '_';
+                    if (idx == 21u) return ')';
+                    if (idx == 22u) return '(';
+                    if (idx == 23u) return '\'';
+                    if (idx == 24u) return '&';
+                    if (idx == 25u) return '"';
+                    if (idx == 26u) return ';';
+                    if (idx == 27u) return ':';
+                    if (idx == 31u) return '=';
+                    if (idx == 32u) return '+';
+                    if (idx == 33u) return '-';
+                    if (idx == 37u) return '.';
+                    if (idx == 38u) return ',';
+                    if (idx == 39u) return '*';
+                    if (idx == 4u)  return '/';
+                    if (idx == 2u)  return '?';
+                    return sym_map[idx];
+                }
+                return (byte)(caps ? upper_map[idx] : lower_map[idx]);
+            }
+        }
+    }
+    return 0;
+}
+
+static byte read_text_key(void) {
+    byte k;
+    while (poll_text_key()) {}
+    for (volatile word d = 0; d < 1800u; ++d) {}
+    do { k = poll_text_key(); } while (!k);
+    for (volatile word d = 0; d < 1800u; ++d) {}
+    return k;
+}
+
 static uint8_t prompt_text(const char *heading, const char *label, char *buf, uint8_t max_len) {
     uint8_t len = (uint8_t)strlen(buf);
     for (;;) {
         title(heading);
         text(2, 4, ICE, label);
         line(6, SELECT, buf);
-        text(2, 9, DIM, "Type text, Del erase");
-        text(2, 10, DIM, "Enter confirm, Esc cancel");
+        text(2, 9, DIM, "a-z, Shift=A-Z, Sym=punct");
+        text(2, 10, DIM, "Del erase, Enter OK, Esc");
+        text(2, 12, GOLD, "Note: ESP-01 is 2.4 GHz only");
         footer("Enter OK   Esc cancel");
 
-        byte k = key();
+        byte k = read_text_key();
         if (k == BACK) return 0;
         if (k == OK) {
             buf[len] = 0;
@@ -255,8 +327,8 @@ static void mini_terminal(void) {
         if (dirty) log_redraw();
 
         /* Non-blocking keyboard poll (check if any key pressed via keys0..7) */
-        if ((keys0 | keys1 | keys2 | keys3 | keys4 | keys5 | keys6 | keys7) != 0) {
-            byte k = key();
+        if (poll_text_key() != 0) {
+            byte k = read_text_key();
             if (k == BACK) return;
             if (k == OK) {
                 log_append_str("> ");
@@ -313,7 +385,7 @@ void main(void) {
         if (sel == CHOOSE_F8) continue;
 
         if (sel == 0) {
-            baud_idx = (uint8_t)((baud_idx + 1u) % 5u);
+            baud_idx = (uint8_t)((baud_idx + 1u) % 7u);
             uart_set_prescaler(baud_presc[baud_idx]);
         } else if (sel == 1) {
             run_at_cmd("Probe ESP-01", "AT", 25000u);
