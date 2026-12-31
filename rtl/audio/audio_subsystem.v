@@ -79,13 +79,17 @@ module audio_subsystem (
     wire [9:0] ay_sum_r = {1'b0, ay0_r} + {1'b0, ay1_r};
     wire unused_ay_lsb = &{ay_sum_l[3:0], ay_sum_r[3:0], dac_sample[2:0]};
 
+    // Pipeline the dual-AY stereo sum before mixing with beeper/tape/DAC
+    // so the 85.9 MHz audio path stays well inside a single clock period.
+    reg [5:0] ay_mix_l_r, ay_mix_r_r;
+
     wire tape_mon = tap_ear_valid && tap_ear_bit;
     wire [4:0] dac_contrib = (dac_active && cfg_dac_en) ? dac_sample[7:3] : 5'd0;
-    wire [7:0] mix_l = {2'b00, ay_sum_l[9:4]} +
+    wire [7:0] mix_l = {2'b00, ay_mix_l_r} +
                        (beeper_bit ? 8'd32 : 8'd0) +
                        (tape_mon   ? 8'd16 : 8'd0) +
                        {3'd0, dac_contrib};
-    wire [7:0] mix_r = {2'b00, ay_sum_r[9:4]} +
+    wire [7:0] mix_r = {2'b00, ay_mix_r_r} +
                        (beeper_bit ? 8'd32 : 8'd0) +
                        (tape_mon   ? 8'd16 : 8'd0) +
                        {3'd0, dac_contrib};
@@ -113,6 +117,8 @@ module audio_subsystem (
             ay_rdata    <= 8'hff;
             dac_active  <= 1'b0;
             dac_sample  <= 8'd0;
+            ay_mix_l_r  <= 6'd0;
+            ay_mix_r_r  <= 6'd0;
             sat_l_r     <= 6'd0;
             sat_r_r     <= 6'd0;
             audio_l     <= 6'd0;
@@ -123,6 +129,8 @@ module audio_subsystem (
             ay_rdata    <= 8'hff;
             dac_active  <= 1'b0;
             dac_sample  <= 8'd0;
+            ay_mix_l_r  <= 6'd0;
+            ay_mix_r_r  <= 6'd0;
             sat_l_r     <= 6'd0;
             sat_r_r     <= 6'd0;
             audio_l     <= 6'd0;
@@ -136,6 +144,8 @@ module audio_subsystem (
                 dac_active <= 1'b1;
                 dac_sample <= dac_wdata;
             end
+            ay_mix_l_r <= ay_sum_l[9:4];
+            ay_mix_r_r <= ay_sum_r[9:4];
             sat_l_r <= (|mix_l[7:6]) ? 6'd63 : mix_l[5:0];
             sat_r_r <= (|mix_r[7:6]) ? 6'd63 : mix_r[5:0];
             audio_l <= mic_record ? {6{mic_bit}} : scale_vol(sat_l_r, cfg_volume);

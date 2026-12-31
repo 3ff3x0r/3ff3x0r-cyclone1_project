@@ -110,6 +110,7 @@ module spectrum_ula (
     wire [8:0] next_ula_y = last_x ? (last_y ? 9'd0 : ula_y + 9'd1) : ula_y;
     wire [8:0] next_row = next_ula_y - picture_y;
     wire [9:0] next_bus_x = next_ula_x - bus_start_x;
+    wire [9:0] next_draw_x = next_ula_x - picture_x;
     // Prefetch each pair of cells eight pixels before it is drawn. The
     // externally visible bus phase is independent of the mirror read.
     wire [9:0] request_x = draw_x + 10'd8;
@@ -131,14 +132,16 @@ module spectrum_ula (
     reg cpu_bus_sample_valid;
     reg float_active_r;
     reg [2:0] bus_x_lo;
-    wire [7:0] attr = draw_x[3] ? active_attr_odd : active_attr_even;
-    wire ink = pixel_pair[~draw_x[3:0]] ^ (!ulaplus_en && attr[7] && flash_phase);
+    reg in_picture_r;
+    reg [3:0] draw_x_lo;
+    wire [7:0] attr = draw_x_lo[3] ? active_attr_odd : active_attr_even;
+    wire ink = pixel_pair[~draw_x_lo] ^ (!ulaplus_en && attr[7] && flash_phase);
     wire float_active = float_active_r;
     wire [7:0] video_bus = bus_x_lo[2] ?
                            (bus_x_lo[1] ? active_attr_odd : pixel_pair[7:0]) :
                            (bus_x_lo[1] ? active_attr_even : pixel_pair[15:8]);
     wire video_transfer = ula_px_ce && float_active && !bus_x_lo[0];
-    wire in_picture = picture_line && draw_x < 10'd256;
+    wire in_picture = in_picture_r;
     assign ula_color = ula_blank ? 4'd0 :
                        in_picture ?
                            {attr[6], ink ? attr[2:0] : attr[5:3]} : {1'b0, border};
@@ -175,6 +178,8 @@ module spectrum_ula (
             cpu_bus_sample_valid <= 1'b0;
             float_active_r <= 1'b0;
             bus_x_lo <= 3'd0;
+            in_picture_r <= 1'b0;
+            draw_x_lo <= 4'd0;
         end else if (!run) begin
             running <= 1'b0;
             ula_x <= 10'd0;
@@ -213,6 +218,8 @@ module spectrum_ula (
                 ula_y <= next_ula_y;
                 float_active_r <= (next_row < 9'd192) && (next_bus_x < 10'd256) && !next_bus_x[3];
                 bus_x_lo <= next_bus_x[2:0];
+                in_picture_r <= (next_row < 9'd192) && (next_draw_x < 10'd256);
+                draw_x_lo <= next_draw_x[3:0];
                 if (last_x && last_y) begin
                     flash_count <= flash_count + 4'd1;
                     if (&flash_count)
