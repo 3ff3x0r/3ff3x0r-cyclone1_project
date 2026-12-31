@@ -29,29 +29,38 @@ module screen_mirror (
     wire forward_write = mirror_read && mirror_write
         && (screen_rd_bank7 == write_bank7)
         && ({1'b0, screen_rd_offset} == write_addr[13:0]);
-    reg       read_sampled;
-    reg       forwarded;
-    reg [7:0] forwarded_data;
+    reg       read_sampled, read_sampled_d2;
+    reg       forwarded, forwarded_d2;
+    reg [7:0] forwarded_data, forwarded_data_d2;
     always @(posedge clk_sys or negedge rst_n) begin
         if (!rst_n) begin
-            read_sampled <= 1'b0;
+            read_sampled    <= 1'b0;
+            read_sampled_d2 <= 1'b0;
             screen_rd_valid <= 1'b0;
-            forwarded <= 1'b0;
+            forwarded       <= 1'b0;
+            forwarded_d2    <= 1'b0;
         end else begin
-            read_sampled <= mirror_read;
-            screen_rd_valid <= read_sampled;
-            forwarded <= forward_write;
+            read_sampled    <= mirror_read;
+            read_sampled_d2 <= read_sampled;
+            screen_rd_valid <= read_sampled_d2;
+            forwarded       <= forward_write;
+            forwarded_d2    <= forwarded;
         end
     end
 
     // The collision flag qualifies this sample on the read response edge.
-    always @(posedge clk_sys)
-        forwarded_data <= write_data;
+    always @(posedge clk_sys) begin
+        forwarded_data    <= write_data;
+        forwarded_data_d2 <= forwarded_data;
+    end
 
     reg [4:0] read_block;
-    always @(posedge clk_sys)
+    reg [1:0] read_grp_d2;
+    always @(posedge clk_sys) begin
         if (mirror_read)
             read_block <= read_page[5:1];
+        read_grp_d2 <= read_block[4:3];
+    end
 
     wire [27*8-1:0] block_data;
     genvar block_number;
@@ -75,8 +84,32 @@ module screen_mirror (
         end
     endgenerate
 
-    // Sample the selected byte after the M4K mux. Valid and the collision
+    // Two-stage 4-group pipelined M4K read mux (8+8+8+3 blocks -> 4x8 FFs -> 4:1)
+    // so the 27-M4K read path closes comfortably at 85.9 MHz on Cyclone I.
+    reg [7:0] grp0_data, grp1_data, grp2_data, grp3_data;
+    always @(posedge clk_sys) begin
+        grp0_data <= block_data[{2'd0, read_block[2:0]}*8 +: 8];
+        grp1_data <= block_data[{2'd1, read_block[2:0]}*8 +: 8];
+        grp2_data <= block_data[{2'd2, read_block[2:0]}*8 +: 8];
+        case (read_block[1:0])
+            2'd0:    grp3_data <= block_data[24*8 +: 8];
+            2'd1:    grp3_data <= block_data[25*8 +: 8];
+            default: grp3_data <= block_data[26*8 +: 8];
+        endcase
+    end
+
+    reg [7:0] mux_data;
+    always @* begin
+        case (read_grp_d2)
+            2'd0:    mux_data = grp0_data;
+            2'd1:    mux_data = grp1_data;
+            2'd2:    mux_data = grp2_data;
+            default: mux_data = grp3_data;
+        endcase
+    end
+
+    // Sample the selected byte after the 2-stage M4K mux. Valid and the collision
     // bypass refer to the same request, including back-to-back reads.
     always @(posedge clk_sys)
-        screen_rd_data <= forwarded ? forwarded_data : block_data[read_block*8 +: 8];
+        screen_rd_data <= forwarded_d2 ? forwarded_data_d2 : mux_data;
 endmodule
