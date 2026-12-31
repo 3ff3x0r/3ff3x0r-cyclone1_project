@@ -440,10 +440,16 @@ module core_subsystem #(
     end
 
     wire bus_contended;
+    reg  bus_contended_r;
+    reg  io_ula_mode_r;
     wire [2:0] raster_delay;
     wire [7:0] floating_bus, asic_bus, io_rdata;
     reg  [7:0] io_rdata_r;
-    always @(posedge clk_sys) io_rdata_r <= io_rdata;
+    always @(posedge clk_sys) begin
+        io_rdata_r      <= io_rdata;
+        bus_contended_r <= bus_contended;
+        io_ula_mode_r   <= (ula_contend_id == 3'd1 || ula_contend_id == 3'd2 || is_tk);
+    end
     reg [2:0] delay_now, delay_prev;
     reg [2:0] mem_wait, io_wait, io_stage;
     reg mem_checked, io_resume, cpu_high;
@@ -464,14 +470,13 @@ module core_subsystem #(
     // For memory, the address/strobe identify T1 before the next positive
     // edge. For I/O, IORQ starts at T2 and the saved T1 slot is still available.
     wire mem_delay = !turbo_active && memory_cycle && (mem_wait != 3'd0 ||
-                     (!mem_checked && bus_contended && delay_now != 3'd0));
-    wire io_ula_enabled = guest_on && !turbo_active &&
-                          (ula_contend_id == 3'd1 || ula_contend_id == 3'd2 || is_tk);
+                     (!mem_checked && bus_contended_r && delay_now != 3'd0));
+    wire io_ula_enabled = guest_on && !turbo_active && io_ula_mode_r;
     wire delay_prev_nz = delay_prev != 3'd0;
     wire delay_now_nz = delay_now != 3'd0;
-    wire io_early = io_stage == 3'd0 && bus_contended && delay_prev_nz;
+    wire io_early = io_stage == 3'd0 && bus_contended_r && delay_prev_nz;
     wire io_late = io_stage < 3'd4 &&
-                   (io_stage < 3'd2 ? (!addr[0] || bus_contended) : (addr[0] && bus_contended));
+                   (io_stage < 3'd2 ? (!addr[0] || bus_contended_r) : (addr[0] && bus_contended_r));
     wire io_wait_needed = io_early || (io_late && delay_now_nz);
     wire [2:0] new_io_wait = io_early ? delay_prev : io_late ? delay_now : 3'd0;
     wire io_delay = io_cycle && io_ula_enabled &&
@@ -545,7 +550,7 @@ module core_subsystem #(
             end else if (pos_phase) begin
                 if (mem_wait != 3'd0)
                     mem_wait <= mem_wait - 3'd1;
-                else if (!mem_checked && bus_contended && delay_now != 3'd0)
+                else if (!mem_checked && bus_contended_r && delay_now != 3'd0)
                     mem_wait <= delay_now - 3'd1;
                 mem_checked <= 1'b1;
             end
@@ -722,7 +727,7 @@ module core_subsystem #(
         .ula_blank(ula_blank), .int_n(ula_int_n), .ula_bus_valid(ula_bus_valid),
         .ula_bus_is_ram(ula_bus_is_ram), .ula_bus_ram_bank(ula_bus_ram_bank),
         .ula_contend_id(ula_contend_id), .bus_contended(bus_contended), .raster_delay(raster_delay),
-        .contended_transfer(is_plus3 && bus_contended &&
+        .contended_transfer(is_plus3 && bus_contended_r &&
                             ((mem_read_due && cpu_ce_p) || (mem_write_due && mem_ce_n))),
         .transfer_data(mem_write ? cpu_DO : (response_available ? cpu_mem_rdata : read_data)),
         .floating_bus(floating_bus),
