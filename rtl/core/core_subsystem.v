@@ -565,21 +565,30 @@ module core_subsystem #(
     wire decoded_ay_req;
     wire [1:0] decoded_ay_op;
     reg ay_pending;
+    wire decoded_uart_req, decoded_uart_we;
+    reg uart_req_r, uart_we_r;
 
     // Isolate CPU port decode from the AY register and envelope enables.
     // I/O completes on a negative phase, leaving a fabric cycle to deliver
     // the command before the next possible PSG tick. Readback stays live.
     always @(posedge clk_sys or negedge rst_n) begin
-        if (!rst_n)
+        if (!rst_n) begin
             ay_pending <= 1'b0;
-        else
+            uart_req_r <= 1'b0;
+            uart_we_r  <= 1'b0;
+        end else begin
             ay_pending <= guest_run && decoded_ay_req;
+            uart_req_r <= guest_run && decoded_uart_req;
+            uart_we_r  <= decoded_uart_we;
+        end
     end
     always @(posedge clk_sys) begin
         ay_op <= decoded_ay_op;
         ay_wdata <= cpu_DO;
     end
     assign ay_req = ay_pending && guest_run;
+    assign uart_req = uart_req_r && guest_run;
+    assign uart_we  = uart_we_r;
 
     spectrum_io io (
         .clk_sys(clk_sys), .rst_n(rst_n), .run(guest_run), .addr(addr), .wdata(cpu_DO[4:0]),
@@ -594,7 +603,7 @@ module core_subsystem #(
         .plus3_disk(is_plus3 && cfg_disk_kind == 2'd1),
         .beta_active(beta_io_active), .disk_req(disk_req), .disk_we(disk_we), .disk_reg(disk_reg),
         .disk_rdata(disk_rdata),
-        .uart_req(uart_req), .uart_we(uart_we), .uart_reg(uart_reg), .uart_rdata(uart_rdata),
+        .uart_req(decoded_uart_req), .uart_we(decoded_uart_we), .uart_reg(uart_reg), .uart_rdata(uart_rdata),
         .ulaplus_reg_we(ulaplus_reg_we), .ulaplus_data_we(ulaplus_data_we),
         .ulaplus_rdata(ulaplus_rdata),
         .rdata(io_rdata)

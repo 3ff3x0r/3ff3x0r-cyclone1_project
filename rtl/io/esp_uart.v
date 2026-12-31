@@ -82,12 +82,10 @@ module esp_uart #(
     reg [3:0]  tx_bits_rem;
     reg [8:0]  tx_shift; // {stop_bit(1), data[7:0]}
 
-    wire [8:0] rx_rd_addr = rx_pop ? (rx_rd_ptr + 9'd1) : rx_rd_ptr;
-
     always @(posedge clk_sys) begin
         if (rx_wr_pulse && !rx_full)
             rx_fifo[rx_wr_ptr] <= rx_wr_data;
-        rx_q <= rx_fifo[rx_rd_addr];
+        rx_q <= rx_fifo[rx_rd_ptr];
     end
 
     always @(posedge clk_sys or negedge rst_n) begin
@@ -114,9 +112,10 @@ module esp_uart #(
             div3 <= ce_28m ? 2'd0 : (div3 + 2'd1);
             rx_wr_pulse <= 1'b0;
 
-            // RX FIFO pointer & count maintenance
-            rx_prime <= (rx_wr_pulse && !rx_full) &&
-                        ((rx_count == 10'd0) || (rx_count == 10'd1 && rx_pop));
+            // RX FIFO pointer & count maintenance.
+            // rx_fifo reads the registered rx_rd_ptr directly (short M4K path),
+            // so assert rx_prime for 1 clk_sys cycle after a pop or empty write.
+            rx_prime <= rx_pop || ((rx_wr_pulse && !rx_full) && (rx_count == 10'd0));
             if (rx_wr_pulse && !rx_full)
                 rx_wr_ptr <= rx_wr_ptr + 9'd1;
             if (rx_pop)

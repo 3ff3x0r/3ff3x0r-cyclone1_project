@@ -49,6 +49,7 @@ module esp_uart_tb;
             @(posedge clk);
             #1;
             req = 1'b0;
+            @(posedge clk);
         end
     endtask
 
