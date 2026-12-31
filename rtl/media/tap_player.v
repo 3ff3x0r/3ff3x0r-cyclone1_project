@@ -81,9 +81,9 @@ module tap_player (
     // With the high length byte buffered, read_offset points just beyond it.
     wire [20:0] block_end = {1'b0, read_offset} + {5'd0, block_length};
 
-    assign tap_rd_req = read_offered && transport_enabled && !tap_rewind;
+    assign tap_rd_req = read_offered;
     assign tap_rd_offset = {12'd0, read_offset};
-    assign tap_idle = !tap_rd_req && !read_pending;
+    assign tap_idle = !read_offered && !read_pending;
     assign tap_playing = transport_enabled && play_requested && (phase != FINISHED);
     assign tap_ear_valid = tap_playing && (phase != START);
 
@@ -132,12 +132,15 @@ module tap_player (
             byte_valid       <= 1'b0;
             prefetched_byte  <= 8'd0;
         end else begin
-            if (!transport_enabled || restart) begin
+            if (tap_rd_req && tap_rd_accept) begin
                 read_offered <= 1'b0;
-            end else if (tap_rd_req && tap_rd_accept) begin
-                read_offered <= 1'b0;
-                read_offset  <= read_offset + 20'd1;
                 read_pending <= 1'b1;
+                if (!transport_enabled || restart)
+                    discard_response <= 1'b1;
+                else
+                    read_offset <= read_offset + 20'd1;
+            end else if (!transport_enabled || restart) begin
+                read_offered <= 1'b0;
             end else if (run && !read_pending && !byte_valid &&
                          (header_state != NO_BLOCK) && (read_offset < file_length)) begin
                 read_offered <= 1'b1;
