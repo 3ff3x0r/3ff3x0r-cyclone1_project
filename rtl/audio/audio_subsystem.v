@@ -38,11 +38,12 @@ module audio_subsystem (
     wire [7:0] psg1_a, psg1_b, psg1_c;
     wire [3:0] ay1_dbg_sel_unused;
     wire unused_ay1_dbg = &{1'b0, ay1_dbg_sel_unused};
+    reg        ce_psg_r;
 
     ay_3_8912 psg (
         .clk_sys(clk_sys), .rst_n(rst_n), .guest_reset_n(guest_reset_n),
         .cfg_psg_enable(cfg_psg_enable),
-        .ce_psg(ce_psg), .ay_req(ay0_req), .ay_op(ay_op), .ay_wdata(ay_wdata),
+        .ce_psg(ce_psg_r), .ay_req(ay0_req), .ay_op(ay_op), .ay_wdata(ay_wdata),
         .ay_rdata(ay0_rdata), .psg_a(psg_a), .psg_b(psg_b), .psg_c(psg_c),
         .ay_dbg_sel(ay_dbg_sel)
     );
@@ -50,7 +51,7 @@ module audio_subsystem (
     ay_3_8912 psg1 (
         .clk_sys(clk_sys), .rst_n(rst_n), .guest_reset_n(guest_reset_n),
         .cfg_psg_enable(cfg_psg_enable && cfg_turbosound_en),
-        .ce_psg(ce_psg), .ay_req(ay1_req), .ay_op(ay_op), .ay_wdata(ay_wdata),
+        .ce_psg(ce_psg_r), .ay_req(ay1_req), .ay_op(ay_op), .ay_wdata(ay_wdata),
         .ay_rdata(ay1_rdata), .psg_a(psg1_a), .psg_b(psg1_b), .psg_c(psg1_c),
         .ay_dbg_sel(ay1_dbg_sel_unused)
     );
@@ -107,6 +108,7 @@ module audio_subsystem (
     reg [5:0] sat_l_r, sat_r_r;
     always @(posedge clk_sys or negedge rst_n) begin
         if (!rst_n) begin
+            ce_psg_r    <= 1'b0;
             ay_chip_sel <= 1'b0;
             ay_rdata    <= 8'hff;
             dac_active  <= 1'b0;
@@ -116,6 +118,7 @@ module audio_subsystem (
             audio_l     <= 6'd0;
             audio_r     <= 6'd0;
         end else if (!guest_reset_n) begin
+            ce_psg_r    <= 1'b0;
             ay_chip_sel <= 1'b0;
             ay_rdata    <= 8'hff;
             dac_active  <= 1'b0;
@@ -125,6 +128,7 @@ module audio_subsystem (
             audio_l     <= 6'd0;
             audio_r     <= 6'd0;
         end else begin
+            ce_psg_r <= ce_psg;
             ay_rdata <= ay_rdata_mux;
             if (ts_chip_cmd)
                 ay_chip_sel <= !ay_wdata[0] && cfg_turbosound_en;

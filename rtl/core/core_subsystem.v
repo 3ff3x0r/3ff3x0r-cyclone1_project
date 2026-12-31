@@ -354,6 +354,8 @@ module core_subsystem #(
     wire bus_contended;
     wire [2:0] raster_delay;
     wire [7:0] floating_bus, asic_bus, io_rdata;
+    reg  [7:0] io_rdata_r;
+    always @(posedge clk_sys) io_rdata_r <= io_rdata;
     reg [2:0] delay_now, delay_prev;
     reg [2:0] mem_wait, io_wait, io_stage;
     reg mem_checked, io_resume, cpu_high;
@@ -486,7 +488,7 @@ module core_subsystem #(
     assign cpu_DI = ~(({8{live_data}} & ~cpu_mem_rdata) |
                       ({8{saved_data}} & ~read_data) |
                       ({8{float_data}} & ~floating_bus) |
-                      ({8{port_data}} & ~io_rdata));
+                      ({8{port_data}} & ~io_rdata_r));
 
     cpu_clock_bridge cpu_bridge (
         .clk_sys(clk_sys), .clk_cpu(clk_cpu), .rst_n(rst_n), .run(cpu_on),
