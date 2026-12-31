@@ -530,6 +530,7 @@ static uint8_t commit_and_launch(const SlotHeader *hdr, uint8_t need_rom_stage) 
                                   (cur_state.input_map << 3) |
                                   (cur_state.joy1_b << 1));
     joy2_b_port = (uint8_t)(((cur_state.vol_preset & 3u) << 6) |
+                            (cur_state.divmmc_en ? 0x20u : 0) |
                             0x10u | /* snap_boot = 1 */
                             (cur_state.turbo_mode ? 0x04u : 0) |
                             (cur_state.joy2_b & 3u));

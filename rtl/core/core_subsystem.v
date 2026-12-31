@@ -22,6 +22,7 @@ module core_subsystem #(
     input  wire        cfg_turbo,
     input  wire        tap_playing,
     input  wire        cfg_snap_boot,
+    input  wire        cfg_divmmc_en,
     input  wire        nmi_trigger,
     output reg         nmi_done,
     input  wire        ce_cpu,
@@ -100,7 +101,13 @@ module core_subsystem #(
     output wire        cfg_dac_en,
     output wire        cfg_ay_acb,
     output reg         dac_we,
-    output reg  [7:0]  dac_wdata
+    output reg  [7:0]  dac_wdata,
+
+    output reg         divmmc_spi_cs_we,
+    output reg         divmmc_spi_cs_n,
+    output reg         divmmc_spi_tx_start,
+    output reg  [7:0]  divmmc_spi_tx_data,
+    input  wire [7:0]  divmmc_spi_rdata
 );
     wire cpu_run = cpu_reset_n && (boot_overlay || guest_reset_n);
     reg  cpu_on;
@@ -116,6 +123,7 @@ module core_subsystem #(
     reg  [2:0] paging_id_r;
     reg  [3:0] rom_valid_mask_r;
     reg        beta_enable_r;
+    reg        divmmc_en_r;
     reg        is_plus3;
     reg        is_tk;
     always @(posedge clk_sys or negedge rst_n) begin
@@ -124,6 +132,7 @@ module core_subsystem #(
             paging_id_r      <= 3'd0;
             rom_valid_mask_r <= 4'd0;
             beta_enable_r    <= 1'b0;
+            divmmc_en_r      <= 1'b0;
             is_plus3         <= 1'b0;
             is_tk            <= (OVERLAY_TIMING_ID == 3'd3 || OVERLAY_TIMING_ID == 3'd4);
         end else begin
@@ -132,6 +141,7 @@ module core_subsystem #(
             rom_valid_mask_r <= cfg_rom_valid_mask;
             beta_enable_r    <= (cfg_disk_kind == 2'd2 && cfg_paging_id == 3'd4 &&
                                  cfg_rom_valid_mask[2]);
+            divmmc_en_r      <= cfg_divmmc_en && cfg_valid && !boot_overlay;
             is_plus3         <= (cfg_paging_id == 3'd3);
             is_tk            <= (timing_id == 3'd3 || timing_id == 3'd4);
         end
@@ -172,8 +182,11 @@ module core_subsystem #(
         endcase
     end
 
-    wire mapped, screen_bank7, paging_locked, beta_active, beta_io_active;
-    wire unused_beta_active = beta_active;
+    wire mapped, screen_bank7, paging_locked, beta_active, beta_io_active, divmmc_active;
+    wire unused_beta_active = &{1'b0, beta_active, divmmc_active};
+    wire decoded_divmmc_ctrl_we, decoded_divmmc_cs_we;
+    wire decoded_divmmc_spi_req, decoded_divmmc_spi_we;
+    reg  [7:0] divmmc_spi_rdata_r;
     wire [21:0] physical_addr;
     wire io_done;
     reg io_write_done;
@@ -192,11 +205,15 @@ module core_subsystem #(
         .rom_valid_mask(rom_valid_mask_r), .addr(addr),
         .port_write(io_write_done), .port_data(cpu_DO[5:0]),
         .beta_enable(beta_enable_r),
+        .divmmc_enable(divmmc_en_r),
+        .divmmc_ctrl_we(decoded_divmmc_ctrl_we),
+        .divmmc_ctrl_wdata(cpu_DO),
         .opcode_read(guest_on && mem_read && !m1_n),
         .is_ram(ula_bus_is_ram), .ram_bank(ula_bus_ram_bank), .mapped(mapped),
         .physical_addr(physical_addr), .screen_bank7(screen_bank7),
         .paging_locked(paging_locked), .disk_motor(disk_motor),
         .beta_active(beta_active), .beta_io_active(beta_io_active),
+        .divmmc_active(divmmc_active),
         .dbg_page_7ffd(dbg_page_7ffd), .dbg_page_1ffd(dbg_page_1ffd)
     );
 
@@ -559,7 +576,8 @@ module core_subsystem #(
                 8'h06:   nextreg_rdata_c = 8'h81; // F8/hotkey + AY mode
                 8'h07:   nextreg_rdata_c = {2'b00, eff_turbo_cfg, 1'b0, 2'b00, eff_turbo_cfg, 1'b0};
                 8'h08:   nextreg_rdata_c = {2'b00, nextreg_ay_acb, 1'b0, nextreg_dac_en, 1'b0, nextreg_turbosound_en, 1'b0};
-                8'h0e:   nextreg_rdata_c = 8'h06; // Core Sub-version: v0.6.0
+                8'h0a:   nextreg_rdata_c = {3'b000, divmmc_en_r, 4'b0000};
+                8'h0e:   nextreg_rdata_c = 8'h07; // Core Sub-version: v0.7.0
                 8'h43:   nextreg_rdata_c = {7'd0, ulaplus_en};
                 default: nextreg_rdata_c = 8'h00;
             endcase
@@ -572,6 +590,7 @@ module core_subsystem #(
         ulaplus_ram_q <= ulaplus_pal[ulaplus_rd_addr];
         nextreg_rdata <= nextreg_rdata_c;
         dac_wdata     <= cpu_DO;
+        divmmc_spi_rdata_r <= divmmc_spi_rdata;
     end
 
     always @(posedge clk_sys or negedge rst_n) begin
@@ -661,13 +680,21 @@ module core_subsystem #(
     // the command before the next possible PSG tick. Readback stays live.
     always @(posedge clk_sys or negedge rst_n) begin
         if (!rst_n) begin
-            ay_pending <= 1'b0;
-            uart_req_r <= 1'b0;
-            uart_we_r  <= 1'b0;
+            ay_pending          <= 1'b0;
+            uart_req_r          <= 1'b0;
+            uart_we_r           <= 1'b0;
+            divmmc_spi_cs_we    <= 1'b0;
+            divmmc_spi_cs_n     <= 1'b1;
+            divmmc_spi_tx_start <= 1'b0;
+            divmmc_spi_tx_data  <= 8'hff;
         end else begin
-            ay_pending <= guest_run && decoded_ay_req;
-            uart_req_r <= guest_run && decoded_uart_req;
-            uart_we_r  <= decoded_uart_we;
+            ay_pending          <= guest_run && decoded_ay_req;
+            uart_req_r          <= guest_run && decoded_uart_req;
+            uart_we_r           <= decoded_uart_we;
+            divmmc_spi_cs_we    <= guest_run && decoded_divmmc_cs_we;
+            divmmc_spi_cs_n     <= cpu_DO[0];
+            divmmc_spi_tx_start <= guest_run && decoded_divmmc_spi_req;
+            divmmc_spi_tx_data  <= decoded_divmmc_spi_we ? cpu_DO : 8'hff;
         end
     end
     always @(posedge clk_sys) begin
@@ -697,6 +724,12 @@ module core_subsystem #(
         .nextreg_sel_we(nextreg_sel_we), .nextreg_data_we(nextreg_data_we),
         .nextreg_rdata(nextreg_rdata),
         .dac_we(decoded_dac_we),
+        .divmmc_enable(divmmc_en_r),
+        .divmmc_ctrl_we(decoded_divmmc_ctrl_we),
+        .divmmc_cs_we(decoded_divmmc_cs_we),
+        .divmmc_spi_req(decoded_divmmc_spi_req),
+        .divmmc_spi_we(decoded_divmmc_spi_we),
+        .divmmc_spi_rdata(divmmc_spi_rdata_r),
         .rdata(io_rdata)
     );
 endmodule

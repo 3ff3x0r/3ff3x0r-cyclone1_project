@@ -1,5 +1,5 @@
 module boot_loader_regs #(
-    parameter [7:0]  CORE_VER_MAJ_MIN = 8'h06,
+    parameter [7:0]  CORE_VER_MAJ_MIN = 8'h07,
     parameter [7:0]  CORE_VER_PATCH   = 8'd0,
     parameter [27:0] CORE_GIT_HASH    = 28'h0000000
 ) (
@@ -47,6 +47,7 @@ module boot_loader_regs #(
     output reg  [1:0]  pending_joy2_b_map,
     output reg         pending_turbo,
     output reg         pending_snap_boot,
+    output reg         pending_divmmc_en,
     output reg  [1:0]  pending_vol_preset,
     output reg  [35:0] pending_joy1_custom,
     output wire        pending_tap_mounted,
@@ -146,7 +147,7 @@ module boot_loader_regs #(
                 PORT_TAP0: boot_bus_rdata = tape_bytes[7:0];
                 PORT_TAP1: boot_bus_rdata = tape_bytes[15:8];
                 PORT_TAP2: boot_bus_rdata = tape_bytes[23:16];
-                PORT_JOY2_B: boot_bus_rdata = {pending_vol_preset, 1'b0,
+                PORT_JOY2_B: boot_bus_rdata = {pending_vol_preset, pending_divmmc_en,
                                                pending_snap_boot, 1'b0,
                                                pending_turbo, pending_joy2_b_map};
                 PORT_ROM0: boot_bus_rdata = pending_rom_set_id[7:0];
@@ -208,6 +209,7 @@ module boot_loader_regs #(
             pending_joy2_b_map <= 2'd0;
             pending_turbo <= 1'b0;
             pending_snap_boot <= 1'b0;
+            pending_divmmc_en <= 1'b0;
             pending_vol_preset <= 2'd0;
             pending_joy1_custom <= 36'hfffffffff;
             pending_rom_set_id <= 16'h0001;
@@ -274,6 +276,7 @@ module boot_loader_regs #(
                     PORT_TAP2: if (!descriptor_locked) tape_bytes[23:16] <= boot_bus_wdata;
                     PORT_JOY2_B: if (!descriptor_locked) begin
                         pending_vol_preset <= boot_bus_wdata[7:6];
+                        pending_divmmc_en  <= boot_bus_wdata[5];
                         pending_snap_boot  <= boot_bus_wdata[4];
                         pending_turbo      <= boot_bus_wdata[2];
                         pending_joy2_b_map <= boot_bus_wdata[1:0];

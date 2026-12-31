@@ -33,6 +33,8 @@ __sfr __at (0xfd) ver_hash_port;
 #define SDRAM_STAGE_ROM     0x030000UL
 #define SDRAM_STAGE_ROM_END 0x040000UL
 #define SDRAM_SNAP_STUB     0x04a000UL
+#define SDRAM_DIVMMC_ROM    0x280000UL
+#define SDRAM_DIVMMC_RAM    0x2a0000UL
 #define SDRAM_NMI_STUB      0x04a100UL
 #define SDRAM_STATE_BASE    0x050000UL
 #define SDRAM_SCR_BACKUP    0x058000UL
@@ -153,6 +155,7 @@ void state_clamp_inputs(MenuState *st) {
     st->psg_enable = st->psg_enable ? 1 : 0;
     st->turbo_mode = st->turbo_mode ? 1 : 0;
     st->vol_preset &= 3;
+    st->divmmc_en = st->divmmc_en ? 1 : 0;
 }
 
 void rom_clear_all(MenuState *st) {
@@ -166,6 +169,7 @@ void state_defaults(MenuState *st, uint8_t machine) {
     st->psg_enable = profiles[machine].default_psg;
     st->turbo_mode = 0;
     st->vol_preset = 2; /* 50% default for unattenuated speakers */
+    st->divmmc_en = 0;
     st->input_map = 0;
     st->joy1_b = 0;
     st->joy2_b = 0;
@@ -525,6 +529,7 @@ uint8_t resume_frozen_game(MenuState *st) {
     boot_options_diag = (uint8_t)((st->psg_enable << 7) | (disk_kind << 5) |
                                   (st->input_map << 3) | (st->joy1_b << 1));
     joy2_b_port = (uint8_t)(((st->vol_preset & 0x03) << 6) |
+                            (st->divmmc_en ? 0x20 : 0) |
                             0x10u | /* snap_boot = 1 */
                             (st->turbo_mode ? 0x04 : 0) |
                             (st->joy2_b & 0x03));
@@ -633,6 +638,26 @@ uint8_t stage_and_commit(MenuState *st, void (*progress)(const char *msg)) {
         disk_kind = 0;
     }
 
+    /* 2b. Stage DivMMC 8 KiB EEPROM (ESXMMC.ROM) into 0x280000 if enabled. */
+    if (st->divmmc_en) {
+        File drom;
+        uint32_t ddir = 0;
+        uint8_t found = 0;
+        if (find_dir(0, "ROMS", &ddir) && find_in_dir(ddir, "ESXMMC.ROM", &drom))
+            found = 1;
+        else if (find_dir(0, "SYS", &ddir) && find_in_dir(ddir, "ESXMMC.ROM", &drom))
+            found = 1;
+        else if (find_in_dir(0, "ESXMMC.ROM", &drom))
+            found = 1;
+        if (!found || drom.size != 8192UL)
+            return STAGE_ERR_DIVMMC_ROM;
+        if (progress) progress("Staging ESXMMC.ROM...");
+        if (!stream_file_to_sdram(&drom, SDRAM_DIVMMC_ROM, SDRAM_DIVMMC_ROM + 8192UL))
+            return STAGE_ERR_DIVMMC_ROM;
+        /* Clear DivMMC RAM banks 0..3 so MAPRAM starts clean. */
+        sdram_zero_region(SDRAM_DIVMMC_RAM, 0x008000UL);
+    }
+
     /* 3. Persist state in 0x050000 so F12 returns to this setup. */
     state_save(st);
 
@@ -643,6 +668,7 @@ uint8_t stage_and_commit(MenuState *st, void (*progress)(const char *msg)) {
     boot_options_diag = (uint8_t)((st->psg_enable << 7) | (disk_kind << 5) |
                                   (st->input_map << 3) | (st->joy1_b << 1));
     joy2_b_port = (uint8_t)(((st->vol_preset & 0x03) << 6) |
+                            (st->divmmc_en ? 0x20 : 0) |
                             (is_snap ? 0x10 : 0) |
                             (st->turbo_mode ? 0x04 : 0) |
                             (st->joy2_b & 0x03));

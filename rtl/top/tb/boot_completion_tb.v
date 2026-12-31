@@ -21,7 +21,7 @@ module boot_completion_tb;
         .cfg_timing_id(3'd0), .cfg_paging_id(3'd0), .cfg_rom_valid_mask(4'd0),
         .cfg_psg_enable(1'b0), .cfg_disk_kind(2'd0), .cfg_input_map_id(2'd0),
         .cfg_joy1_b_map(2'd0), .cfg_joy2_b_map(2'd0),
-        .cfg_turbo(1'b0), .cfg_snap_boot(1'b0),
+        .cfg_turbo(1'b0), .cfg_snap_boot(1'b0), .cfg_divmmc_en(1'b0),
         .nmi_trigger(1'b0), .nmi_done(),
         .ce_cpu(ce_cpu), .ce_ula(ce_ula), .ce_psg(1'b0),
         .mem_ready(1'b1), .cpu_mem_accept(1'b0), .cpu_mem_rvalid(1'b0),
@@ -30,7 +30,7 @@ module boot_completion_tb;
         .ay_rdata(8'hff), .ay_dbg_sel(4'd0),
         .snap_7ffd(), .snap_1ffd(), .snap_border(), .snap_beeper(), .snap_mic(),
         .snap_im(), .snap_ay_sel(), .snap_psg_en(),
-        .disk_rdata(8'hff), .uart_rdata(8'hff),
+        .disk_rdata(8'hff), .uart_rdata(8'hff), .divmmc_spi_rdata(8'hff),
         .boot_bus_req(boot_req), .boot_bus_io(boot_io), .boot_bus_we(boot_we),
         .boot_bus_addr(boot_addr), .boot_bus_wdata(boot_wdata),
         .boot_bus_ready(boot_ready), .boot_bus_rdata(boot_rdata)

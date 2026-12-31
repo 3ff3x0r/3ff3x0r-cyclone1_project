@@ -30,6 +30,7 @@ module boot_orchestrator #(
     input  wire [1:0]  pending_joy2_b_map,
     input  wire        pending_turbo,
     input  wire        pending_snap_boot,
+    input  wire        pending_divmmc_en,
     input  wire [1:0]  pending_vol_preset,
     input  wire [35:0] pending_joy1_custom,
 
@@ -59,6 +60,7 @@ module boot_orchestrator #(
     output reg  [1:0]  cfg_joy2_b_map,
     output reg         cfg_turbo,
     output reg         cfg_snap_boot,
+    output reg         cfg_divmmc_en,
     output reg  [1:0]  cfg_vol_preset,
     output reg  [35:0] cfg_joy1_custom,
 
@@ -216,6 +218,7 @@ module boot_orchestrator #(
             cfg_joy2_b_map     <= 2'd0;
             cfg_turbo          <= 1'b0;
             cfg_snap_boot      <= 1'b0;
+            cfg_divmmc_en      <= 1'b0;
             cfg_vol_preset     <= 2'd0;
             cfg_joy1_custom    <= 36'hfffffffff;
             boot_overlay       <= 1'b1;
@@ -373,6 +376,7 @@ module boot_orchestrator #(
                         cfg_joy2_b_map     <= pending_joy2_b_map;
                         cfg_turbo          <= pending_turbo;
                         cfg_snap_boot      <= pending_snap_boot;
+                        cfg_divmmc_en      <= pending_divmmc_en;
                         cfg_vol_preset     <= pending_vol_preset;
                         cfg_joy1_custom    <= pending_joy1_custom;
                         cfg_valid          <= 1'b1;

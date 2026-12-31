@@ -270,13 +270,13 @@ def main():
             "DE"       # AY sound (4) -> 1 (Enabled)
             "DE"       # CPU speed (5): 0 -> 1 (Turbo)
             "DE"       # Volume (6): 2 (50%) -> 3 (25%)
-            "DDE"      # Input monitor (8)
+            "DDDE"     # Skip DivMMC (7) & Eject (8) -> Input monitor (9)
             "B"        # Exit Input monitor
-            "DE"       # VGA test (9)
+            "DE"       # VGA test (10)
             "E"        # Exit VGA test
-            "DE"       # Speaker check (10)
+            "DE"       # Speaker check (11)
             "B"        # Exit Speaker check
-            "DDDE"     # Core recovery guide (13)
+            "DDDE"     # Core recovery guide (14)
             "E"        # Exit recovery guide
             "B"        # Back to Home
             "DE"       # Wrap from Tools (5) -> Start machine (0)
@@ -334,7 +334,7 @@ def main():
             "DDDDDDDE"          # Preset: Sinclair 67890 (item 7 -> applies preset + sets input_map=3)
             "E"                 # Dismiss notice
             "B"                 # Back to Tools (sel=1)
-            "DDDDDDDDDDE"       # Retry SD card (item 11)
+            "DDDDDDDDDDDE"      # Retry SD card (item 12)
             "E"                 # Dismiss notice
             "B"                 # Back to Home (sel=5)
             "UUUE"              # Machine and ROM (item 2)
@@ -404,7 +404,7 @@ def main():
         sdram8 = work / "sdram8.bin"
         keys = (
             "DDDDDE"           # Tools (item 5)
-            "DDDDDDDDDDDDE"    # SD apps (/APPS) (item 12)
+            "DDDDDDDDDDDDDE"   # SD apps (/APPS) (item 13)
             "E"                # Launch DEMO.BIN (item 0 inside /APPS)
         )
         res, _ = run_case(runner, card, sdram8, keys, recovery=0)

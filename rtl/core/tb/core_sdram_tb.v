@@ -68,7 +68,7 @@ module core_sdram_tb;
         .boot_overlay(1'b0), .cfg_valid(1'b1), .cfg_timing_id(timing_id),
         .cfg_paging_id(paging_id), .cfg_rom_valid_mask(4'd1), .cfg_psg_enable(1'b0), .cfg_disk_kind(2'd0),
         .cfg_input_map_id(2'd2), .cfg_joy1_b_map(2'd0), .cfg_joy2_b_map(2'd0),
-        .cfg_turbo(1'b0), .cfg_snap_boot(1'b0),
+        .cfg_turbo(1'b0), .cfg_snap_boot(1'b0), .cfg_divmmc_en(1'b0),
         .nmi_trigger(1'b0), .nmi_done(),
         .ce_cpu(ce_cpu), .ce_ula(ce_ula), .ce_psg(ce_psg), .psg_ce(),
         .mem_ready(mem_ready), .cpu_mem_req(cpu_mem_req), .cpu_mem_accept(cpu_mem_accept),
@@ -87,7 +87,9 @@ module core_sdram_tb;
         .snap_im(), .snap_ay_sel(), .snap_psg_en(),
         .disk_req(), .disk_we(), .disk_reg(), .disk_wdata(), .disk_rdata(8'hff), .disk_motor(),
         .uart_req(), .uart_we(), .uart_reg(), .uart_wdata(), .uart_rdata(8'hff),
-        .cfg_turbosound_en(), .cfg_dac_en(), .cfg_ay_acb(), .dac_we(), .dac_wdata()
+        .cfg_turbosound_en(), .cfg_dac_en(), .cfg_ay_acb(), .dac_we(), .dac_wdata(),
+        .divmmc_spi_cs_we(), .divmmc_spi_cs_n(), .divmmc_spi_tx_start(),
+        .divmmc_spi_tx_data(), .divmmc_spi_rdata(8'hff)
     );
     mem_subsystem #(.ROW_BITS(11), .COL_BITS(8), .POWERUP_CYCLES(16)) memory (
         .clk_sys(clk_sys), .rst_n(rst_n), .mem_ready(mem_ready), .mem_idle(mem_idle),

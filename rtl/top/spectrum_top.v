@@ -4,7 +4,7 @@ module spectrum_top #(
     parameter [14:0] ROM_SLOT_BYTES = 15'd16384,
     parameter USE_INTERNAL_LOADER_REGS = 1'b0,
     parameter [0:0] EPCS_SIM_MODEL = 1'b0,
-    parameter [7:0]  CORE_VER_MAJ_MIN = 8'h06,
+    parameter [7:0]  CORE_VER_MAJ_MIN = 8'h07,
     parameter [7:0]  CORE_VER_PATCH   = 8'd0,
     parameter [27:0] CORE_GIT_HASH    = 28'h0000000
 ) (
@@ -129,6 +129,7 @@ module spectrum_top #(
     wire [1:0]  cfg_joy2_b_map;
     wire        cfg_turbo;
     wire        cfg_snap_boot;
+    wire        cfg_divmmc_en;
     wire [1:0]  cfg_vol_preset;
     wire [35:0] cfg_joy1_custom;
 
@@ -146,6 +147,7 @@ module spectrum_top #(
     wire [1:0]  regs_pending_joy2_b_map;
     wire        regs_pending_turbo;
     wire        regs_pending_snap_boot;
+    wire        regs_pending_divmmc_en;
     wire [1:0]  regs_pending_vol_preset;
     wire [35:0] regs_pending_joy1_custom;
     wire        regs_pending_tap_mounted;
@@ -175,6 +177,7 @@ module spectrum_top #(
     wire [1:0]  loader_pending_joy2_b_map = USE_INTERNAL_LOADER_REGS ? regs_pending_joy2_b_map : pending_joy2_b_map;
     wire        loader_pending_turbo = USE_INTERNAL_LOADER_REGS && regs_pending_turbo;
     wire        loader_pending_snap_boot = USE_INTERNAL_LOADER_REGS && regs_pending_snap_boot;
+    wire        loader_pending_divmmc_en = USE_INTERNAL_LOADER_REGS && regs_pending_divmmc_en;
     wire [1:0]  loader_pending_vol_preset = USE_INTERNAL_LOADER_REGS ? regs_pending_vol_preset : 2'd0;
     wire [35:0] loader_pending_joy1_custom = USE_INTERNAL_LOADER_REGS ? regs_pending_joy1_custom : 36'hfffffffff;
     wire        loader_pending_tap_mounted = USE_INTERNAL_LOADER_REGS ? regs_pending_tap_mounted : pending_tap_mounted;
@@ -311,6 +314,8 @@ module spectrum_top #(
     wire        epcs_sim_data0 = 1'b1;
 
     wire        spi_ctrl_we, spi_ctrl_cs_n, spi_ctrl_fast_clk;
+    wire        divmmc_spi_cs_we, divmmc_spi_cs_n, divmmc_spi_tx_start;
+    wire [7:0]  divmmc_spi_tx_data;
     wire        spi_tx_start, spi_busy, spi_done;
     wire        spi_cs_n_reg, spi_fast_clk_reg;
     wire [7:0]  spi_tx_data, spi_rx_data;
@@ -434,6 +439,7 @@ module spectrum_top #(
         .pending_joy2_b_map(loader_pending_joy2_b_map),
         .pending_turbo(loader_pending_turbo),
         .pending_snap_boot(loader_pending_snap_boot),
+        .pending_divmmc_en(loader_pending_divmmc_en),
         .pending_vol_preset(loader_pending_vol_preset),
         .pending_joy1_custom(loader_pending_joy1_custom),
         .boot_commit_valid(loader_boot_commit_valid),
@@ -450,6 +456,7 @@ module spectrum_top #(
         .cfg_disk_kind(cfg_disk_kind), .cfg_input_map_id(cfg_input_map_id),
         .cfg_joy1_b_map(cfg_joy1_b_map), .cfg_joy2_b_map(cfg_joy2_b_map),
         .cfg_turbo(cfg_turbo), .cfg_snap_boot(cfg_snap_boot),
+        .cfg_divmmc_en(cfg_divmmc_en),
         .cfg_vol_preset(cfg_vol_preset), .cfg_joy1_custom(cfg_joy1_custom),
         .boot_overlay(boot_overlay), .sd_owner_boot(sd_owner_boot),
         .cpu_reset_n(cpu_reset_n), .guest_reset_n(guest_reset_n),
@@ -515,6 +522,7 @@ module spectrum_top #(
         .pending_joy2_b_map(regs_pending_joy2_b_map),
         .pending_turbo(regs_pending_turbo),
         .pending_snap_boot(regs_pending_snap_boot),
+        .pending_divmmc_en(regs_pending_divmmc_en),
         .pending_vol_preset(regs_pending_vol_preset),
         .pending_joy1_custom(regs_pending_joy1_custom),
         .pending_tap_mounted(regs_pending_tap_mounted),
@@ -582,6 +590,7 @@ module spectrum_top #(
         .cfg_joy1_b_map(cfg_joy1_b_map), .cfg_joy2_b_map(cfg_joy2_b_map),
         .cfg_joy1_custom(cfg_joy1_custom),
         .cfg_turbo(live_turbo), .tap_playing(tap_playing), .cfg_snap_boot(cfg_snap_boot),
+        .cfg_divmmc_en(cfg_divmmc_en),
         .nmi_trigger(nmi_key), .nmi_done(nmi_done),
         .ce_cpu(ce_cpu), .ce_ula(ce_ula), .ce_psg(ce_psg), .psg_ce(psg_ce),
         .mem_ready(mem_ready),
@@ -615,7 +624,10 @@ module spectrum_top #(
         .uart_req(core_uart_req), .uart_we(core_uart_we), .uart_reg(core_uart_reg),
         .uart_wdata(core_uart_wdata), .uart_rdata(uart_rdata),
         .cfg_turbosound_en(cfg_turbosound_en), .cfg_dac_en(cfg_dac_en),
-        .cfg_ay_acb(cfg_ay_acb), .dac_we(dac_we), .dac_wdata(dac_wdata)
+        .cfg_ay_acb(cfg_ay_acb), .dac_we(dac_we), .dac_wdata(dac_wdata),
+        .divmmc_spi_cs_we(divmmc_spi_cs_we), .divmmc_spi_cs_n(divmmc_spi_cs_n),
+        .divmmc_spi_tx_start(divmmc_spi_tx_start), .divmmc_spi_tx_data(divmmc_spi_tx_data),
+        .divmmc_spi_rdata(spi_rx_data)
     );
 
     esp_uart uart (
@@ -726,15 +738,17 @@ module spectrum_top #(
         .fast_clk_reg(spi_fast_clk_reg)
     );
 
+    wire divmmc_spi_owner = !boot_overlay && guest_reset_n && cfg_divmmc_en;
+
     raw_spi_master sd_spi (
         .clk_sys(clk_sys),
         .rst_n(rst_n),
         .quiesce(media_quiesce),
-        .ctrl_we(spi_ctrl_we),
-        .ctrl_cs_n(spi_ctrl_cs_n),
-        .ctrl_fast_clk(spi_ctrl_fast_clk),
-        .tx_start(spi_tx_start),
-        .tx_data(spi_tx_data),
+        .ctrl_we(divmmc_spi_owner ? divmmc_spi_cs_we : spi_ctrl_we),
+        .ctrl_cs_n(divmmc_spi_owner ? divmmc_spi_cs_n : spi_ctrl_cs_n),
+        .ctrl_fast_clk(divmmc_spi_owner ? 1'b1 : spi_ctrl_fast_clk),
+        .tx_start(divmmc_spi_owner ? divmmc_spi_tx_start : spi_tx_start),
+        .tx_data(divmmc_spi_owner ? divmmc_spi_tx_data : spi_tx_data),
         .rx_data(spi_rx_data),
         .busy(spi_busy),
         .done(spi_done),

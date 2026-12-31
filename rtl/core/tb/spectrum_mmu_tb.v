@@ -16,11 +16,14 @@ module spectrum_mmu_tb;
         .clk_sys(clk_sys), .rst_n(rst_n), .run(run),
         .paging_id(3'd4), .rom_valid_mask(4'b0111), .addr(addr),
         .port_write(port_write), .port_data(port_data),
-        .beta_enable(1'b1), .opcode_read(opcode_read),
+        .beta_enable(1'b1), .divmmc_enable(1'b0),
+        .divmmc_ctrl_we(1'b0), .divmmc_ctrl_wdata(8'd0),
+        .opcode_read(opcode_read),
         .is_ram(is_ram), .ram_bank(ram_bank), .mapped(mapped),
         .physical_addr(physical_addr), .screen_bank7(screen_bank7),
         .paging_locked(paging_locked), .disk_motor(),
         .beta_active(beta_active), .beta_io_active(),
+        .divmmc_active(),
         .dbg_page_7ffd(), .dbg_page_1ffd()
     );
 

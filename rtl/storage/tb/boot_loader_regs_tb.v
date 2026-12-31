@@ -54,7 +54,7 @@ module boot_loader_regs_tb;
         .pending_psg_enable(pending_psg_enable), .pending_disk_kind(pending_disk_kind),
         .pending_input_map_id(pending_input_map_id), .pending_joy1_b_map(pending_joy1_b_map),
         .pending_joy2_b_map(pending_joy2_b_map),
-        .pending_turbo(), .pending_snap_boot(), .pending_vol_preset(),
+        .pending_turbo(), .pending_snap_boot(), .pending_divmmc_en(), .pending_vol_preset(),
         .pending_tap_mounted(pending_tap_mounted),
         .pending_tap_base(pending_tap_base), .pending_tap_length(pending_tap_length),
         .boot_recovery(boot_recovery), .boot_nmi_frozen(1'b0),

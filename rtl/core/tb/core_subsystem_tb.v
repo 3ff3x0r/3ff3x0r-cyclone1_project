@@ -82,7 +82,7 @@ module core_subsystem_tb;
         .cfg_paging_id(cfg_paging_id), .cfg_rom_valid_mask(cfg_rom_valid_mask),
         .cfg_psg_enable(cfg_psg_enable), .cfg_disk_kind(cfg_disk_kind),
         .cfg_input_map_id(2'd1), .cfg_joy1_b_map(2'd3), .cfg_joy2_b_map(2'd1),
-        .cfg_turbo(1'b0), .cfg_snap_boot(1'b0),
+        .cfg_turbo(1'b0), .cfg_snap_boot(1'b0), .cfg_divmmc_en(1'b0),
         .nmi_trigger(1'b0), .nmi_done(),
         .ce_cpu(ce_cpu), .ce_ula(ce_ula), .ce_psg(ce_psg), .psg_ce(psg_ce),
         .mem_ready(1'b1), .cpu_mem_req(cpu_mem_req), .cpu_mem_accept(cpu_mem_accept),
@@ -105,7 +105,9 @@ module core_subsystem_tb;
         .disk_req(disk_req), .disk_we(disk_we), .disk_reg(disk_reg), .disk_wdata(disk_wdata),
         .disk_rdata(8'h73), .disk_motor(disk_motor),
         .uart_req(), .uart_we(), .uart_reg(), .uart_wdata(), .uart_rdata(8'hff),
-        .cfg_turbosound_en(), .cfg_dac_en(), .cfg_ay_acb(), .dac_we(), .dac_wdata()
+        .cfg_turbosound_en(), .cfg_dac_en(), .cfg_ay_acb(), .dac_we(), .dac_wdata(),
+        .divmmc_spi_cs_we(), .divmmc_spi_cs_n(), .divmmc_spi_tx_start(),
+        .divmmc_spi_tx_data(), .divmmc_spi_rdata(8'hff)
     );
 
     integer accepted_phases = 0, delivered_phases = 0, delivered_resets = 0;

@@ -5,7 +5,7 @@
 #include "snap.h"
 #include <string.h>
 
-#define MENU_VERSION "v0.6.0"
+#define MENU_VERSION "v0.7.0"
 
 #define MAX_ENTRIES 64
 #define PAGE_ROWS   13
@@ -69,6 +69,7 @@ static void show_stage_error(byte err) {
     else if (err == STAGE_ERR_SNAP_FORMAT) msg = "Unsupported SNA/Z80 format";
     else if (err == STAGE_ERR_SNAP_READ) msg = "Snapshot file read failed";
     else if (err == STAGE_ERR_SNAP_PROFILE) msg = "Snapshot needs 48K or 128K";
+    else if (err == STAGE_ERR_DIVMMC_ROM) msg = "Need 8K /ROMS/ESXMMC.ROM";
     notice(msg);
 }
 
@@ -658,20 +659,24 @@ void tools(void) {
         text(2, 9, WHITE, "Volume");
         text(14, 9, GOLD, vol_names[state.vol_preset & 3]);
 
-        text(2, 10, WHITE, "Eject media");
-        text(2, 11, WHITE, "Input monitor");
-        text(2, 12, WHITE, "VGA test pattern");
-        text(2, 13, WHITE, "Speaker check");
-        text(2, 14, WHITE, "Retry SD card");
-        text(2, 15, WHITE, "SD apps (/APPS)");
-        text(2, 16, WHITE, "Core recovery guide");
-        text(2, 17, WHITE, "About & credits");
+        text(2, 10, WHITE, "DivMMC");
+        text(14, 10, state.divmmc_en ? MINT : GOLD,
+             state.divmmc_en ? "On (esxDOS)" : "Off");
+
+        text(2, 11, WHITE, "Eject media");
+        text(2, 12, WHITE, "Input monitor");
+        text(2, 13, WHITE, "VGA test pattern");
+        text(2, 14, WHITE, "Speaker check");
+        text(2, 15, WHITE, "Retry SD card");
+        text(2, 16, WHITE, "SD apps (/APPS)");
+        text(2, 17, WHITE, "Core recovery guide");
+        text(2, 18, WHITE, "About & credits");
 
         text(2, 19, DIM, "F8 sav F9 tap F11 turbo");
         text(2, 20, DIM, "PgUp/Dn vol  F12/Ctrl+F12");
         footer("Enter toggle/run   Esc back");
 
-        sel = choose(3, 15, sel);
+        sel = choose(3, 16, sel);
         if (sel == CHOOSE_BACK) return;
         if (sel == CHOOSE_F8) continue;
 
@@ -694,15 +699,17 @@ void tools(void) {
         } else if (sel == 6) {
             state.vol_preset = (state.vol_preset + 1) & 3;
         } else if (sel == 7) {
+            state.divmmc_en = !state.divmmc_en;
+        } else if (sel == 8) {
             state.media_kind = MEDIA_NONE;
             notice("Media ejected");
-        } else if (sel == 8) {
-            input_test();
         } else if (sel == 9) {
-            video_test();
+            input_test();
         } else if (sel == 10) {
-            sound_test();
+            video_test();
         } else if (sel == 11) {
+            sound_test();
+        } else if (sel == 12) {
             sd_ready = sd_remount_fat();
             if (sd_ready) {
                 state.media_kind = MEDIA_NONE;
@@ -712,11 +719,11 @@ void tools(void) {
             } else {
                 notice("SD mount failed");
             }
-        } else if (sel == 12) {
-            apps_menu();
         } else if (sel == 13) {
-            recovery();
+            apps_menu();
         } else if (sel == 14) {
+            recovery();
+        } else if (sel == 15) {
             about_credits(MENU_VERSION);
         }
     }

@@ -44,6 +44,12 @@ module spectrum_io (
     output wire        nextreg_data_we,
     input  wire [7:0]  nextreg_rdata,
     output wire        dac_we,
+    input  wire        divmmc_enable,
+    output wire        divmmc_ctrl_we,
+    output wire        divmmc_cs_we,
+    output wire        divmmc_spi_req,
+    output wire        divmmc_spi_we,
+    input  wire [7:0]  divmmc_spi_rdata,
     output reg  [7:0]  rdata
 );
     wire fe_select = !addr[0];
@@ -138,6 +144,13 @@ module spectrum_io (
     // SpecDrum (DFh) / Covox (FBh) 8-bit DAC write strobe
     assign dac_we = write_done && (addr[7:0] == 8'hdf || addr[7:0] == 8'hfb);
 
+    // DivMMC ports: E3h (control write), E7h (SD CS write), EBh (SPI data R/W)
+    wire divmmc_spi_sel = divmmc_enable && (addr[7:0] == 8'heb);
+    assign divmmc_ctrl_we = write_done && divmmc_enable && (addr[7:0] == 8'he3);
+    assign divmmc_cs_we   = write_done && divmmc_enable && (addr[7:0] == 8'he7);
+    assign divmmc_spi_req = cycle_done && divmmc_spi_sel;
+    assign divmmc_spi_we  = write_cycle;
+
     reg [4:0] selected_keys_r;
     always @(posedge clk_sys or negedge rst_n) begin
         if (!rst_n)
@@ -167,6 +180,8 @@ module spectrum_io (
             rdata = ulaplus_rdata;
         if (nextreg_sel_hit || nextreg_data_hit)
             rdata = nextreg_rdata;
+        if (divmmc_spi_sel)
+            rdata = divmmc_spi_rdata;
     end
 
     always @(posedge clk_sys or negedge rst_n) begin

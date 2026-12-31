@@ -149,6 +149,11 @@ iverilog -g2012 -s phase5_nextlite_tb -o "$build/phase5_nextlite.vvp" \
     rtl/core/tb/cpu_clock_model.v rtl/top/tb/phase5_nextlite_tb.v
 vvp -N "$build/phase5_nextlite.vvp"
 
+iverilog -g2012 -s phase5_divmmc_tb -o "$build/phase5_divmmc.vvp" \
+    "${rtl[@]}" "$build/cpu_netlist.v" rtl/memory/tb/sdram_x16_model.v \
+    rtl/core/tb/cpu_clock_model.v rtl/top/tb/phase5_divmmc_tb.v
+vvp -N "$build/phase5_divmmc.vvp"
+
 # Compile the long raw-SD boot in Verilator to run at production clock ratios.
 verilator --binary --timing --top-module sd_boot_tk90x_tb --Mdir "$build/sd_boot" -j 4 \
     -Wno-TIMESCALEMOD -Wno-WIDTH -Wno-ZERODLY \

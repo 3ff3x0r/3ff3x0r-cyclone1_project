@@ -35,6 +35,7 @@ enum {
     STAGE_ERR_SNAP_FORMAT,
     STAGE_ERR_SNAP_READ,
     STAGE_ERR_SNAP_PROFILE,
+    STAGE_ERR_DIVMMC_ROM,
     STAGE_ERR_COMMIT
 };
 
@@ -61,6 +62,7 @@ typedef struct {
     uint8_t psg_enable;    /* 0 or 1 */
     uint8_t turbo_mode;    /* 0 = normal 3.5 MHz, 1 = turbo */
     uint8_t vol_preset;    /* 0 = 100%, 1 = 75%, 2 = 50% (default), 3 = 25% */
+    uint8_t divmmc_en;     /* 0 = off, 1 = DivMMC (esxDOS) enabled */
     uint8_t input_map;     /* 0 dual IF2, 1 P1 Kempston + P2 IF2, 2 keyboard, 3 P1 custom + P2 IF2 */
     uint8_t joy1_b;        /* 0 off, 1 Space, 2 Sym, 3 Kempston B2 (map 1 only) */
     uint8_t joy2_b;        /* 0 off, 1 Space, 2 Sym */
