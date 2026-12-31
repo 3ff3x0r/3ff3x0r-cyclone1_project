@@ -393,7 +393,13 @@ module spectrum_top #(
     wire        disk_req, disk_we, disk_motor;
     wire [2:0]  disk_reg;
     wire [7:0]  disk_wdata, disk_rdata;
-    wire        beta_enabled = guest_reset_n && !boot_overlay && cfg_disk_kind == 2'd2;
+    reg         beta_enabled;
+    always @(posedge clk_sys or negedge rst_n) begin
+        if (!rst_n)
+            beta_enabled <= 1'b0;
+        else
+            beta_enabled <= guest_reset_n && !boot_overlay && cfg_disk_kind == 2'd2;
+    end
 
     wire        core_uart_req, core_uart_we;
     wire [1:0]  core_uart_reg;
