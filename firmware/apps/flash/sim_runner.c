@@ -33,6 +33,7 @@ static uint8_t epcs_port_reg = 0x04;  /* OE_EN=0, nCSO=1, DCLK=0 */
 static uint8_t epcs_prev_cs = 1;
 static uint8_t epcs_prev_clk = 0;
 static uint8_t epcs_data0 = 1;
+static uint8_t epcs_hw_rx = 0xff;
 static uint8_t epcs_wel = 0;
 static uint8_t epcs_bp = 0;           /* BP2:BP0 in bits 4:2 */
 static uint8_t epcs_cmd = 0;
@@ -171,6 +172,20 @@ static void epcs_port_write(uint8_t val) {
     epcs_prev_clk = clk;
 }
 
+static void epcs_data_write(uint8_t tx) {
+    uint8_t rx = 0;
+    if (!(epcs_port_reg & 0x08u)) return;
+    uint8_t base = (uint8_t)(epcs_port_reg & 0x0cu); /* keep OE_EN & nCSO */
+    for (int b = 7; b >= 0; --b) {
+        uint8_t sdo = (uint8_t)((tx >> b) & 1u);
+        epcs_port_write((uint8_t)(base | sdo));
+        epcs_port_write((uint8_t)(base | 0x02u | sdo));
+        rx = (uint8_t)((rx << 1) | (epcs_data0 & 1u));
+        epcs_port_write((uint8_t)(base | sdo));
+    }
+    epcs_hw_rx = rx;
+}
+
 static uint8_t mem_in(void *unused, uint16_t addr) {
     (void)unused;
     if (addr < 0x1000) return rom[addr];
@@ -257,6 +272,11 @@ static uint8_t io_in(z80 *cpu, uint8_t port) {
         case 0xf5:
         case 0xf6:
         case 0xf7: return 0;
+        case 0xf8: return epcs_hw_rx;
+        case 0xf9: return 0x04;
+        case 0xfa: return 0x00;
+        case 0xfb:
+        case 0xfc: return 0;
         default:
             if (port >= 0xe0 && port <= 0xe7)
                 return key_row_value((uint8_t)(port - 0xe0));
@@ -283,6 +303,10 @@ static void io_out(z80 *cpu, uint8_t port, uint8_t data) {
             break;
         case 0xf2: sd_spi_write_ctrl(&sd, data); break;
         case 0xf3: sd_spi_write_data(&sd, data); break;
+        case 0xf6: break;
+        case 0xf8: epcs_data_write(data); break;
+        case 0xfb:
+        case 0xfc: break;
         default:
             fprintf(stderr, "Unexpected port write %02x = %02x\n", port, data);
             exit(2);

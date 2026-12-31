@@ -18,6 +18,7 @@ module spectrum_io (
     input  wire [1:0]  cfg_input_map_id,
     input  wire [1:0]  cfg_joy1_b_map,
     input  wire [1:0]  cfg_joy2_b_map,
+    input  wire [35:0] cfg_joy1_custom,
     input  wire        ear_bit,
     output reg  [2:0]  border,
     output reg         mic_bit,
@@ -42,27 +43,43 @@ module spectrum_io (
 
     wire both_sinclair = cfg_input_map_id == 2'd0;
     wire kempston = cfg_input_map_id == 2'd1;
-    wire use_joysticks = both_sinclair || kempston;
+    wire custom_joy1 = cfg_input_map_id == 2'd3;
+    wire use_joysticks = both_sinclair || kempston || custom_joy1;
     wire [5:0] kempston_data = {joy1[5] && cfg_joy1_b_map == 2'd3,
                                joy1[4], joy1[0], joy1[1], joy1[2], joy1[3]};
     reg [39:0] keys_n;
     reg [4:0] selected_keys;
     integer row;
+    integer j;
+    reg [2:0] j_row, j_col;
     always @* begin
+        j_row = 3'd0;
+        j_col = 3'd7;
         keys_n = key_matrix_n;
         if (both_sinclair)
             keys_n[24:20] = keys_n[24:20] & ~{joy1[2], joy1[3], joy1[1], joy1[0], joy1[4]};
         if (use_joysticks) begin
             keys_n[19:15] = keys_n[19:15] & ~{joy2[4], joy2[0], joy2[1], joy2[3], joy2[2]};
-            keys_n[35] = keys_n[35] && !((joy1[5] && cfg_joy1_b_map == 2'd1) ||
+            keys_n[35] = keys_n[35] && !((!custom_joy1 && joy1[5] && cfg_joy1_b_map == 2'd1) ||
                                          (joy2[5] && cfg_joy2_b_map == 2'd1));
-            keys_n[36] = keys_n[36] && !((joy1[5] && cfg_joy1_b_map == 2'd2) ||
+            keys_n[36] = keys_n[36] && !((!custom_joy1 && joy1[5] && cfg_joy1_b_map == 2'd2) ||
                                          (joy2[5] && cfg_joy2_b_map == 2'd2));
         end
         selected_keys = 5'h1f;
         for (row = 0; row < 8; row = row + 1)
             if (!addr[8 + row])
                 selected_keys = selected_keys & keys_n[5 * row +: 5];
+
+        // Compact 6-input custom Joy 1 remapper: each entry is {row[2:0], col[2:0]},
+        // with col >= 5 (e.g. 6'h3f) meaning unmapped.
+        if (custom_joy1) begin
+            for (j = 0; j < 6; j = j + 1) begin
+                j_row = cfg_joy1_custom[6 * j + 3 +: 3];
+                j_col = cfg_joy1_custom[6 * j     +: 3];
+                if (joy1[j] && !addr[8 + j_row] && (j_col < 3'd5))
+                    selected_keys[j_col] = 1'b0;
+            end
+        end
     end
 
     reg disk_selected;

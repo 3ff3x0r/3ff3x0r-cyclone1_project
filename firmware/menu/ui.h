@@ -6,7 +6,9 @@ typedef uint8_t byte;
 typedef uint16_t word;
 typedef uint32_t dword;
 
-enum { UP = 1, DOWN, LEFT, RIGHT, OK, BACK, DEL };
+enum { UP = 1, DOWN, LEFT, RIGHT, OK, BACK, DEL, F8_KEY };
+#define CHOOSE_BACK 255
+#define CHOOSE_F8   254
 enum { WHITE = 71, ICE = 69, GOLD = 70, MINT = 68, RED = 66,
        SELECT = 104, NAVY = 79, DIM = 7 };
 
@@ -20,7 +22,8 @@ void notice(const char *message);
 byte key(void);
 byte choose(byte top, byte count, byte selected);
 void wait_release(void);
-void calculator(void);
+void clear_f8_latch(void);
+byte read_joysticks(void);
 void tools(void);
 void input_test(void);
 void video_test(void);
@@ -38,4 +41,5 @@ __sfr __at (0xe7) keys7;
 __sfr __at (0xe8) stick1;
 __sfr __at (0xe9) stick2;
 __sfr __at (0xf0) control;
+__sfr __at (0xf6) snap_stat_ui;
 #endif

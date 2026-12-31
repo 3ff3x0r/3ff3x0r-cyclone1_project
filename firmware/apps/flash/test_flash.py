@@ -105,6 +105,7 @@ def main():
     pof_raw = make_cyclone1_payload(101, msb_first=False)
     pof_good = make_pof("EPCS4", pof_raw)
     pof_bad_dev = make_pof("EPCS16", pof_raw)
+    pld_lsb = make_cyclone1_payload(303, msb_first=False)
     rpd_msb = make_cyclone1_payload(202, msb_first=True)
     rpd_bad_sync = bytes([0xAA]) * 524288
 
@@ -121,14 +122,15 @@ def main():
         )
 
         card = work / "card.img"
-        # Root dirs/files matching .POF/.RPD sorted:
-        # 0: APPS (dir), 1: BADDEV.POF, 2: BADSYNC.RPD, 3: CORE.POF, 4: RAWMSB.RPD
+        # Root dirs/files matching .POF/.PLD/.RPD sorted:
+        # 0: APPS (dir), 1: BADDEV.POF, 2: BADSYNC.RPD, 3: CORE.POF, 4: OCMMSX.PLD, 5: RAWMSB.RPD
         make_fat_card(card, {
             "MENU.BIN": MENU_BIN.read_bytes(),
             "APPS/FLASH.BIN": FLASH_BIN.read_bytes(),
             "BADDEV.POF": pof_bad_dev,
             "BADSYNC.RPD": rpd_bad_sync,
             "CORE.POF": pof_good,
+            "OCMMSX.PLD": pld_lsb,
             "RAWMSB.RPD": rpd_msb,
         })
 
@@ -154,12 +156,22 @@ def main():
         # Case 2: Raw MSB-first .RPD (no double bit-reversal!)
         print("Case 2: Raw MSB-first 512 KiB .RPD flash + verify + return")
         f2 = work / "flash2.bin"
-        keys2 = LAUNCH_FLASH + "DDDDE" + "Y" + "E"  # RAWMSB.RPD (index 4)
+        keys2 = LAUNCH_FLASH + "DDDDDE" + "Y" + "E"  # RAWMSB.RPD (index 5)
         res2 = run_sim(runner, card, f2, keys2, silicon_id=0x12, init_bp=0x00)
         assert res2["launched"] == 1 and res2["returned_menu"] == 1
         assert res2["erases"] == 8 and res2["wrsr"] == 0 and res2["oe_en"] == 0
         assert f2.read_bytes() == rpd_msb, "EPCS4 flash contents mismatch MSB-first RPD!"
         print("PASS Case 2")
+
+        # Case 2b: OCM 512 KiB .PLD (LSB-first bit-reversed Cyclone I image)
+        print("Case 2b: OCM 512 KiB .PLD flash + verify + return")
+        f2b = work / "flash2b.bin"
+        keys2b = LAUNCH_FLASH + "DDDDE" + "Y" + "E"  # OCMMSX.PLD (index 4)
+        res2b = run_sim(runner, card, f2b, keys2b, silicon_id=0x12, init_bp=0x00)
+        assert res2b["launched"] == 1 and res2b["returned_menu"] == 1
+        assert res2b["erases"] == 8 and res2b["wrsr"] == 0 and res2b["oe_en"] == 0
+        assert f2b.read_bytes() == bitrev_bytes(pld_lsb), "EPCS4 flash contents mismatch OCM PLD!"
+        print("PASS Case 2b")
 
         # Case 3: Safety guards — reject BADDEV.POF, reject BADSYNC.RPD, cancel on confirmation,
         #         and exit cleanly with 0 erases / 0 writes!
@@ -187,7 +199,7 @@ def main():
         assert res4["erases"] == 0 and res4["pages"] == 0 and res4["oe_en"] == 0
         print("PASS Case 4")
 
-        print("ALL 4 END-TO-END /APPS/FLASH.BIN Z80 TESTS PASSED")
+        print("ALL 5 END-TO-END /APPS/FLASH.BIN Z80 TESTS PASSED")
 
 
 if __name__ == "__main__":

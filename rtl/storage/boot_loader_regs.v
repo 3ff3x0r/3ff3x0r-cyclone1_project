@@ -1,4 +1,7 @@
-module boot_loader_regs (
+module boot_loader_regs #(
+    parameter [7:0] CORE_VER_MAJ_MIN = 8'h04,
+    parameter [7:0] CORE_VER_PATCH   = 8'd0
+) (
     input  wire        clk_sys,
     input  wire        rst_n,
     input  wire        boot_overlay,
@@ -9,6 +12,7 @@ module boot_loader_regs (
     input  wire [39:0] key_matrix_n,
     input  wire [5:0]  joy1,
     input  wire [5:0]  joy2,
+    input  wire        nmi_key,
     input  wire        sd_path_idle,
     output reg         sd_remount,
     output reg         speaker_level,
@@ -43,6 +47,7 @@ module boot_loader_regs (
     output reg         pending_turbo,
     output reg         pending_snap_boot,
     output reg  [1:0]  pending_vol_preset,
+    output reg  [35:0] pending_joy1_custom,
     output wire        pending_tap_mounted,
     output wire [21:0] pending_tap_base,
     output wire [31:0] pending_tap_length,
@@ -74,13 +79,17 @@ module boot_loader_regs (
         PORT_TAP0 = 8'hea, PORT_TAP1 = 8'heb, PORT_TAP2 = 8'hec,
         PORT_JOY2_B = 8'hed, PORT_ROM0 = 8'hee, PORT_ROM1 = 8'hef,
         PORT_TOOLS = 8'hf0, PORT_SNAP_7FFD = 8'hf4, PORT_SNAP_1FFD = 8'hf5,
-        PORT_SNAP_STAT = 8'hf6, PORT_SNAP_AY = 8'hf7;
+        PORT_SNAP_STAT = 8'hf6, PORT_SNAP_AY = 8'hf7,
+        PORT_VER_MAJ = 8'hf9, PORT_VER_PATCH = 8'hfa,
+        PORT_JOY_IDX = 8'hfb, PORT_JOY_KEY = 8'hfc;
     localparam [1:0] DMA_IDLE = 2'd0, DMA_READ_WAIT = 2'd1, DMA_READ_DRAIN = 2'd2;
 
     reg [21:0] dma_addr;
     reg [23:0] tape_bytes;
     reg [1:0] dma_state;
     reg commit_pending, commit_accepted, commit_done_latched;
+    reg f8_boot_latched;
+    reg [2:0] joy_map_idx;
 
     // Z80 immediate and block I/O instructions vary the high address byte.
     wire [7:0] port_number = boot_bus_addr[7:0];
@@ -88,7 +97,8 @@ module boot_loader_regs (
     wire selected = rst_n && boot_overlay && boot_bus_req && boot_bus_io &&
                     ((port_number >= PORT_ADDR0 && port_number <= PORT_COMMIT) ||
                      (port_number >= PORT_KEYS && port_number <= PORT_TOOLS) ||
-                     (port_number >= PORT_SNAP_7FFD && port_number <= PORT_SNAP_AY));
+                     (port_number >= PORT_SNAP_7FFD && port_number <= PORT_SNAP_AY) ||
+                     (port_number >= PORT_VER_MAJ && port_number <= PORT_JOY_KEY));
     wire dma_selected = rst_n && boot_overlay && boot_bus_req && boot_bus_io &&
                         port_number == PORT_DATA;
     wire dma_cpu_read = dma_selected && !boot_bus_we;
@@ -138,12 +148,26 @@ module boot_loader_regs (
                                                pending_turbo, pending_joy2_b_map};
                 PORT_ROM0: boot_bus_rdata = pending_rom_set_id[7:0];
                 PORT_ROM1: boot_bus_rdata = pending_rom_set_id[15:8];
-                PORT_TOOLS: boot_bus_rdata = {6'd0, sd_path_idle, speaker_level};
+                PORT_TOOLS: boot_bus_rdata = {5'd0, f8_boot_latched, sd_path_idle, speaker_level};
                 PORT_SNAP_7FFD: boot_bus_rdata = {2'd0, snap_7ffd};
                 PORT_SNAP_1FFD: boot_bus_rdata = {4'd0, snap_1ffd};
                 PORT_SNAP_STAT: boot_bus_rdata = {snap_im, boot_nmi_frozen, snap_mic,
                                                   snap_beeper, snap_border};
                 PORT_SNAP_AY:   boot_bus_rdata = {3'd0, snap_psg_en, snap_ay_sel};
+                PORT_VER_MAJ:   boot_bus_rdata = CORE_VER_MAJ_MIN;
+                PORT_VER_PATCH: boot_bus_rdata = CORE_VER_PATCH;
+                PORT_JOY_IDX:   boot_bus_rdata = {5'd0, joy_map_idx};
+                PORT_JOY_KEY: begin
+                    case (joy_map_idx)
+                        3'd0:    boot_bus_rdata = {2'd0, pending_joy1_custom[5:0]};
+                        3'd1:    boot_bus_rdata = {2'd0, pending_joy1_custom[11:6]};
+                        3'd2:    boot_bus_rdata = {2'd0, pending_joy1_custom[17:12]};
+                        3'd3:    boot_bus_rdata = {2'd0, pending_joy1_custom[23:18]};
+                        3'd4:    boot_bus_rdata = {2'd0, pending_joy1_custom[29:24]};
+                        3'd5:    boot_bus_rdata = {2'd0, pending_joy1_custom[35:30]};
+                        default: boot_bus_rdata = 8'h3f;
+                    endcase
+                end
                 8'he0: boot_bus_rdata = {3'd0, ~key_matrix_n[4:0]};
                 8'he1: boot_bus_rdata = {3'd0, ~key_matrix_n[9:5]};
                 8'he2: boot_bus_rdata = {3'd0, ~key_matrix_n[14:10]};
@@ -174,10 +198,13 @@ module boot_loader_regs (
             pending_turbo <= 1'b0;
             pending_snap_boot <= 1'b0;
             pending_vol_preset <= 2'd0;
+            pending_joy1_custom <= 36'hfffffffff;
             pending_rom_set_id <= 16'h0001;
             tape_bytes <= 24'd0;
             speaker_level <= 1'b0;
             sd_remount <= 1'b0;
+            f8_boot_latched <= 1'b0;
+            joy_map_idx <= 3'd0;
             boot_stage_ok <= 1'b0;
             boot_ram_init_ok <= 1'b0;
             commit_pending <= 1'b0;
@@ -186,8 +213,12 @@ module boot_loader_regs (
             loader_diag_code <= 8'd0;
         end else begin
             sd_remount <= 1'b0;
-            if (!boot_overlay)
+            if (!boot_overlay) begin
                 speaker_level <= 1'b0;
+                f8_boot_latched <= 1'b0;
+            end else if (nmi_key) begin
+                f8_boot_latched <= 1'b1;
+            end
             case (dma_state)
                 DMA_IDLE: if (dma_mem_take && !boot_bus_we) dma_state <= DMA_READ_WAIT;
                 DMA_READ_WAIT: begin
@@ -240,6 +271,19 @@ module boot_loader_regs (
                     PORT_TOOLS: begin
                         speaker_level <= boot_bus_wdata[0];
                         sd_remount <= boot_bus_wdata[1] && sd_path_idle && !media_quiesce;
+                    end
+                    PORT_SNAP_STAT: f8_boot_latched <= 1'b0;
+                    PORT_JOY_IDX: if (!descriptor_locked) joy_map_idx <= boot_bus_wdata[2:0];
+                    PORT_JOY_KEY: if (!descriptor_locked) begin
+                        case (joy_map_idx)
+                            3'd0: pending_joy1_custom[5:0]   <= boot_bus_wdata[5:0];
+                            3'd1: pending_joy1_custom[11:6]  <= boot_bus_wdata[5:0];
+                            3'd2: pending_joy1_custom[17:12] <= boot_bus_wdata[5:0];
+                            3'd3: pending_joy1_custom[23:18] <= boot_bus_wdata[5:0];
+                            3'd4: pending_joy1_custom[29:24] <= boot_bus_wdata[5:0];
+                            3'd5: pending_joy1_custom[35:30] <= boot_bus_wdata[5:0];
+                            default: ;
+                        endcase
                     end
                     PORT_COMMIT: if (!descriptor_locked) begin
                         boot_stage_ok <= boot_bus_wdata[1];

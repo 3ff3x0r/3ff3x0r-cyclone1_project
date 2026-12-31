@@ -137,7 +137,7 @@ module boot_bus_adapter_tb;
             end
         end
 
-        // 7. EPCS4 ASMI port F1h routes to epcs_asmi_bridge.
+        // 7. EPCS4 ASMI ports F1h (ctrl) and F8h (fast SPI data) route to epcs_asmi_bridge.
         boot_bus_addr = 16'ha5f1;
         epcs_ready = 1'b0;
         #1;
@@ -147,6 +147,16 @@ module boot_bus_adapter_tb;
         #1;
         if (boot_bus_ready !== 1'b1 || boot_bus_rdata !== epcs_rdata)
             $fatal(1, "EPCS IO port F1h did not forward epcs_rdata");
+
+        boot_bus_addr = 16'ha5f8;
+        epcs_ready = 1'b0;
+        #1;
+        if (boot_bus_ready !== 1'b0 || boot_mem_req !== 1'b0)
+            $fatal(1, "EPCS IO port F8h did not wait for epcs_ready");
+        epcs_ready = 1'b1;
+        #1;
+        if (boot_bus_ready !== 1'b1 || boot_bus_rdata !== epcs_rdata)
+            $fatal(1, "EPCS IO port F8h did not forward epcs_rdata");
 
         // 8. Raw SPI bridge ports F2h and F3h route to spi_bridge.
         for (port_number = 'hf2; port_number <= 'hf3; port_number = port_number + 1) begin
@@ -174,10 +184,23 @@ module boot_bus_adapter_tb;
                 $fatal(1, "Snap IO port %h did not forward loader_regs_rdata", boot_bus_addr);
         end
 
-        boot_bus_addr = 16'ha5f8;
+        // 10. Phase 3.5 version & custom joystick remap ports F9h-FCh route to loader_regs.
+        for (port_number = 'hf9; port_number <= 'hfc; port_number = port_number + 1) begin
+            boot_bus_addr = {8'ha5, port_number[7:0]};
+            loader_regs_ready = 1'b0;
+            #1;
+            if (boot_bus_ready !== 1'b0 || boot_mem_req !== 1'b0)
+                $fatal(1, "Ver/Joy IO port %h did not wait for loader_regs_ready", boot_bus_addr);
+            loader_regs_ready = 1'b1;
+            #1;
+            if (boot_bus_ready !== 1'b1 || boot_bus_rdata !== loader_regs_rdata)
+                $fatal(1, "Ver/Joy IO port %h did not forward loader_regs_rdata", boot_bus_addr);
+        end
+
+        boot_bus_addr = 16'ha5fd;
         #1;
         if (boot_bus_ready !== 1'b1 || boot_bus_rdata !== 8'hff)
-            $fatal(1, "F8h should remain unmapped");
+            $fatal(1, "FDh should remain unmapped");
         boot_overlay = 1'b0;
         boot_bus_addr = 16'ha5de;
         #1;

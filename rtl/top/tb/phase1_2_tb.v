@@ -221,6 +221,28 @@ module phase1_2_tb;
         $display("PASS RTL turbo: %0d T-states in 1000 clk_sys cycles (~%0d.%0d MHz), deadline_miss=0",
                  tstates, (tstates * 86) / 1000, ((tstates * 86) % 1000) / 100);
 
+        // Verify Phase 3.5: auto-normal on tap_playing + live F11 turbo toggle
+        force dut.tap_playing = 1'b1;
+        repeat (4) @(posedge clk_sys);
+        if (dut.core.turbo_active !== 1'b0)
+            $fatal(1, "turbo_active must drop while tap_playing=1");
+        release dut.tap_playing;
+        repeat (4) @(posedge clk_sys);
+        if (dut.core.turbo_active !== 1'b1)
+            $fatal(1, "turbo_active must resume when tap_playing=0");
+
+        // Live F11 turbo_toggle turns turbo OFF then back ON
+        force dut.turbo_toggle = 1'b1; @(posedge clk_sys); force dut.turbo_toggle = 1'b0;
+        repeat (4) @(posedge clk_sys);
+        if (dut.live_turbo !== 1'b0 || dut.core.turbo_active !== 1'b0)
+            $fatal(1, "F11 turbo_toggle did not disable turbo");
+        force dut.turbo_toggle = 1'b1; @(posedge clk_sys); force dut.turbo_toggle = 1'b0;
+        repeat (4) @(posedge clk_sys);
+        if (dut.live_turbo !== 1'b1 || dut.core.turbo_active !== 1'b1)
+            $fatal(1, "F11 turbo_toggle did not re-enable turbo");
+        release dut.turbo_toggle;
+        $display("PASS RTL live F11 turbo toggle + auto-normal during TAP playback");
+
         // Verify cfg_tape_sound audio monitor mix + live master_vol stepping
         force dut.tap_ear_valid = 1'b1;
         force dut.tap_ear_bit   = 1'b1;

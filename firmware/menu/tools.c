@@ -1,90 +1,6 @@
 #include "ui.h"
 #include <string.h>
 
-static void signed_number(byte x, byte y, int32_t value) {
-    if (value < 0) {
-        text(x++, y, WHITE, "-");
-        value = -value;
-    }
-    number(x, y, WHITE, value, 10);
-}
-
-// Values fit in one Z80 word. Negative results display in two's complement.
-void calculator(void) {
-    int32_t a = 0, b = 0;
-    byte fresh = 1;
-    char op[] = " ";
-    byte base = 10;
-    title("Calculator");
-    text(2, 4, ICE, "DEC");
-    text(2, 6, ICE, "HEX");
-    text(2, 8, ICE, "BIN");
-    text(2, 14, WHITE, "0-9 A-F     Type digits");
-    text(2, 15, WHITE, "H           Cycle input base");
-    text(2, 16, WHITE, "X or *      Multiply");
-    text(2, 17, WHITE, "/           Integer divide");
-    text(2, 18, WHITE, "R           Clear");
-    footer("Enter result   Esc back");
-    for (;;) {
-        for (byte i = 4; i <= 8; i += 2) {
-            paint(1, i, 5, i == (base == 10 ? 4 : base == 16 ? 6 : 8) ? SELECT : ICE);
-            text(8, i, WHITE, "                 ");
-        }
-        signed_number(8, 4, b);
-        number(8, 6, WHITE, (word)b, 16);
-        number(8, 8, WHITE, (word)b, 2);
-        line(11, GOLD, "");
-        if (*op != ' ') {
-            signed_number(2, 11, a);
-            text(10, 11, GOLD, op);
-        }
-        byte k = key();
-        line(20, RED, "");
-        if (k == BACK) return;
-        if (k == 'H') {
-            base = base == 10 ? 16 : base == 16 ? 2 : 10;
-        } else if (k == 'R') {
-            a = b = 0;
-            *op = ' ';
-            fresh = 1;
-        } else if (k == DEL) {
-            b /= base;
-            fresh = 0;
-        } else if (k == '+' || k == '-' || k == '/' || k == 'X' || k == '*' || k == OK) {
-            if (*op != ' ' && !fresh) {
-                if (*op == '/' && !b) {
-                    notice("Division by zero");
-                    continue;
-                }
-                int32_t result;
-                if (*op == '+') result = a + b;
-                else if (*op == '-') result = a - b;
-                else if (*op == '/') result = a / b;
-                else result = (dword)a * (dword)b;
-                if (result < -32768L || result > 65535L) {
-                    notice("Outside -32768 to 65535");
-                    continue;
-                }
-                b = result;
-            }
-            a = b;
-            *op = k == OK ? ' ' : k == 'X' ? '*' : k;
-            fresh = 1;
-        } else {
-            byte digit;
-            if (k >= '0' && k <= '9') digit = k - '0';
-            else if (k >= 'A' && k <= 'F') digit = k - 'A' + 10;
-            else continue;
-            if (digit >= base) continue;
-            int32_t value = (fresh ? 0 : b) * base + digit;
-            if (value <= 65535L && value >= -32768L) {
-                b = value;
-                fresh = 0;
-            }
-        }
-    }
-}
-
 void input_test(void) {
     title("Input monitor");
     text(2, 3, ICE, "Spectrum keyboard matrix");
@@ -126,7 +42,7 @@ void sound_test(void) {
         for (byte tone = 0; tone < 2; ++tone) {
             for (word i = 0; i < 400; ++i) {
                 control = i & 1;
-                for (volatile byte delay = tone ? 10 : 20; delay; --delay) {}
+                for (volatile byte delay = tone ? 15 : 30; delay; --delay) {}
             }
             control = 0;
         }

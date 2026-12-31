@@ -3,7 +3,9 @@ module spectrum_top #(
     parameter BOOT_ROM_FILE = "",
     parameter [14:0] ROM_SLOT_BYTES = 15'd16384,
     parameter USE_INTERNAL_LOADER_REGS = 1'b0,
-    parameter [0:0] EPCS_SIM_MODEL = 1'b0
+    parameter [0:0] EPCS_SIM_MODEL = 1'b0,
+    parameter [7:0] CORE_VER_MAJ_MIN = 8'h04,
+    parameter [7:0] CORE_VER_PATCH   = 8'd0
 ) (
     input  wire        clk_sys,
     input  wire        clk_cpu,
@@ -123,6 +125,7 @@ module spectrum_top #(
     wire        cfg_turbo;
     wire        cfg_snap_boot;
     wire [1:0]  cfg_vol_preset;
+    wire [35:0] cfg_joy1_custom;
 
     // Select the loader producer at elaboration.
     wire [3:0]  regs_pending_profile_id;
@@ -139,6 +142,7 @@ module spectrum_top #(
     wire        regs_pending_turbo;
     wire        regs_pending_snap_boot;
     wire [1:0]  regs_pending_vol_preset;
+    wire [35:0] regs_pending_joy1_custom;
     wire        regs_pending_tap_mounted;
     wire [21:0] regs_pending_tap_base;
     wire [31:0] regs_pending_tap_length;
@@ -167,6 +171,7 @@ module spectrum_top #(
     wire        loader_pending_turbo = USE_INTERNAL_LOADER_REGS && regs_pending_turbo;
     wire        loader_pending_snap_boot = USE_INTERNAL_LOADER_REGS && regs_pending_snap_boot;
     wire [1:0]  loader_pending_vol_preset = USE_INTERNAL_LOADER_REGS ? regs_pending_vol_preset : 2'd0;
+    wire [35:0] loader_pending_joy1_custom = USE_INTERNAL_LOADER_REGS ? regs_pending_joy1_custom : 36'hfffffffff;
     wire        loader_pending_tap_mounted = USE_INTERNAL_LOADER_REGS ? regs_pending_tap_mounted : pending_tap_mounted;
     wire [21:0] loader_pending_tap_base = USE_INTERNAL_LOADER_REGS ? regs_pending_tap_base : pending_tap_base;
     wire [31:0] loader_pending_tap_length = USE_INTERNAL_LOADER_REGS ? regs_pending_tap_length : pending_tap_length;
@@ -333,7 +338,16 @@ module spectrum_top #(
     wire [39:0] key_matrix_n;
     wire [5:0]  joy1, joy2;
     wire        soft_reset_key, recovery_key, tap_play_toggle, tap_rewind;
-    wire        vol_up, vol_down, nmi_key, nmi_done, boot_nmi_frozen;
+    wire        vol_up, vol_down, nmi_key, turbo_toggle, nmi_done, boot_nmi_frozen;
+    reg         live_turbo;
+    always @(posedge clk_sys or negedge rst_n) begin
+        if (!rst_n)
+            live_turbo <= 1'b0;
+        else if (boot_publish)
+            live_turbo <= loader_pending_turbo;
+        else if (!boot_overlay && turbo_toggle)
+            live_turbo <= !live_turbo;
+    end
     wire [5:0]  snap_7ffd;
     wire [3:0]  snap_1ffd, snap_ay_sel, ay_dbg_sel;
     wire [2:0]  snap_border;
@@ -369,8 +383,8 @@ module spectrum_top #(
 
     // Tie off unused future Ticket G / profile metadata wires cleanly
     wire unused_signals = &{
-        1'b0, cfg_profile_id, cfg_ram_size_id, cfg_rom_set_id, cfg_vol_preset,
-        tap_playing, tap_rd_offset[31:19], mic_out,
+        1'b0, cfg_profile_id, cfg_ram_size_id, cfg_rom_set_id, cfg_vol_preset, cfg_turbo,
+        tap_rd_offset[31:19], mic_out,
         disk_motor,
         sd_remount, spi_done,
         epcs_sim_dclk, epcs_sim_sce_n, epcs_sim_sdo, epcs_sim_oe_n
@@ -398,6 +412,7 @@ module spectrum_top #(
         .pending_turbo(loader_pending_turbo),
         .pending_snap_boot(loader_pending_snap_boot),
         .pending_vol_preset(loader_pending_vol_preset),
+        .pending_joy1_custom(loader_pending_joy1_custom),
         .boot_commit_valid(loader_boot_commit_valid),
         .boot_stage_ok(loader_boot_stage_ok),
         .boot_ram_init_ok(loader_boot_ram_init_ok),
@@ -412,7 +427,7 @@ module spectrum_top #(
         .cfg_disk_kind(cfg_disk_kind), .cfg_input_map_id(cfg_input_map_id),
         .cfg_joy1_b_map(cfg_joy1_b_map), .cfg_joy2_b_map(cfg_joy2_b_map),
         .cfg_turbo(cfg_turbo), .cfg_snap_boot(cfg_snap_boot),
-        .cfg_vol_preset(cfg_vol_preset),
+        .cfg_vol_preset(cfg_vol_preset), .cfg_joy1_custom(cfg_joy1_custom),
         .boot_overlay(boot_overlay), .sd_owner_boot(sd_owner_boot),
         .cpu_reset_n(cpu_reset_n), .guest_reset_n(guest_reset_n),
         .cpu_quiesce(cpu_quiesce), .media_quiesce(media_quiesce),
@@ -442,12 +457,16 @@ module spectrum_top #(
         .boot_mem_rvalid(boot_mem_rvalid), .boot_mem_rdata(boot_mem_rdata)
     );
 
-    boot_loader_regs loader_regs (
+    boot_loader_regs #(
+        .CORE_VER_MAJ_MIN(CORE_VER_MAJ_MIN),
+        .CORE_VER_PATCH(CORE_VER_PATCH)
+    ) loader_regs (
         .clk_sys(clk_sys), .rst_n(rst_n),
         .boot_overlay(boot_overlay), .media_quiesce(media_quiesce),
         .mem_ready(mem_ready), .clocks_ready(clocks_ready),
         .loader_regs_idle(loader_regs_idle),
         .key_matrix_n(key_matrix_n), .joy1(joy1), .joy2(joy2),
+        .nmi_key(nmi_key),
         .sd_path_idle(sd_owner_boot && sd_idle),
         .sd_remount(sd_remount), .speaker_level(speaker_level),
         .boot_bus_req(USE_INTERNAL_LOADER_REGS && boot_bus_req),
@@ -472,6 +491,7 @@ module spectrum_top #(
         .pending_turbo(regs_pending_turbo),
         .pending_snap_boot(regs_pending_snap_boot),
         .pending_vol_preset(regs_pending_vol_preset),
+        .pending_joy1_custom(regs_pending_joy1_custom),
         .pending_tap_mounted(regs_pending_tap_mounted),
         .pending_tap_base(regs_pending_tap_base),
         .pending_tap_length(regs_pending_tap_length),
@@ -490,7 +510,8 @@ module spectrum_top #(
 
     epcs_asmi_bridge #(
         .SIM_MODEL(EPCS_SIM_MODEL),
-        .PORT_ADDR(8'hf1)
+        .PORT_ADDR(8'hf1),
+        .PORT_DATA(8'hf8)
     ) epcs_bridge (
         .clk_sys(clk_sys), .rst_n(rst_n),
         .boot_overlay(boot_overlay),
@@ -534,7 +555,8 @@ module spectrum_top #(
         .cfg_rom_valid_mask(cfg_rom_valid_mask), .cfg_psg_enable(cfg_psg_enable),
         .cfg_disk_kind(cfg_disk_kind), .cfg_input_map_id(cfg_input_map_id),
         .cfg_joy1_b_map(cfg_joy1_b_map), .cfg_joy2_b_map(cfg_joy2_b_map),
-        .cfg_turbo(cfg_turbo), .cfg_snap_boot(cfg_snap_boot),
+        .cfg_joy1_custom(cfg_joy1_custom),
+        .cfg_turbo(live_turbo), .tap_playing(tap_playing), .cfg_snap_boot(cfg_snap_boot),
         .nmi_trigger(nmi_key), .nmi_done(nmi_done),
         .ce_cpu(ce_cpu), .ce_ula(ce_ula), .ce_psg(ce_psg), .psg_ce(psg_ce),
         .mem_ready(mem_ready),
@@ -592,7 +614,8 @@ module spectrum_top #(
         .key_matrix_n(key_matrix_n), .joy1(joy1), .joy2(joy2),
         .soft_reset_key(soft_reset_key), .recovery_key(recovery_key),
         .tap_play_toggle(tap_play_toggle), .tap_rewind(tap_rewind),
-        .vol_up(vol_up), .vol_down(vol_down), .nmi_key(nmi_key)
+        .vol_up(vol_up), .vol_down(vol_down), .nmi_key(nmi_key),
+        .turbo_toggle(turbo_toggle)
     );
 
     beta_disk disk (

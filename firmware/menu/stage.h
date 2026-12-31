@@ -61,9 +61,10 @@ typedef struct {
     uint8_t psg_enable;    /* 0 or 1 */
     uint8_t turbo_mode;    /* 0 = normal 3.5 MHz, 1 = turbo */
     uint8_t vol_preset;    /* 0 = 100%, 1 = 75%, 2 = 50% (default), 3 = 25% */
-    uint8_t input_map;     /* 0 dual IF2, 1 P1 Kempston + P2 IF2, 2 keyboard */
+    uint8_t input_map;     /* 0 dual IF2, 1 P1 Kempston + P2 IF2, 2 keyboard, 3 P1 custom + P2 IF2 */
     uint8_t joy1_b;        /* 0 off, 1 Space, 2 Sym, 3 Kempston B2 (map 1 only) */
     uint8_t joy2_b;        /* 0 off, 1 Space, 2 Sym */
+    uint8_t joy1_custom[6]; /* Custom Joy 1 keys: Up,Down,Left,Right,A,B as (row<<3)|col, 0x3F=off */
     uint8_t media_kind;    /* MEDIA_NONE..MEDIA_Z80 */
     File media_file;
     RomSlot roms[4];
@@ -88,9 +89,13 @@ const char *rom_slot_label(const MenuState *st, uint8_t slot);
 
 uint8_t stage_and_commit(MenuState *st, void (*progress)(const char *msg));
 
-/* Hardware NMI freeze status (port F6h bit 5) and /APPS/SAVEMGR.BIN launcher. */
+/* Hardware NMI freeze status (port F6h bit 5), instant F8 resume, core version,
+ * and /APPS/SAVEMGR.BIN launcher. */
 uint8_t nmi_is_frozen(void);
+uint8_t resume_frozen_game(MenuState *st);
 uint8_t launch_savemgr(void (*progress)(const char *msg));
+void read_core_version(uint8_t *maj, uint8_t *min, uint8_t *patch);
+void joy1_apply_preset(MenuState *st, uint8_t preset);
 
 /* Stage, CRC-verify, and launch an on-SD modular Z80 app from /APPS at 0x6000.
  * Returns 0 on failure (size, read, or CRC error); never returns on success. */

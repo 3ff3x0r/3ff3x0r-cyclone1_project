@@ -53,6 +53,8 @@ def run_case(runner: Path, card: Path, sdram: Path, keys: str, recovery: int = 0
             u, t = v.split("/")
             res["keys_used"] = int(u)
             res["keys_total"] = int(t)
+        elif k == "jmap":
+            res[k] = v
         else:
             res[k] = int(v, 16 if k in ("diag", "cfg", "prof", "opt", "pc") else 10)
     snap = {}
@@ -259,23 +261,23 @@ def main():
         assert mem[0x04a1fe:0x04a200] == bytes([0x18, 0xfe]), "NMI done JR $ missing at 0x04A1FE"
         print("PASS Case 1")
 
-        print("Case 2: F12 restore + Settings (Tape sound, Turbo, Fast TAP, Kempston, AY)")
+        print("Case 2: F12 restore + Settings (Kempston, AY, Turbo, Volume, Diagnostics)")
         keys = (
             "DDDDDE"   # Settings and tools (item 5)
-            "E"        # Input map -> 1 (Kempston)
-            "DEEE"     # Joy 1 B -> 3 (Kempston B2)
-            "DE"       # Joy 2 B -> 1 (Space)
-            "DE"       # AY sound -> 1 (Enabled)
-            "DDE"      # Input monitor (5)
+            "E"        # Input map (0) -> 1 (Kempston)
+            "DDEEE"    # Joy 1 B (2) -> 3 (Kempston B2)
+            "DE"       # Joy 2 B (3) -> 1 (Space)
+            "DE"       # AY sound (4) -> 1 (Enabled)
+            "DE"       # CPU speed (5): 0 -> 1 (Turbo)
+            "DE"       # Volume (6): 2 (50%) -> 3 (25%)
+            "DDE"      # Input monitor (8)
             "B"        # Exit Input monitor
-            "DE"       # VGA test (6)
+            "DE"       # VGA test (9)
             "E"        # Exit VGA test
-            "DE"       # Speaker check (7)
+            "DE"       # Speaker check (10)
             "B"        # Exit Speaker check
-            "DDE"      # Core recovery guide (9)
+            "DDDE"     # Core recovery guide (13)
             "E"        # Exit recovery guide
-            "DE"       # CPU speed (10): 0 -> 1 (Turbo)
-            "DE"       # Volume (11): 2 (50%) -> 3 (25%)
             "B"        # Back to Home
             "DE"       # Wrap from Tools (5) -> Start machine (0)
         )
@@ -324,26 +326,28 @@ def main():
         assert mem4[0x060000:0x100000] == trd_good
         print("PASS Case 4")
 
-        print("Case 5: Calculator + Spectrum +2A (64K ROM) + Retry SD")
+        print("Case 5: Custom Joy 1 remap preset + Spectrum +2A (64K ROM) + Retry SD")
         sdram5 = work / "sdram5.bin"
         keys = (
-            "DDDDE"    # Calculator
-            "12+34E"
-            "H"
-            "B"
-            "DE"       # Tools
-            "DDDDDDDDE"  # Retry SD card (item 8)
+            "DDDDDE"            # Tools (item 5)
+            "DE"                # Remap Joy 1 (item 1)
+            "DDDDDDDE"          # Preset: Sinclair 67890 (item 7 -> applies preset + sets input_map=3)
+            "E"                 # Dismiss notice
+            "B"                 # Back to Tools (sel=1)
+            "DDDDDDDDDDE"       # Retry SD card (item 11)
+            "E"                 # Dismiss notice
+            "B"                 # Back to Home (sel=5)
+            "UUUE"              # Machine and ROM (item 2)
             "E"
+            "DDDDDDDE"          # Spectrum +2A (index 7)
             "B"
-            "DDDE"     # Machine and ROM (2)
-            "E"
-            "DDDDDDDE" # Spectrum +2A (index 7)
-            "B"
-            "UUE"      # Start machine
+            "UUE"               # Start machine
         )
         res, _ = run_case(runner, card, sdram5, keys, recovery=0)
         assert res["stage2"] == 1 and res["committed"] == 1 and res["err"] == 0
         assert res["prof"] == ((5 << 4) | 0xF)
+        assert ((res["opt"] >> 3) & 3) == 3, "Custom input map (3) not committed"
+        assert res["jmap"] == "212224232038", f"Sinclair custom map mismatch: {res['jmap']}"
         assert res["remounts"] >= 2
         print("PASS Case 5")
 
@@ -441,7 +445,7 @@ def main():
 
         # F4=13 (7FFDh), F5=00, F6=AB (IM=2, frozen=1, mic=0, beeper=1, border=3), F7=15 (psg=1, ay_sel=5)
         keys = (
-            "E"         # MENU.BIN defaults to item 6 (Save / Load states) -> launches /APPS/SAVEMGR.BIN!
+            "UUE"       # MENU.BIN defaults to item 6 (Resume F8); move up 2 -> item 4 (Save / Load states)!
             "DE"        # SDRAM quick-save slots (item 1)
             "E"         # Slot 1
             "E"         # Save frozen state here (item 0)
@@ -471,17 +475,16 @@ def main():
         assert snap["aysel"] == "5" and snap["ay0"] == "34" and snap["ay7"] == "38" and snap["ay15"] == "ab"
         print("PASS Case 9")
 
-        print("Case 10: Load SDRAM Quick-Save Slot 1 after clobbering all guest RAM")
+        print("Case 10: Load SDRAM Quick-Save Slot 1 after clobbering all guest RAM (fast load, no slow RAM CRC)")
         sdram10 = work / "sdram10.bin"
         m10 = bytearray(m9_out)
         m10[0x000000:0x020000] = bytes([0x55]) * 0x20000  # clobber ALL guest RAM!
         sdram10.write_bytes(m10)
         keys = (
-            "DDDDDE"            # Settings and tools (item 5)
-            "DDDDDDDDDDDDDE"    # Save / Load states (item 13) -> launches /APPS/SAVEMGR.BIN
+            "DDDDE"             # Save / Load states (item 4 on Home!) -> launches /APPS/SAVEMGR.BIN
             "E"                 # Not frozen -> defaults to item 1 (SDRAM quick-save slots)
-            "E"                    # Slot 1
-            "E"                    # Not frozen, occupied -> defaults to item 1 (Load and resume slot)
+            "E"                 # Slot 1
+            "E"                 # Not frozen, occupied -> defaults to item 1 (Load and resume slot)
         )
         res, snap = run_case(runner, card, sdram10, keys, recovery=1, snap_ports="00:00:00:00")
         assert res["committed"] == 1 and res["err"] == 0 and (res["joy2b"] & 0x10) == 0x10
@@ -495,11 +498,10 @@ def main():
         print("Case 11: Load SD SAVE01.SNA (128K written via CMD24) from cold boot")
         sdram11 = work / "sdram11.bin"
         keys = (
-            "DDDDDE"            # Settings and tools (item 5)
-            "DDDDDDDDDDDDDE"    # Save / Load states (item 13) -> launches /APPS/SAVEMGR.BIN
+            "DDDDE"             # Save / Load states (item 4 on Home!) -> launches /APPS/SAVEMGR.BIN
             "DE"                # SD .SNA slots (item 2, since cursor started at 1)
-            "E"                    # SAVE01.SNA
-            "E"                    # Not frozen, present -> defaults to item 1 (Load .SNA and resume)
+            "E"                 # SAVE01.SNA
+            "E"                 # Not frozen, present -> defaults to item 1 (Load .SNA and resume)
         )
         res, snap = run_case(runner, card, sdram11, keys, recovery=0, snap_ports="00:00:00:00")
         assert res["committed"] == 1 and res["err"] == 0 and (res["joy2b"] & 0x10) == 0x10
@@ -512,7 +514,18 @@ def main():
         assert snap["im"] == "2" and snap["iff1"] == "1" and snap["border"] == "3" and snap["p7ffd"] == "13"
         print("PASS Case 11")
 
-        print("ALL 11 STAGE-2 MENU, SNAPSHOT & SAVE-STATE TESTS PASSED")
+        print("Case 12: Direct F8 Resume right from MENU.BIN (zero SAVEMGR.BIN SD load!)")
+        sdram12 = work / "sdram12.bin"
+        sdram12.write_bytes(m9)
+        res, snap = run_case(runner, card, sdram12, "8", recovery=1, snap_ports="13:00:ab:15")
+        assert res["committed"] == 1 and res["err"] == 0 and (res["joy2b"] & 0x10) == 0x10
+        m12_out = sdram12.read_bytes()
+        assert m12_out[0x014000:0x018000] == z80_banks[5], "Direct F8 resume Bank 5 corrupted!"
+        assert snap["pc"] == "6789" and snap["sp"] == "e400" and snap["af"] == "cafe"
+        assert snap["p7ffd"] == "13" and snap["border"] == "3" and snap["ay0"] == "34" and snap["aysel"] == "5"
+        print("PASS Case 12")
+
+        print("ALL 12 STAGE-2 MENU, SNAPSHOT, DIRECT F8 RESUME & SAVE-STATE TESTS PASSED")
 
 
 if __name__ == "__main__":

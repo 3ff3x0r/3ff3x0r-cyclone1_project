@@ -18,7 +18,9 @@ module core_subsystem #(
     input  wire [1:0]  cfg_input_map_id,
     input  wire [1:0]  cfg_joy1_b_map,
     input  wire [1:0]  cfg_joy2_b_map,
+    input  wire [35:0] cfg_joy1_custom,
     input  wire        cfg_turbo,
+    input  wire        tap_playing,
     input  wire        cfg_snap_boot,
     input  wire        nmi_trigger,
     output reg         nmi_done,
@@ -260,7 +262,8 @@ module core_subsystem #(
                 end
             end
 
-            turbo_active <= guest_on && !snap_overlay && !nmi_overlay && cfg_turbo;
+            turbo_active <= (cpu_on && boot_overlay) ||
+                            (guest_on && !snap_overlay && !nmi_overlay && cfg_turbo && !tap_playing);
         end
     end
 
@@ -526,7 +529,8 @@ module core_subsystem #(
         .is_tk(is_tk), .is_plus3(is_plus3),
         .paging_locked(paging_locked), .floating_bus(floating_bus), .asic_bus(asic_bus),
         .key_matrix_n(key_matrix_n), .joy1(joy1), .joy2(joy2), .cfg_input_map_id(cfg_input_map_id),
-        .cfg_joy1_b_map(cfg_joy1_b_map), .cfg_joy2_b_map(cfg_joy2_b_map), .ear_bit(ear_bit),
+        .cfg_joy1_b_map(cfg_joy1_b_map), .cfg_joy2_b_map(cfg_joy2_b_map),
+        .cfg_joy1_custom(cfg_joy1_custom), .ear_bit(ear_bit),
         .border(border), .mic_bit(mic_bit), .beeper_bit(beeper_bit), .cfg_psg_enable(cfg_psg_enable),
         .ay_req(decoded_ay_req), .ay_op(decoded_ay_op), .ay_rdata(ay_rdata),
         .plus3_disk(is_plus3 && cfg_disk_kind == 2'd1),

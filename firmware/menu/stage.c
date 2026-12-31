@@ -19,19 +19,28 @@ __sfr __at (0xed) joy2_b_port;
 __sfr __at (0xee) rom_set0;
 __sfr __at (0xef) rom_set1;
 __sfr __at (0xf0) tool_ctrl;
+__sfr __at (0xf4) snap_7ffd_port;
+__sfr __at (0xf5) snap_1ffd_port;
 __sfr __at (0xf6) snap_stat_port;
+__sfr __at (0xf7) snap_ay_port;
+__sfr __at (0xf9) ver_maj_port;
+__sfr __at (0xfa) ver_patch_port;
+__sfr __at (0xfb) joy_idx_port;
+__sfr __at (0xfc) joy_key_port;
 
 #define SDRAM_RAM_END       0x020000UL
 #define SDRAM_STAGE_ROM     0x030000UL
 #define SDRAM_STAGE_ROM_END 0x040000UL
+#define SDRAM_SNAP_STUB     0x04a000UL
 #define SDRAM_NMI_STUB      0x04a100UL
 #define SDRAM_STATE_BASE    0x050000UL
+#define SDRAM_SCR_BACKUP    0x058000UL
 #define SDRAM_TRD_BASE      0x060000UL
 #define SDRAM_TAP_BASE      0x080000UL
 #define SDRAM_MEDIA_END     0x100000UL
 
 #define STATE_MAGIC 0x4d485254UL /* "TRHM" */
-#define STATE_VER   4
+#define STATE_VER   5
 
 const Profile profiles[PROFILE_COUNT] = {
     {"TK90X 48K 60Hz",   7, 1, 4, 1, 1, 0, "TK90X.ROM",    "TK90X48.ROM"},
@@ -66,6 +75,15 @@ static void sdram_out256(const uint8_t *ptr) __naked {
     __asm
         ld bc,#0x00d9
         otir
+        ret
+    __endasm;
+}
+
+static void sdram_in256(uint8_t *ptr) __naked {
+    ptr;
+    __asm
+        ld bc,#0x00d9
+        inir
         ret
     __endasm;
 }
@@ -109,12 +127,28 @@ static uint16_t crc16_ccitt(const uint8_t *data, uint16_t len) {
     return crc;
 }
 
+void joy1_apply_preset(MenuState *st, uint8_t preset) {
+    /* Key code = (row << 3) | col, 0x3f = unmapped. Order: Up, Down, Left, Right, A, B */
+    static const uint8_t presets[4][6] = {
+        {0x10, 0x08, 0x29, 0x28, 0x38, 0x30}, /* QAOP + Space + Enter */
+        {0x21, 0x22, 0x24, 0x23, 0x20, 0x38}, /* Sinclair 67890 + Space */
+        {0x23, 0x24, 0x1c, 0x22, 0x20, 0x30}, /* Cursor 56780 + Enter */
+        {0x11, 0x09, 0x08, 0x0a, 0x38, 0x30}  /* WASD + Space + Enter */
+    };
+    const uint8_t *p = presets[preset & 3u];
+    for (uint8_t i = 0; i < 6u; ++i) st->joy1_custom[i] = p[i];
+}
+
 void state_clamp_inputs(MenuState *st) {
     if (st->machine >= PROFILE_COUNT) st->machine = 0;
-    if (st->input_map > 2) st->input_map = 0;
+    if (st->input_map > 3) st->input_map = 0;
     if (st->joy2_b > 2) st->joy2_b = 0;
     if (st->joy1_b > 3) st->joy1_b = 0;
     if (st->joy1_b == 3 && st->input_map != 1) st->joy1_b = 0;
+    for (uint8_t i = 0; i < 6u; ++i) {
+        if ((st->joy1_custom[i] & 7u) >= 5u) st->joy1_custom[i] = 0x3fu;
+        else st->joy1_custom[i] &= 0x3fu;
+    }
     st->psg_enable = st->psg_enable ? 1 : 0;
     st->turbo_mode = st->turbo_mode ? 1 : 0;
     st->vol_preset &= 3;
@@ -134,6 +168,7 @@ void state_defaults(MenuState *st, uint8_t machine) {
     st->input_map = 0;
     st->joy1_b = 0;
     st->joy2_b = 0;
+    joy1_apply_preset(st, 0);
     st->media_kind = MEDIA_NONE;
 }
 
@@ -329,8 +364,175 @@ static void stage_nmi_stub(void) {
     sdram_out256(sector);
 }
 
+static void write_joy1_custom(const MenuState *st) {
+    for (uint8_t i = 0; i < 6u; ++i) {
+        joy_idx_port = i;
+        joy_key_port = st->joy1_custom[i] & 0x3fu;
+    }
+}
+
+void read_core_version(uint8_t *maj, uint8_t *min, uint8_t *patch) {
+    uint8_t mm = ver_maj_port;
+    *maj = (uint8_t)(mm >> 4);
+    *min = (uint8_t)(mm & 0x0fu);
+    *patch = ver_patch_port;
+}
+
 uint8_t nmi_is_frozen(void) {
     return (snap_stat_port & 0x20u) != 0;
+}
+
+/* Instant direct F8 resume from MENU.BIN (< 30 ms, zero SD reads).
+ * Reuses the already-staged ROM in 0x030000..0x03FFFF and restores Bank 5
+ * screen from 0x058000..0x059FFF before committing with snap_boot=1. */
+uint8_t resume_frozen_game(MenuState *st) {
+    const Profile *p;
+    uint8_t raw[64];
+    uint8_t *stub = sector;
+    uint8_t f4, f5, f6, f7;
+    uint8_t pos = 0;
+    uint8_t im, border, iff1, r_reg, r_adj, has_ay, mask;
+    uint8_t disk_kind;
+    uint32_t tape_bytes;
+
+    if (!nmi_is_frozen()) return 0;
+    if ((boot_cfg_status & 0x38u) != 0x38u) return 0;
+    state_clamp_inputs(st);
+    p = &profiles[st->machine];
+
+    f4 = snap_7ffd_port;
+    f5 = snap_1ffd_port;
+    f6 = snap_stat_port;
+    f7 = snap_ay_port;
+    border = f6 & 7u;
+    im = (f6 >> 6) & 3u;
+    has_ay = (f7 & 0x10u) ? 1u : 0u;
+
+    sdram_seek(SDRAM_NMI_STUB + 0xc0u);
+    sdram_read_bytes(raw, 64);
+
+    memset(stub, 0, 256);
+    memcpy(stub + 0xc0, raw + 0x20, 16); /* AY regs */
+    stub[0xe0] = raw[0];  stub[0xe1] = raw[1];  /* F', A' */
+    stub[0xe2] = raw[18]; stub[0xe3] = raw[19]; /* F, A */
+
+    stub[pos++] = 0xf3; /* DI */
+    stub[pos++] = 0x3e; stub[pos++] = border;
+    stub[pos++] = 0xd3; stub[pos++] = 0xfe;
+
+    if (has_ay) {
+        stub[pos++] = 0x21; stub[pos++] = 0xc0; stub[pos++] = 0x00;
+        stub[pos++] = 0x1e; stub[pos++] = 0x00;
+        {
+            uint8_t loop = pos;
+            stub[pos++] = 0x01; stub[pos++] = 0xfd; stub[pos++] = 0xff;
+            stub[pos++] = 0xed; stub[pos++] = 0x59;
+            stub[pos++] = 0x7e;
+            stub[pos++] = 0x06; stub[pos++] = 0xbf;
+            stub[pos++] = 0xed; stub[pos++] = 0x79;
+            stub[pos++] = 0x23;
+            stub[pos++] = 0x1c;
+            stub[pos++] = 0x7b;
+            stub[pos++] = 0xfe; stub[pos++] = 0x10;
+            uint8_t next_pc = (uint8_t)(pos + 2);
+            stub[pos++] = 0x20;
+            stub[pos++] = (uint8_t)(loop - next_pc);
+        }
+        stub[pos++] = 0x01; stub[pos++] = 0xfd; stub[pos++] = 0xff;
+        stub[pos++] = 0x3e; stub[pos++] = f7 & 0x0fu;
+        stub[pos++] = 0xed; stub[pos++] = 0x79;
+    }
+
+    if (p->paging_id == 3) {
+        stub[pos++] = 0x01; stub[pos++] = 0xfd; stub[pos++] = 0x1f;
+        stub[pos++] = 0x3e; stub[pos++] = f5 & 0x0fu;
+        stub[pos++] = 0xed; stub[pos++] = 0x79;
+    }
+    if (p->ram_size_id == 2) {
+        stub[pos++] = 0x01; stub[pos++] = 0xfd; stub[pos++] = 0x7f;
+        stub[pos++] = 0x3e; stub[pos++] = f4 & 0x3fu;
+        stub[pos++] = 0xed; stub[pos++] = 0x79;
+    }
+
+    stub[pos++] = 0xed;
+    stub[pos++] = (im == 2) ? 0x5e : (im == 1) ? 0x56 : 0x46;
+    stub[pos++] = 0x3e; stub[pos++] = raw[21]; /* I */
+    stub[pos++] = 0xed; stub[pos++] = 0x47;
+
+    stub[pos++] = 0x01; stub[pos++] = raw[6]; stub[pos++] = raw[7]; /* BC' */
+    stub[pos++] = 0x11; stub[pos++] = raw[4]; stub[pos++] = raw[5]; /* DE' */
+    stub[pos++] = 0x21; stub[pos++] = raw[2]; stub[pos++] = raw[3]; /* HL' */
+    stub[pos++] = 0xd9;
+    stub[pos++] = 0x31; stub[pos++] = 0xe0; stub[pos++] = 0x00;
+    stub[pos++] = 0xf1;
+    stub[pos++] = 0x08;
+
+    stub[pos++] = 0xdd; stub[pos++] = 0x21; stub[pos++] = raw[10]; stub[pos++] = raw[11]; /* IX */
+    stub[pos++] = 0xfd; stub[pos++] = 0x21; stub[pos++] = raw[8];  stub[pos++] = raw[9];  /* IY */
+    stub[pos++] = 0x01; stub[pos++] = raw[16]; stub[pos++] = raw[17]; /* BC */
+    stub[pos++] = 0x11; stub[pos++] = raw[14]; stub[pos++] = raw[15]; /* DE */
+    stub[pos++] = 0x21; stub[pos++] = raw[12]; stub[pos++] = raw[13]; /* HL */
+
+    r_reg = (uint8_t)((raw[22] & 0x80u) | ((raw[22] - 20u) & 0x7fu));
+    r_adj = (uint8_t)((r_reg & 0x80u) | ((r_reg - 5u) & 0x7fu));
+    stub[pos++] = 0x3e; stub[pos++] = r_adj;
+    stub[pos++] = 0xed; stub[pos++] = 0x4f;
+
+    stub[pos++] = 0xf1; /* POP AF */
+    stub[pos++] = 0x31; stub[pos++] = raw[24]; stub[pos++] = raw[25]; /* SP */
+    stub[pos++] = 0xc3; stub[pos++] = 0xfa; stub[pos++] = 0x00;
+
+    iff1 = (raw[20] & 4u) ? 1u : 0u;
+    stub[0xfa] = iff1 ? 0xfb : 0x00;
+    stub[0xfb] = 0xc3;
+    stub[0xfc] = raw[26]; /* PC low */
+    stub[0xfd] = raw[27]; /* PC high */
+
+    sdram_seek(SDRAM_SNAP_STUB);
+    sdram_out256(stub);
+    stage_nmi_stub();
+
+    state_save(st);
+
+    /* Preserve any staged TAP/TRD descriptors across F8 pause-resume! */
+    disk_kind = (st->media_kind == MEDIA_TRD && st->machine == PROFILE_PENTAGON) ? 2u : 0u;
+    tape_bytes = (st->media_kind == MEDIA_TAP) ? st->media_file.size : 0UL;
+    mask = rom_valid_mask(st);
+    if (!mask) {
+        for (uint8_t i = 0; i < p->rom_slots; ++i) mask |= (uint8_t)(1u << i);
+    }
+
+    boot_cfg_status = (uint8_t)((p->ram_size_id << 6) | (p->timing_id << 3) | p->paging_id);
+    boot_profile_err = (uint8_t)((p->profile_id << 4) | mask);
+    boot_options_diag = (uint8_t)((st->psg_enable << 7) | (disk_kind << 5) |
+                                  (st->input_map << 3) | (st->joy1_b << 1));
+    joy2_b_port = (uint8_t)(((st->vol_preset & 0x03) << 6) |
+                            0x10u | /* snap_boot = 1 */
+                            (st->turbo_mode ? 0x04 : 0) |
+                            (st->joy2_b & 0x03));
+    write_joy1_custom(st);
+    rom_set0 = (uint8_t)(st->machine + 1);
+    rom_set1 = 0;
+    tap_len0 = (uint8_t)tape_bytes;
+    tap_len1 = (uint8_t)(tape_bytes >> 8);
+    tap_len2 = (uint8_t)(tape_bytes >> 16);
+    boot_diag_out = 0;
+
+    /* Restore guest Bank 5 screen (0x058000..0x059FFF -> 0x014000..0x015FFF). */
+    for (uint8_t pg = 0; pg < 32u; ++pg) {
+        uint32_t off = (uint32_t)pg << 8;
+        sdram_seek(SDRAM_SCR_BACKUP + off);
+        sdram_in256(sector);
+        sdram_seek(0x014000UL + off);
+        sdram_out256(sector);
+    }
+    sdram_seek(0x017fffUL);
+    (void)dma_data;
+
+    boot_commit = 0x07;
+    while (!(boot_cfg_status & 0x40u)) {}
+    last_boot_error = boot_profile_err;
+    return 0;
 }
 
 uint8_t launch_savemgr(void (*progress)(const char *msg)) {
@@ -426,6 +628,7 @@ uint8_t stage_and_commit(MenuState *st, void (*progress)(const char *msg)) {
                             (is_snap ? 0x10 : 0) |
                             (st->turbo_mode ? 0x04 : 0) |
                             (st->joy2_b & 0x03));
+    write_joy1_custom(st);
     rom_set0 = (uint8_t)(st->machine + 1);
     rom_set1 = 0;
     tap_len0 = (uint8_t)tape_bytes;

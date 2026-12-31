@@ -5,6 +5,8 @@
 #include "snap.h"
 #include <string.h>
 
+#define MENU_VERSION "v0.4.0"
+
 #define MAX_ENTRIES 64
 #define PAGE_ROWS   13
 #define MAX_DEPTH   8
@@ -490,11 +492,94 @@ static void trdos_menu(void) {
 }
 
 static const char *const input_map_names[] = {
-    "Dual Sinclair", "P1 Kemp + P2 IF2", "Keyboard only"
+    "Dual Sinclair", "P1 Kemp + P2 IF2", "Keyboard only", "P1 Custom+P2 IF2"
 };
 static const char *const btn_b_names[] = {
     "Off", "Space", "Sym Shift", "Kempston B2"
 };
+
+static const char *key_code_name(uint8_t code) {
+    static const char *const names[40] = {
+        "CAPS", "Z", "X", "C", "V",
+        "A", "S", "D", "F", "G",
+        "Q", "W", "E", "R", "T",
+        "1", "2", "3", "4", "5",
+        "0", "9", "8", "7", "6",
+        "P", "O", "I", "U", "Y",
+        "ENTER", "L", "K", "J", "H",
+        "SPACE", "SYM", "M", "N", "B"
+    };
+    uint8_t row = (uint8_t)((code >> 3) & 7u);
+    uint8_t col = (uint8_t)(code & 7u);
+    if (col >= 5u) return "Off";
+    return names[row * 5u + col];
+}
+
+static uint8_t capture_spectrum_key(void) {
+    wait_release();
+    for (;;) {
+        byte rows[8];
+        if (read_joysticks() & 32) return 0x3fu; /* Joy B = Unmapped/Off */
+        rows[0] = keys0; rows[1] = keys1; rows[2] = keys2; rows[3] = keys3;
+        rows[4] = keys4; rows[5] = keys5; rows[6] = keys6; rows[7] = keys7;
+        for (byte r = 0; r < 8; ++r) {
+            if (!rows[r]) continue;
+            for (byte c = 0; c < 5; ++c) {
+                if (rows[r] & (1u << c)) {
+                    uint8_t code = (uint8_t)((r << 3) | c);
+                    wait_release();
+                    return code;
+                }
+            }
+        }
+    }
+}
+
+static void remap_joy1_menu(void) {
+    static const char *const labels[6] = {
+        "Joy 1 Up", "Joy 1 Down", "Joy 1 Left",
+        "Joy 1 Right", "Joy 1 Fire A", "Joy 1 Fire B"
+    };
+    byte sel = 0;
+    for (;;) {
+        title("Remap Joy 1 (Custom)");
+        for (byte i = 0; i < 6; ++i) {
+            text(2, (byte)(4 + i), WHITE, labels[i]);
+            text(18, (byte)(4 + i), GOLD, key_code_name(state.joy1_custom[i]));
+        }
+        text(2, 11, ICE, "Preset: QAOP + Space/Ent");
+        text(2, 12, ICE, "Preset: Sinclair 67890");
+        text(2, 13, ICE, "Preset: Cursor 56780");
+        text(2, 14, ICE, "Preset: WASD + Space/Ent");
+
+        text(2, 17, DIM, "Active when Input map is set");
+        text(2, 18, DIM, "to P1 Custom+P2 IF2.");
+        footer("Enter bind/preset  Esc back");
+
+        /* Map item 0..5 -> row 4..9, item 6..9 -> row 11..14 */
+        for (;;) {
+            byte row = sel < 6 ? (byte)(4 + sel) : (byte)(5 + sel);
+            paint(1, row, 30, SELECT);
+            byte k = key();
+            paint(1, row, 30, sel < 6 ? WHITE : ICE);
+            if (sel < 6) paint(18, row, 12, GOLD);
+            if (k == BACK) return;
+            if (k == UP) sel = sel ? (byte)(sel - 1) : 9;
+            else if (k == DOWN) sel = sel == 9 ? 0 : (byte)(sel + 1);
+            else if (k == OK || k == RIGHT) break;
+        }
+
+        if (sel < 6) {
+            line(20, MINT, "Press any key (Joy B = Off)");
+            state.joy1_custom[sel] = capture_spectrum_key();
+            state.input_map = 3;
+        } else {
+            joy1_apply_preset(&state, (byte)(sel - 6));
+            state.input_map = 3;
+            notice("Preset applied (Custom map)");
+        }
+    }
+}
 
 static void apps_menu(void) {
     File entry, picked;
@@ -545,66 +630,88 @@ void tools(void) {
         "50%  PgUp/Dn",
         "25%  PgUp/Dn"
     };
+    uint8_t cmaj, cmin, cpat;
     byte sel = 0;
+    read_core_version(&cmaj, &cmin, &cpat);
     for (;;) {
         state_clamp_inputs(&state);
         title("Settings and tools");
 
+        text(2, 3, ICE, "Core v");
+        number(8, 3, MINT, cmaj, 10);
+        text(9, 3, MINT, ".");
+        number(10, 3, MINT, cmin, 10);
+        text(11, 3, MINT, ".");
+        number(12, 3, MINT, cpat, 10);
+        text(16, 3, ICE, "Menu " MENU_VERSION);
+
         text(2, 4, WHITE, "Input map");
         text(14, 4, GOLD, input_map_names[state.input_map]);
 
-        text(2, 5, WHITE, "Joy 1 B");
-        text(14, 5, GOLD, btn_b_names[state.joy1_b]);
+        text(2, 5, WHITE, "Remap Joy 1");
+        text(14, 5, state.input_map == 3 ? MINT : DIM,
+             state.input_map == 3 ? "Custom active" : "Edit / presets");
 
-        text(2, 6, WHITE, "Joy 2 B");
-        text(14, 6, GOLD, btn_b_names[state.joy2_b]);
+        text(2, 6, WHITE, "Joy 1 B");
+        text(14, 6, state.input_map == 3 ? DIM : GOLD,
+             state.input_map == 3 ? "Via Custom" : btn_b_names[state.joy1_b]);
 
-        text(2, 7, WHITE, "AY sound");
-        text(14, 7, GOLD, state.psg_enable ? "Enabled" : "Disabled");
+        text(2, 7, WHITE, "Joy 2 B");
+        text(14, 7, GOLD, btn_b_names[state.joy2_b]);
 
-        text(2, 8, WHITE, "Eject media");
-        text(2, 9, WHITE, "Input monitor");
-        text(2, 10, WHITE, "VGA test pattern");
-        text(2, 11, WHITE, "Speaker check");
-        text(2, 12, WHITE, "Retry SD card");
-        text(2, 13, WHITE, "Core recovery guide");
+        text(2, 8, WHITE, "AY sound");
+        text(14, 8, GOLD, state.psg_enable ? "Enabled" : "Disabled");
 
-        text(2, 14, WHITE, "CPU speed");
-        text(14, 14, GOLD, state.turbo_mode ? "Turbo" : "Normal 3.5M");
+        text(2, 9, WHITE, "CPU speed");
+        text(14, 9, GOLD, state.turbo_mode ? "Turbo (F11)" : "Normal (F11)");
 
-        text(2, 15, WHITE, "Volume");
-        text(14, 15, GOLD, vol_names[state.vol_preset & 3]);
+        text(2, 10, WHITE, "Volume");
+        text(14, 10, GOLD, vol_names[state.vol_preset & 3]);
 
+        text(2, 11, WHITE, "Eject media");
+        text(2, 12, WHITE, "Input monitor");
+        text(2, 13, WHITE, "VGA test pattern");
+        text(2, 14, WHITE, "Speaker check");
+        text(2, 15, WHITE, "Retry SD card");
         text(2, 16, WHITE, "SD apps (/APPS)");
-        text(2, 17, WHITE, "Save / Load states");
+        text(2, 17, WHITE, "Core recovery guide");
 
-        text(2, 19, DIM, "F8 sav F9 tap PgUp/Dn vol");
-        text(2, 20, DIM, "F12 soft rst  Ctrl+F12 menu");
+        text(2, 19, DIM, "F8 sav F9 tap F11 turbo");
+        text(2, 20, DIM, "PgUp/Dn vol  F12/Ctrl+F12");
         footer("Enter toggle/run   Esc back");
 
         sel = choose(4, 14, sel);
-        if (sel == 255) return;
+        if (sel == CHOOSE_BACK) return;
+        if (sel == CHOOSE_F8) continue;
 
         if (sel == 0) {
-            state.input_map = (state.input_map + 1) % 3;
+            state.input_map = (state.input_map + 1) & 3;
             state_clamp_inputs(&state);
         } else if (sel == 1) {
-            byte limit = state.input_map == 1 ? 4 : 3;
-            state.joy1_b = (state.joy1_b + 1) % limit;
+            remap_joy1_menu();
         } else if (sel == 2) {
-            state.joy2_b = (state.joy2_b + 1) % 3;
+            if (state.input_map != 3) {
+                byte limit = state.input_map == 1 ? 4 : 3;
+                state.joy1_b = (state.joy1_b + 1) % limit;
+            }
         } else if (sel == 3) {
-            state.psg_enable = !state.psg_enable;
+            state.joy2_b = (state.joy2_b + 1) % 3;
         } else if (sel == 4) {
+            state.psg_enable = !state.psg_enable;
+        } else if (sel == 5) {
+            state.turbo_mode = !state.turbo_mode;
+        } else if (sel == 6) {
+            state.vol_preset = (state.vol_preset + 1) & 3;
+        } else if (sel == 7) {
             state.media_kind = MEDIA_NONE;
             notice("Media ejected");
-        } else if (sel == 5) {
-            input_test();
-        } else if (sel == 6) {
-            video_test();
-        } else if (sel == 7) {
-            sound_test();
         } else if (sel == 8) {
+            input_test();
+        } else if (sel == 9) {
+            video_test();
+        } else if (sel == 10) {
+            sound_test();
+        } else if (sel == 11) {
             sd_ready = sd_remount_fat();
             if (sd_ready) {
                 state.media_kind = MEDIA_NONE;
@@ -614,21 +721,16 @@ void tools(void) {
             } else {
                 notice("SD mount failed");
             }
-        } else if (sel == 9) {
-            recovery();
-        } else if (sel == 10) {
-            state.turbo_mode = !state.turbo_mode;
-        } else if (sel == 11) {
-            state.vol_preset = (state.vol_preset + 1) & 3;
         } else if (sel == 12) {
             apps_menu();
         } else if (sel == 13) {
-            open_savemgr();
+            recovery();
         }
     }
 }
 
 void main(void) {
+    clear_f8_latch();
     sd_ready = mount();
     if (!state_restore(&state)) {
         state_defaults(&state, 0);
@@ -640,7 +742,7 @@ void main(void) {
     for (;;) {
         const Profile *p = &profiles[state.machine];
         frozen = nmi_is_frozen();
-        title("TRHMSX Spectrum");
+        title("TRHMSX Spectrum " MENU_VERSION);
 
         text(2, 4, ICE, "Machine");
         text(12, 4, WHITE, p->name);
@@ -671,14 +773,14 @@ void main(void) {
         text(2, 10, WHITE, "Browse SD card");
         text(2, 11, WHITE, "Machine and ROM");
         text(2, 12, WHITE, "TR-DOS");
-        text(2, 13, WHITE, "Calculator");
+        text(2, 13, WHITE, "Save / Load states");
         text(2, 14, WHITE, "Settings and tools");
         if (frozen) {
-            text(2, 15, MINT, "Save / Load states");
+            text(2, 15, MINT, "Resume game (F8)");
         }
 
         if (frozen) {
-            text(2, 18, MINT, "Frozen state ready");
+            text(2, 18, MINT, "Frozen: press F8 to resume");
         } else if (!sd_ready) {
             text(2, 18, RED, "SD offline: use Tools > Retry");
         } else if (state.media_kind == MEDIA_TAP) {
@@ -688,10 +790,19 @@ void main(void) {
         } else if (state.media_kind == MEDIA_SNA || state.media_kind == MEDIA_Z80) {
             text(2, 18, MINT, "Instant snapshot: Start machine");
         }
-        footer("Up/Down  Enter select  Esc back");
+        footer(frozen ? "F8 resume  Enter sel  Esc back"
+                      : "Up/Down  Enter select  Esc back");
 
         sel = choose(9, frozen ? 7 : 6, sel);
-        if (sel == 255) {
+        if (sel == CHOOSE_F8) {
+            if (frozen) {
+                if (!resume_frozen_game(&state))
+                    notice("Resume failed");
+            }
+            sel = frozen ? 6 : 0;
+            continue;
+        }
+        if (sel == CHOOSE_BACK) {
             sel = 0;
             continue;
         }
@@ -699,8 +810,11 @@ void main(void) {
         else if (sel == 1) browse_sd_menu();
         else if (sel == 2) machine_and_rom_menu();
         else if (sel == 3) trdos_menu();
-        else if (sel == 4) calculator();
+        else if (sel == 4) open_savemgr();
         else if (sel == 5) tools();
-        else if (sel == 6) open_savemgr();
+        else if (sel == 6) {
+            if (!resume_frozen_game(&state))
+                notice("Resume failed");
+        }
     }
 }

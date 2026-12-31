@@ -33,6 +33,9 @@ static unsigned speaker_toggles;
 
 static uint8_t boot_recovery;
 static uint8_t snap_f4, snap_f5, snap_f6, snap_f7;
+static uint8_t joy_idx;
+static uint8_t joy_custom[6] = {0x3f, 0x3f, 0x3f, 0x3f, 0x3f, 0x3f};
+static uint8_t f8_latch;
 static uint8_t commit_done;
 static uint8_t boot_error;
 static int committed;
@@ -94,7 +97,7 @@ static int validate_profile(void) {
                       !(mask & 8) && (disk == 0 || (disk == 2 && (mask & 4)))); break;
         default: ok = 0; break;
     }
-    if (imap == 3 || j2b == 3 || (j1b == 3 && imap != 1)) ok = 0;
+    if (j2b == 3 || (j1b == 3 && imap != 1)) ok = 0;
     return ok;
 }
 
@@ -134,6 +137,11 @@ static void advance_input_state(void) {
         if (++idle_polls >= 4) {
             active_key = keys[key_pos++];
             active_seen = 0;
+            if (active_key == '8') {
+                f8_latch = 1;
+                active_key = 0;
+                idle_polls = 0;
+            }
         }
     }
 }
@@ -166,13 +174,17 @@ static uint8_t io_in(z80 *cpu, uint8_t port) {
         case 0xed: return reg_joy2_b;
         case 0xee: return (uint8_t)reg_rom_set;
         case 0xef: return (uint8_t)(reg_rom_set >> 8);
-        case 0xf0: return (uint8_t)(2 | speaker_level);
+        case 0xf0: return (uint8_t)((f8_latch ? 4u : 0u) | 2u | speaker_level);
         case 0xf2: return sd_spi_read_ctrl(&sd);
         case 0xf3: return sd_spi_read_data(&sd);
         case 0xf4: return snap_f4;
         case 0xf5: return snap_f5;
         case 0xf6: return snap_f6;
         case 0xf7: return snap_f7;
+        case 0xf9: return 0x04;
+        case 0xfa: return 0x00;
+        case 0xfb: return joy_idx;
+        case 0xfc: return joy_idx < 6 ? joy_custom[joy_idx] : 0x3f;
         default:
             if (port >= 0xe0 && port <= 0xe7)
                 return key_row_value((uint8_t)(port - 0xe0));
@@ -224,6 +236,9 @@ static void io_out(z80 *cpu, uint8_t port, uint8_t data) {
             break;
         case 0xf2: sd_spi_write_ctrl(&sd, data); break;
         case 0xf3: sd_spi_write_data(&sd, data); break;
+        case 0xf6: f8_latch = 0; break;
+        case 0xfb: joy_idx = data & 7u; break;
+        case 0xfc: if (joy_idx < 6) joy_custom[joy_idx] = data & 0x3fu; break;
         default:
             fprintf(stderr, "Unexpected port write %02x = %02x\n", port, data);
             exit(2);
@@ -288,10 +303,14 @@ int main(int argc, char **argv) {
     fclose(f);
 
     printf("RESULT stage2=%d committed=%d err=%u diag=%02x cfg=%02x prof=%02x "
-           "opt=%02x joy2b=%u romset=%u taplen=%u remounts=%u spk=%u cmd24=%u keys=%u/%u pc=%04x\n",
+           "opt=%02x joy2b=%u romset=%u taplen=%u remounts=%u spk=%u cmd24=%u "
+           "jmap=%02x%02x%02x%02x%02x%02x keys=%u/%u pc=%04x\n",
            entered_stage2, committed, boot_error, reg_diag, reg_cfg, reg_prof,
            reg_opt, reg_joy2_b, reg_rom_set, reg_tap_len, sd_remounts,
-           speaker_toggles, sd.cmd24_count, key_pos, key_count, cpu.pc);
+           speaker_toggles, sd.cmd24_count,
+           joy_custom[0], joy_custom[1], joy_custom[2],
+           joy_custom[3], joy_custom[4], joy_custom[5],
+           key_pos, key_count, cpu.pc);
 
     /* When snap_boot (EDh bit 4) was committed, execute the 256-byte restore stub
      * at SDRAM 0x04A000..0x04A0FF on a clean Z80 (exact model of snap_overlay). */

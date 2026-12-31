@@ -13,7 +13,8 @@ module spectrum_ps2_keyboard #(
     output reg         tap_rewind,
     output reg         vol_up,
     output reg         vol_down,
-    output reg         nmi_key
+    output reg         nmi_key,
+    output reg         turbo_toggle
 );
     function integer count_width;
         input integer maximum;
@@ -286,23 +287,25 @@ module spectrum_ps2_keyboard #(
             vol_up <= 1'b0;
             vol_down <= 1'b0;
             nmi_key <= 1'b0;
+            turbo_toggle <= 1'b0;
         end else if (keyboard_reset) begin
             tap_play_toggle <= 1'b0;
             tap_rewind <= 1'b0;
             vol_up <= 1'b0;
             vol_down <= 1'b0;
             nmi_key <= 1'b0;
+            turbo_toggle <= 1'b0;
         end else begin
             tap_play_toggle <= key_update && !break_pending && scan == extra_scan(F9) && !extra[F9];
             tap_rewind <= key_update && !break_pending && scan == extra_scan(F10) && !extra[F10];
             vol_up <= key_update && !break_pending && scan == extra_scan(PGUP) && !extra[PGUP];
             vol_down <= key_update && !break_pending && scan == extra_scan(PGDN) && !extra[PGDN];
             nmi_key <= key_update && !break_pending && scan == extra_scan(F8) && !extra[F8];
+            turbo_toggle <= key_update && !break_pending && scan == extra_scan(F11) && !extra[F11];
         end
     end
     // OCM-style reset shortcuts: F12 = soft reboot guest, Ctrl+F12 = return to menu.
     wire ctrl_held = direct[36] || extra[RC];
-    wire unused_f11 = extra[F11];
     assign soft_reset_key = extra[F12] && !ctrl_held;
     assign recovery_key = extra[F12] && ctrl_held;
 endmodule

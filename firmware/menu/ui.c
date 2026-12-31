@@ -103,7 +103,7 @@ void footer(const char *hint) {
     line(22, NAVY, hint);
 }
 
-static byte read_joysticks(void) __naked {
+byte read_joysticks(void) __naked {
     __asm
         in  a, (0xe8)
         ld  c, a
@@ -114,11 +114,19 @@ static byte read_joysticks(void) __naked {
 }
 
 static void debounce_delay(void) {
-    for (volatile word d = 0; d < 1200; ++d) {}
+    for (volatile word d = 0; d < 1800; ++d) {}
+}
+
+void clear_f8_latch(void) {
+    snap_stat_ui = 0;
 }
 
 static byte pressed(void) {
     byte rows[8];
+    if (control & 4) {
+        snap_stat_ui = 0;
+        return F8_KEY;
+    }
     byte joy = read_joysticks();
     if (joy & 32) return BACK;
     if (joy & 16) return OK;
@@ -175,8 +183,9 @@ byte choose(byte top, byte count, byte selected) {
     for (;;) {
         paint(1, top + selected, 30, SELECT);
         byte k = key();
+        if (k == F8_KEY) return CHOOSE_F8;
         if (k == OK || k == RIGHT) return selected;
-        if (k == BACK || k == LEFT) return 255;
+        if (k == BACK || k == LEFT) return CHOOSE_BACK;
         paint(1, top + selected, 30, WHITE);
         if (k == UP) selected = selected ? selected - 1 : count - 1;
         if (k == DOWN) selected = selected + 1 == count ? 0 : selected + 1;

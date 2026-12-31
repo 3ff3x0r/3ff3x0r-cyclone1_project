@@ -35,6 +35,8 @@ __sfr __at (0xf4) snap_7ffd_port;
 __sfr __at (0xf5) snap_1ffd_port;
 __sfr __at (0xf6) snap_stat_port;
 __sfr __at (0xf7) snap_ay_port;
+__sfr __at (0xfb) joy_idx_port;
+__sfr __at (0xfc) joy_key_port;
 
 #define SDRAM_STAGE_ROM   0x030000UL
 #define SDRAM_SNAP_STUB   0x04a000UL
@@ -49,7 +51,7 @@ __sfr __at (0xf7) snap_ay_port;
 #define BANK_SIZE         16384UL
 
 #define STATE_MAGIC       0x4d485254UL /* "TRHM" */
-#define STATE_VER         4u
+#define STATE_VER         5u
 #define SLOT_MAGIC        0x53485254UL /* "TRHS" */
 #define SLOT_VER          1u
 
@@ -112,9 +114,22 @@ static uint8_t is_frozen;
 static SlotHeader frozen_hdr;
 static uint8_t xfer_buf[256];
 static uint8_t wr_buf[512];
+static uint8_t crc_lo[256];
+static uint8_t crc_hi[256];
 static uint16_t wr_pos;
 static uint8_t wr_err;
 static uint8_t sd_mounted;
+
+static void init_crc_table(void) {
+    for (uint16_t i = 0; i < 256u; ++i) {
+        uint16_t c = (uint16_t)(i << 8);
+        for (uint8_t b = 8; b; --b) {
+            c = (c & 0x8000u) ? (uint16_t)((c << 1) ^ 0x1021u) : (uint16_t)(c << 1);
+        }
+        crc_lo[i] = (uint8_t)c;
+        crc_hi[i] = (uint8_t)(c >> 8);
+    }
+}
 
 /* Compact Z80 NMI register-saver stub (copied to SDRAM 0x04A166..0x04A1AD). */
 static const uint8_t nmi_stub_code[] = {
@@ -202,10 +217,8 @@ static void sdram_copy(uint32_t src, uint32_t dst, uint32_t len) {
 
 static uint16_t crc16_update(uint16_t crc, const uint8_t *data, uint16_t len) {
     while (len--) {
-        crc ^= (uint16_t)(*data++) << 8;
-        for (uint8_t b = 8; b; --b) {
-            crc = (crc & 0x8000u) ? (uint16_t)((crc << 1) ^ 0x1021u) : (uint16_t)(crc << 1);
-        }
+        uint8_t idx = (uint8_t)((crc >> 8) ^ *data++);
+        crc = (uint16_t)(((uint16_t)(crc_hi[idx] ^ (uint8_t)crc) << 8) | crc_lo[idx]);
     }
     return crc;
 }
@@ -520,6 +533,10 @@ static uint8_t commit_and_launch(const SlotHeader *hdr, uint8_t need_rom_stage) 
                             0x10u | /* snap_boot = 1 */
                             (cur_state.turbo_mode ? 0x04u : 0) |
                             (cur_state.joy2_b & 3u));
+    for (uint8_t i = 0; i < 6u; ++i) {
+        joy_idx_port = i;
+        joy_key_port = cur_state.joy1_custom[i] & 0x3fu;
+    }
     rom_set0 = (uint8_t)(cur_state.machine + 1);
     rom_set1 = 0;
     tap_len0 = 0; tap_len1 = 0; tap_len2 = 0;
@@ -583,11 +600,6 @@ static void load_from_sdram_slot(uint8_t idx) {
 
     if (!read_slot_header(idx, &hdr)) {
         notice("SDRAM slot is empty");
-        return;
-    }
-    line(20, MINT, "Verifying SDRAM slot...");
-    if (crc16_sdram(ram_src, 131072UL) != hdr.ram_crc) {
-        notice("SDRAM slot CRC mismatch");
         return;
     }
     line(20, MINT, "Restoring SDRAM slot...");
@@ -978,12 +990,14 @@ static void sd_slots_menu(void) {
 
 void main(void) {
     byte sel = 0;
+    clear_f8_latch();
+    init_crc_table();
     load_saved_menu_state();
     read_frozen_hardware_state();
     sd_mounted = mount();
 
     for (;;) {
-        title("Save / Load States");
+        title("Save / Load States v0.4");
         if (is_frozen) {
             text(2, 4, MINT, "Frozen:");
             text(10, 4, WHITE, mgr_profiles[frozen_hdr.machine].name);
@@ -1007,9 +1021,13 @@ void main(void) {
         text(2, 11, WHITE, "SD .SNA slots (SAVE01-04)");
         text(2, 12, WHITE, "Return to menu");
 
-        footer("Up/Down  Enter select  Esc menu");
+        footer("F8 resume  Enter act  Esc menu");
         sel = choose(9, 4, is_frozen ? sel : (sel == 0 ? 1 : sel));
-        if (sel == 255 || sel == 3) return;
+        if (sel == CHOOSE_F8 && is_frozen) {
+            commit_and_launch(&frozen_hdr, 0);
+            continue;
+        }
+        if (sel == CHOOSE_BACK || sel == 3) return;
 
         if (sel == 0) {
             if (!is_frozen) notice("No frozen game to resume");

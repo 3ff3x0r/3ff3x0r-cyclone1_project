@@ -233,6 +233,49 @@ module epcs_asmi_bridge_tb;
         end
     endtask
 
+    task io_write_wait;
+        input [15:0] addr;
+        input [7:0]  val;
+        begin
+            @(negedge clk_sys);
+            boot_bus_req   = 1'b1;
+            boot_bus_io    = 1'b1;
+            boot_bus_we    = 1'b1;
+            boot_bus_addr  = addr;
+            boot_bus_wdata = val;
+            #1;
+            while (!boot_bus_ready) begin
+                @(negedge clk_sys);
+                #1;
+            end
+            @(posedge clk_sys);
+            @(negedge clk_sys);
+            boot_bus_req = 1'b0;
+        end
+    endtask
+
+    task io_read_wait;
+        input  [15:0] addr;
+        output [7:0]  val;
+        begin
+            @(negedge clk_sys);
+            boot_bus_req   = 1'b1;
+            boot_bus_io    = 1'b1;
+            boot_bus_we    = 1'b0;
+            boot_bus_addr  = addr;
+            boot_bus_wdata = 8'h00;
+            #1;
+            while (!boot_bus_ready) begin
+                @(negedge clk_sys);
+                #1;
+            end
+            val = boot_bus_rdata;
+            @(posedge clk_sys);
+            @(negedge clk_sys);
+            boot_bus_req = 1'b0;
+        end
+    endtask
+
     task io_write;
         input [15:0] addr;
         input [7:0]  val;
@@ -486,11 +529,42 @@ module epcs_asmi_bridge_tb;
         epcs_xfer(8'hff, rx_b); check(rx_b === 8'h3c, "readback[7] mismatch");
         epcs_cs_high;
 
+        // 8. Hardware 8-bit fast SPI shifter (port F8h): RDID (0xAB -> 0x12) + READ (0x03) at 0x010200
+        epcs_cs_low;
+        io_write_wait(16'h00f8, 8'hab);
+        io_write_wait(16'h00f8, 8'h00);
+        io_write_wait(16'h00f8, 8'h00);
+        io_write_wait(16'h00f8, 8'h00);
+        io_write_wait(16'h00f8, 8'hff);
+        io_read_wait(16'h00f8, rx_b);
+        epcs_cs_high;
+        check(rx_b === 8'h12, "Fast F8h SPI RDID 0xAB must return 0x12");
+
+        // Fast F8h READ (0x03) at 0x010201 -> 0x56, 0x6B, 0xFF, 0xFE
+        epcs_cs_low;
+        io_write_wait(16'h00f8, 8'h03);
+        io_write_wait(16'h00f8, 8'h01);
+        io_write_wait(16'h00f8, 8'h02);
+        io_write_wait(16'h00f8, 8'h01);
+        io_write_wait(16'h00f8, 8'hff);
+        io_read_wait(16'h00f8, rx_b);
+        check(rx_b === 8'h56, "Fast F8h READ[0] mismatch");
+        io_write_wait(16'h00f8, 8'hff);
+        io_read_wait(16'h00f8, rx_b);
+        check(rx_b === 8'h6b, "Fast F8h READ[1] mismatch");
+        io_write_wait(16'h00f8, 8'hff);
+        io_read_wait(16'h00f8, rx_b);
+        check(rx_b === 8'hff, "Fast F8h READ[2] mismatch");
+        io_write_wait(16'h00f8, 8'hff);
+        io_read_wait(16'h00f8, rx_b);
+        check(rx_b === 8'hfe, "Fast F8h READ[3] mismatch");
+        epcs_cs_high;
+
         // Confirm bridge is parked Hi-Z when idle
         check(sim_oe_n === 1'b1 && sim_sce_n === 1'b1 && sim_dclk === 1'b0,
               "bridge must be parked Hi-Z after transaction");
 
-        $display("PASS epcs_asmi_bridge_tb (guest isolation, RDID 0xAB/0x9F, WREN, SE 0xD8, PP 0x02, READ 0x03)");
+        $display("PASS epcs_asmi_bridge_tb (guest isolation, bit-bang + fast F8h SPI, RDID, WREN, SE, PP, READ)");
         $finish;
     end
 endmodule

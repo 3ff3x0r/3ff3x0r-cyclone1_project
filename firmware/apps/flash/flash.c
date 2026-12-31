@@ -4,15 +4,18 @@
  * Reuses MENU's FAT16/32 reader (fat.c) and Spectrum screen UI (ui.c).
  *
  * Safety workflow:
- *   1. Probe EPCS4 via port F1h (epcs_asmi_bridge) using RDID (0xAB -> 0x12).
- *   2. Browse SD card for .POF (Altera EPCS4 packet format) or .RPD (512 KiB).
+ *   1. Probe EPCS4 via ports F1h (ctrl) / F8h (fast 8-bit hardware SPI shifter)
+ *      using RDID (0xAB -> 0x12).
+ *   2. Browse SD card for .POF (Altera EPCS4 packet format), .PLD (OCM 512 KiB),
+ *      or .RPD (raw 512 KiB).
  *   3. Detect Cyclone I EP1C12 sync word & bit order (LSB-first 6A D6 FF 7F vs
  *      MSB-first 56 6B FF FE), normalize to MSB-first EPCS4 wire bytes, stage
  *      all 524,288 bytes into SDRAM 0x080000..0x0FFFFF, and verify SDRAM
  *      readback CRC-16 BEFORE touching flash.
  *   4. Require explicit 'Y' confirmation on summary screen.
  *   5. Clear BP2..BP0 if set, erase all 8 x 64 KiB sectors (0xD8), program
- *      non-FF 256-byte pages (0x02), and readback-verify every byte (0x03).
+ *      non-FF 256-byte pages (0x02) via hardware SPI OTIR, and readback-verify
+ *      every byte (0x03).
  *   6. Park port F1h (OE_EN=0) and return cleanly to /MENU.BIN via JP 0x0000.
  */
 #include <stdint.h>
@@ -26,6 +29,7 @@ __sfr __at (0xd8) dma_addr2;
 __sfr __at (0xd9) dma_data;
 __sfr __at (0xf0) tool_ctrl;
 __sfr __at (0xf1) epcs_port;
+__sfr __at (0xf8) epcs_data;
 
 /* Port F1h bit definitions (epcs_asmi_bridge.v) */
 #define ASMI_ASDO    0x01u
@@ -62,6 +66,7 @@ static uint8_t bitrev[256];
 static uint8_t crc_lo[256];
 static uint8_t crc_hi[256];
 static uint8_t page_buf[256];
+static uint8_t verify_buf[256];
 
 /* Streaming reader cursor over fat.c's 512-byte sector[] */
 static uint16_t stream_pos;
@@ -92,6 +97,24 @@ static void sdram_seek(uint32_t addr) {
     dma_addr2 = (uint8_t)((addr >> 16) & 0x3fu);
 }
 
+static void sdram_out256(const uint8_t *ptr) __naked {
+    ptr;
+    __asm
+        ld bc,#0x00d9
+        otir
+        ret
+    __endasm;
+}
+
+static void sdram_in256(uint8_t *ptr) __naked {
+    ptr;
+    __asm
+        ld bc,#0x00d9
+        inir
+        ret
+    __endasm;
+}
+
 static uint16_t crc16_byte(uint16_t crc, uint8_t data) {
     uint8_t idx = (uint8_t)((crc >> 8) ^ data);
     return (uint16_t)(((uint16_t)(crc_hi[idx] ^ (uint8_t)crc) << 8) | crc_lo[idx]);
@@ -117,7 +140,7 @@ static void hex6(byte x, byte y, byte color, uint32_t v) {
 }
 
 /* -------------------------------------------------------------------------
- * EPCS4 Bit-Banged Mode-0 SPI Driver over Port F1h (epcs_asmi_bridge)
+ * EPCS4 Hardware-Accelerated Mode-0 SPI Driver (Port F1h ctrl / F8h data)
  * ------------------------------------------------------------------------- */
 static void epcs_park(void) {
     epcs_port = ASMI_PARK;
@@ -133,17 +156,35 @@ static void epcs_cs_high(void) {
     epcs_port = ASMI_PARK;
 }
 
-static uint8_t epcs_xfer(uint8_t tx) {
-    uint8_t rx = 0;
-    for (uint8_t b = 8; b; --b) {
-        uint8_t out_val = (tx & 0x80u) ? (ASMI_SEL | ASMI_ASDO) : ASMI_SEL;
-        tx <<= 1;
-        epcs_port = out_val;
-        epcs_port = (uint8_t)(out_val | ASMI_DCLK);
-        rx = (uint8_t)((rx << 1) | (epcs_port & 1u));
-        epcs_port = out_val;
-    }
-    return rx;
+static uint8_t epcs_xfer(uint8_t tx) __naked {
+    tx;
+    __asm
+        out (#0xf8), a
+        in a, (#0xf8)
+        ret
+    __endasm;
+}
+
+static void epcs_out256(const uint8_t *buf) __naked {
+    buf;
+    __asm
+        ld bc, #0x00f8
+        otir
+        ret
+    __endasm;
+}
+
+static void epcs_in256(uint8_t *buf) __naked {
+    buf;
+    __asm
+        ld bc, #0x00f8
+        ld e, #0xff
+    00001$:
+        out (c), e
+        ini
+        jr nz, 00001$
+        ret
+    __endasm;
 }
 
 static uint8_t epcs_read_id(void) {
@@ -208,9 +249,7 @@ static uint8_t epcs_program_page(uint16_t page, const uint8_t *buf) {
     epcs_xfer((uint8_t)(page >> 8));
     epcs_xfer((uint8_t)page);
     epcs_xfer(0x00u);
-    for (uint16_t i = 0; i < 256u; ++i) {
-        epcs_xfer(buf[i]);
-    }
+    epcs_out256(buf);
     epcs_cs_high();
     return epcs_wait_ready(100000UL);
 }
@@ -265,10 +304,12 @@ static uint32_t le32(const uint8_t *p) {
 }
 
 typedef struct {
-    uint8_t  is_pof;
+    uint8_t  fmt;          /* 0 = RPD, 1 = POF, 2 = PLD */
     uint8_t  bit_reversed;
     uint16_t crc16;
 } StagedImage;
+
+static uint8_t has_ext(const char *name, const char *ext);
 
 static uint8_t stage_and_verify_image(const File *f, StagedImage *info, const char **err_msg) {
     uint8_t hdr[12];
@@ -285,10 +326,10 @@ static uint8_t stage_and_verify_image(const File *f, StagedImage *info, const ch
     }
 
     if (f->size == EPCS4_SIZE) {
-        /* Raw 512 KiB .RPD image */
-        info->is_pof = 0;
+        /* Raw 512 KiB .PLD or .RPD image */
+        info->fmt = has_ext(f->name, "PLD") ? 2u : 0u;
         if (!stream_read(probe, 64)) {
-            *err_msg = "RPD read error";
+            *err_msg = "PLD/RPD read error";
             return 0;
         }
     } else if (f->size > EPCS4_SIZE) {
@@ -302,10 +343,10 @@ static uint8_t stage_and_verify_image(const File *f, StagedImage *info, const ch
             return 0;
         }
         if (hdr[0] != 'P' || hdr[1] != 'O' || hdr[2] != 'F' || hdr[3] != 0) {
-            *err_msg = "Not a valid POF/RPD";
+            *err_msg = "Not a valid POF/PLD/RPD";
             return 0;
         }
-        info->is_pof = 1;
+        info->fmt = 1u;
         npkt = le32(hdr + 8);
         if (npkt == 0 || npkt > 32UL) {
             *err_msg = "Malformed POF packets";
@@ -421,15 +462,18 @@ static uint8_t stage_and_verify_image(const File *f, StagedImage *info, const ch
         if (rev) {
             for (uint16_t i = 0; i < chunk; ++i) {
                 uint8_t b = bitrev[page_buf[i]];
+                page_buf[i] = b;
                 crc_w = crc16_byte(crc_w, b);
-                dma_data = b;
             }
         } else {
             for (uint16_t i = 0; i < chunk; ++i) {
-                uint8_t b = page_buf[i];
-                crc_w = crc16_byte(crc_w, b);
-                dma_data = b;
+                crc_w = crc16_byte(crc_w, page_buf[i]);
             }
+        }
+        if (chunk == 256u) {
+            sdram_out256(page_buf);
+        } else {
+            for (uint16_t i = 0; i < chunk; ++i) dma_data = page_buf[i];
         }
         written += chunk;
         if (written >= next_ui) {
@@ -443,8 +487,9 @@ static uint8_t stage_and_verify_image(const File *f, StagedImage *info, const ch
     line(18, ICE, "Verifying 512K in SDRAM...");
     sdram_seek(SDRAM_STAGE_BASE);
     for (uint16_t p = 0; p < EPCS4_PAGES; ++p) {
+        sdram_in256(page_buf);
         for (uint16_t i = 0; i < 256u; ++i) {
-            crc_r = crc16_byte(crc_r, dma_data);
+            crc_r = crc16_byte(crc_r, page_buf[i]);
         }
     }
     if (crc_r != crc_w) {
@@ -476,7 +521,8 @@ static uint8_t load_dir(uint32_t cluster, uint8_t has_parent) {
     }
     if (!dir_open(cluster)) return 0xffu;
     while ((res = dir_next(&item)) == 1) {
-        if (!item.dir && !has_ext(item.name, "POF") && !has_ext(item.name, "RPD"))
+        if (!item.dir && !has_ext(item.name, "POF") &&
+            !has_ext(item.name, "PLD") && !has_ext(item.name, "RPD"))
             continue;
         if (count >= MAX_ENTRIES) break;
         uint8_t pos = count;
@@ -512,15 +558,15 @@ static uint8_t browse_images(uint8_t flash_id, File *picked) {
 
         for (;;) {
             if (redraw) {
-                title("TRHMSX EPCS4 Flasher");
+                title("TRHMSX EPCS4 Flasher v0.4");
                 text(2, 3, ICE, "Flash ID:");
                 hex2(12, 3, flash_id == EPCS4_ID ? MINT : RED, flash_id);
                 text(15, 3, flash_id == EPCS4_ID ? MINT : RED,
                      flash_id == EPCS4_ID ? "EPCS4 OK" : "UNEXPECTED!");
-                text(2, 4, DIM, depth ? "Pick .POF/.RPD (Subdir)" : "Pick .POF/.RPD (Root)");
+                text(2, 4, DIM, depth ? "Pick .POF/.PLD/.RPD (Sub)" : "Pick .POF/.PLD/.RPD (Root)");
 
                 if (!count) {
-                    line(8, GOLD, "No .POF or .RPD files");
+                    line(8, GOLD, "No .POF/.PLD/.RPD files");
                 } else {
                     uint8_t shown = (uint8_t)(count - top);
                     if (shown > PAGE_ROWS) shown = PAGE_ROWS;
@@ -627,10 +673,12 @@ static uint8_t execute_flash(const File *f, const StagedImage *info) {
     sdram_seek(SDRAM_STAGE_BASE);
     for (uint16_t p = 0; p < EPCS4_PAGES; ++p) {
         uint8_t all_ff = 1;
+        sdram_in256(page_buf);
         for (uint16_t i = 0; i < 256u; ++i) {
-            uint8_t b = dma_data;
-            page_buf[i] = b;
-            if (b != 0xffu) all_ff = 0;
+            if (page_buf[i] != 0xffu) {
+                all_ff = 0;
+                break;
+            }
         }
         if (!all_ff) {
             if (!epcs_program_page(p, page_buf)) {
@@ -651,16 +699,18 @@ static uint8_t execute_flash(const File *f, const StagedImage *info) {
     uint16_t crc_v = 0xffffu;
     uint32_t addr = 0;
     for (uint16_t p = 0; p < EPCS4_PAGES; ++p) {
+        sdram_in256(page_buf);
         epcs_cs_low();
         epcs_xfer(CMD_READ);
         epcs_xfer((uint8_t)(p >> 8));
         epcs_xfer((uint8_t)p);
         epcs_xfer(0x00u);
+        epcs_in256(verify_buf);
+        epcs_cs_high();
         for (uint16_t i = 0; i < 256u; ++i) {
-            uint8_t exp_b = dma_data;
-            uint8_t got_b = epcs_xfer(0xffu);
+            uint8_t exp_b = page_buf[i];
+            uint8_t got_b = verify_buf[i];
             if (got_b != exp_b) {
-                epcs_cs_high();
                 line(14, RED, "VERIFY MISMATCH AT");
                 hex6(21, 14, RED, addr);
                 text(2, 16, WHITE, "Exp:");
@@ -674,7 +724,6 @@ static uint8_t execute_flash(const File *f, const StagedImage *info) {
             crc_v = crc16_byte(crc_v, got_b);
             ++addr;
         }
-        epcs_cs_high();
         if ((p & 63u) == 63u) {
             line(14, ICE, "Verifying     / 512K ...");
             number(12, 14, ICE, (dword)((p + 1u) >> 2), 10);
@@ -732,7 +781,9 @@ void main(void) {
         text(2, 4, ICE, "File:");
         text(10, 4, WHITE, picked.name);
         text(2, 5, ICE, "Format:");
-        text(10, 5, GOLD, info.is_pof ? "Altera POF (EPCS4)" : "Raw RPD (512K)");
+        text(10, 5, GOLD,
+             info.fmt == 1u ? "Altera POF (EPCS4)" :
+             info.fmt == 2u ? "OCM PLD (512K)" : "Raw RPD (512K)");
         text(2, 6, ICE, "BitOrd:");
         text(10, 6, GOLD, info.bit_reversed ? "LSB->MSB reversed" : "MSB-first direct");
         text(2, 7, ICE, "SDRAM:");

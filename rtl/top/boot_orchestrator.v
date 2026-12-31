@@ -31,6 +31,7 @@ module boot_orchestrator #(
     input  wire        pending_turbo,
     input  wire        pending_snap_boot,
     input  wire [1:0]  pending_vol_preset,
+    input  wire [35:0] pending_joy1_custom,
 
     // Boot commit handshake (E <-> A)
     input  wire        boot_commit_valid,
@@ -59,6 +60,7 @@ module boot_orchestrator #(
     output reg         cfg_turbo,
     output reg         cfg_snap_boot,
     output reg  [1:0]  cfg_vol_preset,
+    output reg  [35:0] cfg_joy1_custom,
 
     // Ownership, quiesce, and reset controls
     (* maxfan = 24 *) output reg boot_overlay,
@@ -161,8 +163,6 @@ module boot_orchestrator #(
                 profile_ok = 1'b0;
         endcase
 
-        if (pending_input_map_id == 2'd3)
-            profile_ok = 1'b0;
         if (pending_joy2_b_map == 2'd3)
             profile_ok = 1'b0;
         if (pending_joy1_b_map == 2'd3 && pending_input_map_id != 2'd1)
@@ -217,6 +217,7 @@ module boot_orchestrator #(
             cfg_turbo          <= 1'b0;
             cfg_snap_boot      <= 1'b0;
             cfg_vol_preset     <= 2'd0;
+            cfg_joy1_custom    <= 36'hfffffffff;
             boot_overlay       <= 1'b1;
             sd_owner_boot      <= 1'b1;
             cpu_reset_n        <= 1'b0;
@@ -373,6 +374,7 @@ module boot_orchestrator #(
                         cfg_turbo          <= pending_turbo;
                         cfg_snap_boot      <= pending_snap_boot;
                         cfg_vol_preset     <= pending_vol_preset;
+                        cfg_joy1_custom    <= pending_joy1_custom;
                         cfg_valid          <= 1'b1;
                         boot_overlay       <= 1'b0;
                         sd_owner_boot      <= 1'b0;

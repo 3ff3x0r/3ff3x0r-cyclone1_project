@@ -15,11 +15,11 @@ module boot_bus_adapter #(
     output reg         boot_bus_ready,
     output reg  [7:0]  boot_bus_rdata,
 
-    // Loader register I/O response (ports D6h-DEh and E0h-F0h)
+    // Loader register I/O response (ports D6h-DEh, E0h-F0h, F4h-F7h, F9h-FCh)
     input  wire        loader_regs_ready,
     input  wire [7:0]  loader_regs_rdata,
 
-    // EPCS4 ASMI bridge I/O response (port F1h)
+    // EPCS4 ASMI bridge I/O response (ports F1h ctrl, F8h fast SPI data)
     input  wire        epcs_ready,
     input  wire [7:0]  epcs_rdata,
 
@@ -55,8 +55,9 @@ module boot_bus_adapter #(
     wire is_loader_io = is_io &&
                         ((boot_bus_addr[7:0] >= 8'hd6 && boot_bus_addr[7:0] <= 8'hde) ||
                          (boot_bus_addr[7:0] >= 8'he0 && boot_bus_addr[7:0] <= 8'hf0) ||
-                         (boot_bus_addr[7:0] >= 8'hf4 && boot_bus_addr[7:0] <= 8'hf7));
-    wire is_epcs_io  = is_io && (boot_bus_addr[7:0] == 8'hf1);
+                         (boot_bus_addr[7:0] >= 8'hf4 && boot_bus_addr[7:0] <= 8'hf7) ||
+                         (boot_bus_addr[7:0] >= 8'hf9 && boot_bus_addr[7:0] <= 8'hfc));
+    wire is_epcs_io  = is_io && ((boot_bus_addr[7:0] == 8'hf1) || (boot_bus_addr[7:0] == 8'hf8));
     wire is_spi_io   = is_io && ((boot_bus_addr[7:0] == 8'hf2) || (boot_bus_addr[7:0] == 8'hf3));
     wire is_rom      = is_mem && (boot_bus_addr[15:12] == 4'h0);
     wire is_bank5    = is_mem && (boot_bus_addr[15:13] == 3'b010);
