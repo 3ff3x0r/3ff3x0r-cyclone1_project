@@ -138,6 +138,14 @@ module spectrum_io (
     // SpecDrum (DFh) / Covox (FBh) 8-bit DAC write strobe
     assign dac_we = write_done && (addr[7:0] == 8'hdf || addr[7:0] == 8'hfb);
 
+    reg [4:0] selected_keys_r;
+    always @(posedge clk_sys or negedge rst_n) begin
+        if (!rst_n)
+            selected_keys_r <= 5'h1f;
+        else
+            selected_keys_r <= selected_keys;
+    end
+
     always @* begin
         if (is_plus3)
             rdata = !paging_locked && (addr & 16'hf003) == 16'h0001 ?
@@ -146,7 +154,7 @@ module spectrum_io (
             rdata = floating_bus;
 
         if (fe_select)
-            rdata = {!is_tk, ear_bit, !is_tk || floating_bus[5], selected_keys};
+            rdata = {!is_tk, ear_bit, !is_tk || floating_bus[5], selected_keys_r};
         else if (kempston && addr[7:0] == 8'h1f)
             rdata = {2'b00, kempston_data};
         if (ay_read)
