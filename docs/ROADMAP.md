@@ -1,6 +1,6 @@
 # Project Roadmap — ZX Spectrum for TRHMSX (EP1C12)
 
-Last updated: 2026-12-30 · Current fitted build: `v0.4.0` (`98f91d7` on `feature/phase3-spi-flash-savestate` · [v0.4.0 Pre-Release](https://github.com/3ff3x0r/3ff3x0r-cyclone1_project/releases/tag/spectrum-v0.4.0-98f91d7))
+Last updated: 2026-12-31 · Current fitted build: `v0.5.0` (`fa7da38` on `main` / `feature/phase4-wifi-ulaplus` · [v0.5.0 Pre-Release](https://github.com/3ff3x0r/3ff3x0r-cyclone1_project/releases/tag/spectrum-v0.5.0-fa7da38))
 
 This document is the authoritative engineering roadmap for the TRHMSX Cyclone I ZX Spectrum port. It is structured so contributors or forks can pick up any phase independently while respecting the **EP1C12Q240C8** hardware limits and static timing closure at **85.909 MHz**.
 
@@ -18,26 +18,18 @@ This document is the authoritative engineering roadmap for the TRHMSX Cyclone I 
 | **Phase 1–2 · Audio, Volume, `.SNA`/`.Z80` Snapshots, Turbo & `/APPS/`** | Complete | `4416918` / `db15b63` | Always-on tape monitor audio, `PgUp`/`PgDn` 6-level master volume, single-ULA reuse (`-147 LEs`), instant `.SNA`/`.Z80` loading, Turbo Z80, modular `/APPS/*.BIN`, MSX 2-button joystick in menu. |
 | **Phase 3 · Shared SPI, In-System EPCS4 Flasher & Save States** | Complete | `8f5ab04` | Replaced hardware SD FSM with `raw_spi_master` (`-616 LEs`, `-1 M4K`, `CMD24` writes), `cyclone_asmiblock` + `/APPS/FLASH.BIN`, `F8` NMI freeze + Bank 5 backup + `/APPS/SAVEMGR.BIN` (8 SDRAM slots + SD `.SNA`), OCM `F12`/`Ctrl+F12` reset. Confirmed on hardware. |
 | **Phase 3.5 · `v0.4.0` Hardware Polish Pack** | **Hardware Confirmed** | `98f91d7` (`spectrum-v0.4.0-98f91d7`) | Fast 8-bit hardware EPCS4 SPI (`F8h`) + `.PLD` support, full-speed Turbo menu, live `F11` Turbo toggle + TAP auto-normal, Core/Menu version (`F9h`/`FAh`), fast table CRC + skip RAM CRC on load, direct `F8` resume from menu, Calculator removed, full 6-input custom Joy 1 remapper (`FBh`/`FCh` + 4 presets). Confirmed on TRHMSX (30 Dec 2026). |
+| **Phase 4 + 5.1 · `v0.5.0` ESP8266 Wi-Fi UART, ULAplus & Polish Pass** | **Timing-Closed & Flashed** | `fa7da38` (`spectrum-v0.5.0-fa7da38`) | Onboard `J2` ESP8266 Next UART (`133Bh–153Bh`, 1-M4K 512 B RX FIFO) + `/APPS/WIFICFG.BIN`, lean `ULAplus` (`BF3Bh`/`FF3Bh`, 1-M4K 64×8 palette + `512×9` scandoubler), Git commit hash (`FDh`), `About & credits`, title/footer clipping fixes, Z80-asm accelerated `FLASH.BIN` staging. |
 
-### Logged Phase 3.5 Bench Notes (Queued for Phase 4 Polish Pass)
-
-Physical TRHMSX testing of `v0.4.0` (`98f91d7`) confirmed fast menu speed, live `F11` turbo toggle, full custom joystick remapping, and much faster EPCS4 flashing. Minor UI/firmware polish items logged to bundle into the Phase 4 release:
-1. **Git commit hash in Core Version:** Expose the 7-char Git commit hash alongside semantic `v0.x.y` in hardware registers (so users can match `.pof` build commit IDs directly on screen).
-2. **`About & credits` screen inside `Settings and tools`:** Move Core/Menu version display into a dedicated `About & credits` menu item thanking all upstream projects and developers — including **Fabio Belavenuto** (TBBlue / ZX Spectrum Next) and **Victor Trucco**, alongside Daniel Wallner, Sorgelig, MikeJ, Cristiano Gonçalves, KdL, Kazuhiro Tsujikawa, and Rodolfo Guerra.
-3. **24-char title / 30-char footer clipping:** `line()` starts at column `x = 2` (30 printable chars) and `title()` places the rainbow ribbon at `x = 26..30` (24 printable chars). Trim 1–2 chars / leading spaces on long footers (`Esc bac`) and titles (`Staging & Verifying Imag`).
-4. **Cleaner Home resume label:** Remove trailing `(F8)` from `Resume game` on the Home menu (keep hint on the status/footer line only).
-5. **Faster SDRAM staging in `/APPS/FLASH.BIN`:** EPCS4 erase/program/verify is now hardware-accelerated, making the C-loop 512 KiB CRC-16 + `bitrev` staging pass the remaining bottleneck. Replace the inner 256-byte staging/CRC loop with tight Z80 assembly (like `boot.c`'s `menu_crc`) for a ~4–5× faster staging phase.
-
-### EP1C12Q240C8 Resource Budget (`98f91d7` `v0.4.0` Fitter Baseline)
+### EP1C12Q240C8 Resource Budget (`fa7da38` `v0.5.0` Fitter Baseline)
 
 | Resource | Used | Capacity | Free | Notes |
 | --- | ---: | ---: | ---: | --- |
-| **Logic Elements** | `6,834` (57%) | `12,060` | **`5,226`** | `−381 LEs` net below M2 `d3995e0` despite adding Snapshots, Turbo, EPCS4 fast SPI, NMI Save States & Custom Joy 1 remap! |
-| **M4K RAM Blocks** | `37` (71%) | `52` | **`15`** (~7.5 KiB) | `screen_mirror` (27), `boot.hex` ROM (8), `video_scandoubler` (2); `−1 M4K` vs M2 |
+| **Logic Elements** | `7,084` (59%) | `12,060` | **`4,976`** | Only `+250 LEs` above `v0.4.0` (`−131 LEs` below M2 `d3995e0`!) despite adding Snapshots, Turbo, EPCS4 fast SPI, Save States, Custom Joy, ESP8266 UART & ULAplus! |
+| **M4K RAM Blocks** | `39` (75%) | `52` | **`13`** (~6.5 KiB) | `screen_mirror` (27), `boot.hex` ROM (8), `video_scandoubler` `512×9` (2), `esp_uart` RX FIFO (1), `ulaplus_pal` (1) |
 | **ASMI Blocks** | `1` (100%) | `1` | `0` | Dedicated `cyclone_asmiblock` (strictly gated to `boot_overlay == 1`) |
 | **PLLs** | `1` (50%) | `2` | **`1`** | `memory_pll` (`85.909 MHz` fabric, `42.955 MHz` CPU, `85.909 MHz` SDRAM) |
 | **External SDRAM** | `~2.5 MiB` | `4 MiB` verified (`32 MiB` IC) | **`~1.5 MiB`** | `0x280000–0x3FFFFF` free inside 4 MiB verified window |
-| **TimeQuest WNS** | **`+0.141 ns`** | `0.000 ns` TNS | `0` unconstrained | `clk[1]` `+2.636 ns`, `extclk[0]` `+4.357 ns`, hold `+0.837 ns` |
+| **TimeQuest WNS** | **`+0.089 ns`** | `0.000 ns` TNS | `0` unconstrained | `clk[1]` `+2.684 ns`, `extclk[0]` `+4.357 ns`, hold `+0.860 ns` |
 
 ---
 
@@ -108,7 +100,7 @@ To maximize room on the EP1C12 for high-value Phase 5 **Next-Lite** features, fo
 
 ---
 
-### Phase 4 — Onboard ESP8266 Wi-Fi for ZX Spectrum BBSs + Phase 3.5 Polish Pass *(Next)*
+### Phase 4 — Onboard ESP8266 Wi-Fi for ZX Spectrum BBSs + Phase 3.5 Polish Pass *(Complete & Timing-Closed in `fa7da38`)*
 **Goal:** Enable the TRHMSX's onboard `J2` ESP-01 header (`PIN_236` / `PIN_237`) so users can connect to ZX Spectrum BBSs, Telnet, and Videotex services (working standalone without requiring DivMMC/esxDOS), while folding in the logged Phase 3.5 UI/version/flash-staging polish items.
 **Estimated FPGA delta:** `+230–265 LEs`, `+1 M4K` (leaving **~4,960+ LEs** and **14 M4Ks** free!).
 
@@ -129,7 +121,7 @@ To maximize room on the EP1C12 for high-value Phase 5 **Next-Lite** features, fo
 ### Phase 5 — Cherry-Picked "Next-Lite" Pack *(Budget-Gated, ULAplus Prioritized First!)*
 **Goal:** Add the highest-impact modern ZX Spectrum Next / enhanced-Spectrum capabilities that fit cleanly in our remaining EP1C12 budget (~4,960+ LEs and ~14 M4Ks available after Phase 4!). Add one feature at a time and verify Quartus timing after each merge.
 
-1. **`5.1 ULAplus` (`BF3Bh`/`FF3Bh`, 64-color palette from 512 colors) — *Prioritized First!*** `~200 LEs`, `1 M4K`.
+1. **`5.1 ULAplus` (`BF3Bh`/`FF3Bh`, 64-color palette from 512 colors) — *Complete & Timing-Closed in `fa7da38`!*** (`1 M4K` palette + `512×9` scandoubler with `0` extra M4Ks; combined with Phase 4 UART + Git hash for only `+250 LEs` total!).
    - High visual payoff on our 6-bit-per-channel VGA DAC (18-bit RGB), tiny LE footprint, zero paging complexity, and no overlap with existing menu features.
 2. **`5.2 TurboSound` (2nd `ay_3_8912`) + `SpecDrum`/Covox 8-bit DAC:** `~610 LEs` (`461 LEs` for 2nd AY + `~150 LEs` DAC), `0 M4K`. *(Instantiate a clean 2nd AY rather than fragile time-multiplexing.)*
 3. **`5.3 Z80N` extended opcodes + `NextREG` (`243Bh`/`253Bh`):** `~650–800 LEs`, `1 M4K` (derived from `MiSTer-devel/ZXNext_MISTer` `t80na` + register bank exposing turbo speed, UART, ULAplus, and active features) — plus optional faster CPU Turbo refactor (`~10.74–14 MHz`) if timing allows.

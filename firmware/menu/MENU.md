@@ -58,15 +58,17 @@ short names, sorted directories-first A–Z).
    SDRAM quick-save slots (`0x100000–0x27FFFF`, fast lookup-table CRC-16 on
    save, instant header-checked load) and persistent SD `.SNA` saves
    (`/SAVES/SAVE01.SNA`..`SAVE04.SNA` via raw SPI `CMD24`).
-6. **Settings and tools:** Displays Core & Menu version (`v0.4.0`), Input
-   mapping (`Dual Sinclair`, `P1 Kemp + P2 IF2`, `Keyboard only`,
-   **`P1 Custom+P2 IF2`**), **`Remap Joy 1`** (bind all 6 inputs to any of the
-   40 Spectrum keys + 4 presets: QAOP, Sinclair, Cursor, WASD), Joy 1/2 Button B
-   binding, AY PSG toggle, CPU speed (`Normal` / `Turbo`, also live via `F11`),
-   Volume preset (`100%`/`75%`/`50%`/`25%`, live via `PgUp`/`PgDn`), Eject
-   media, live keyboard/joystick Input monitor, VGA color-bar pattern, J11
-   Speaker check, Retry SD card, **SD apps (`/APPS`)** modular `.BIN` launcher
-   (incl. `/APPS/FLASH.BIN` for `.POF`/`.PLD`/`.RPD`), and Core recovery guide.
+6. **Settings and tools:** Input mapping (`Dual Sinclair`, `P1 Kemp + P2 IF2`,
+   `Keyboard only`, **`P1 Custom+P2 IF2`**), **`Remap Joy 1`** (bind all 6 inputs
+   to any of the 40 Spectrum keys + 4 presets: QAOP, Sinclair, Cursor, WASD),
+   Joy 1/2 Button B binding, AY PSG toggle, CPU speed (`Normal` / `Turbo`, also
+   live via `F11`), Volume preset (`100%`/`75%`/`50%`/`25%`, live via
+   `PgUp`/`PgDn`), Eject media, live keyboard/joystick Input monitor, VGA
+   color-bar pattern, J11 Speaker check, Retry SD card, **SD apps (`/APPS`)**
+   modular `.BIN` launcher (incl. `/APPS/FLASH.BIN` for `.POF`/`.PLD`/`.RPD`,
+   `/APPS/SAVEMGR.BIN`, and `/APPS/WIFICFG.BIN` for ESP8266 Wi-Fi/BBS), Core
+   recovery guide, and **`About & credits`** (Core `v0.5.0 (<7-char git hash>)`,
+   Menu version, and upstream attributions).
 7. **Resume game (shown when frozen via `F8`):** Restores Bank 5 screen from
    `0x058000` and resumes the frozen guest directly in < 30 ms with zero SD
    reads (also triggered by pressing `F8` anywhere on Home).
@@ -79,6 +81,7 @@ Requires SDCC 4.6.0 (`sdcc`, `sdasz80`) on `PATH`:
 python3 firmware/menu/build_menu.py
 python3 firmware/apps/flash/build_flash.py
 python3 firmware/apps/savemgr/build_savemgr.py
+python3 firmware/apps/wificfg/build_wificfg.py
 ```
 
 Run the end-to-end stage-1 + stage-2 + app Z80 test suites:

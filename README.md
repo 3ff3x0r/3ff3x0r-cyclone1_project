@@ -1,8 +1,8 @@
 # ZX Spectrum for TRHMSX (Altera Cyclone I EP1C12)
 
-A standalone, timing-closed **ZX Spectrum / TK90X / Pentagon 128** FPGA implementation for the **TRHMSX v1.51** (`EP1C12Q240C8N`, `EPCS4`, 16-bit SDR SDRAM). It boots directly from a FAT16 or FAT32 microSD card into a full-speed Z80 startup menu (`MENU.BIN`) supporting 9 classic machine profiles, instant `.SNA`/`.Z80` snapshots, `F8` NMI save/load states (SDRAM slots + SD `.SNA` via `CMD24`), in-system fast EPCS4 core flashing (`.POF`/`.PLD`/`.RPD`), real-time `.TAP` cassette loading with audible tape monitor + live `PgUp`/`PgDn` volume, read-only Pentagon 128 Beta Disk (`.TRD` / TR-DOS), live `F11` Turbo toggle, and full 6-input custom joystick remapping—all fitting in **57% of the EP1C12's logic elements (`5,226` LEs free)** with positive TimeQuest timing slack across every clock domain.
+A standalone, timing-closed **ZX Spectrum / TK90X / Pentagon 128** FPGA implementation for the **TRHMSX v1.51** (`EP1C12Q240C8N`, `EPCS4`, 16-bit SDR SDRAM). It boots directly from a FAT16 or FAT32 microSD card into a full-speed Z80 startup menu (`MENU.BIN`) supporting 9 classic machine profiles, **ULAplus** 64-color palette (`BF3Bh`/`FF3Bh`, 18-bit VGA), onboard **ESP8266 Wi-Fi UART** (Spectrum Next `133Bh–153Bh` + `/APPS/WIFICFG.BIN`), instant `.SNA`/`.Z80` snapshots, `F8` NMI save/load states (SDRAM slots + SD `.SNA` via `CMD24`), in-system fast EPCS4 core flashing (`.POF`/`.PLD`/`.RPD`), real-time `.TAP` cassette loading with audible tape monitor + live `PgUp`/`PgDn` volume, read-only Pentagon 128 Beta Disk (`.TRD` / TR-DOS), live `F11` Turbo toggle, and full 6-input custom joystick remapping—all fitting in **59% of the EP1C12's logic elements (`4,976` LEs free)** with positive TimeQuest timing slack across every clock domain.
 
-> **Latest Pre-Release:** [Phase 3.5 `v0.4.0` · `spectrum-v0.4.0-98f91d7`](https://github.com/3ff3x0r/3ff3x0r-cyclone1_project/releases/tag/spectrum-v0.4.0-98f91d7) — downloadable `.pof`, OCM-compatible `.pld`, `MENU.BIN`, `FLASH.BIN`, `SAVEMGR.BIN`, SHA-256 checksums, and third-party notices.
+> **Latest Pre-Release:** [Phase 4 + 5.1 `v0.5.0` · `spectrum-v0.5.0-fa7da38`](https://github.com/3ff3x0r/3ff3x0r-cyclone1_project/releases/tag/spectrum-v0.5.0-fa7da38) — downloadable `.pof`, OCM-compatible `.pld`, `MENU.BIN`, `FLASH.BIN`, `SAVEMGR.BIN`, `WIFICFG.BIN`, SHA-256 checksums, and third-party notices.
 >
 > **Project Plan:** [docs/ROADMAP.md](docs/ROADMAP.md) — phased roadmap, LE/M4K optimization budget, and guide for contributors/forks.
 
@@ -13,7 +13,7 @@ A standalone, timing-closed **ZX Spectrum / TK90X / Pentagon 128** FPGA implemen
 - [Current Status, Blockers & Next Steps](#current-status-blockers--next-steps)
 - [Supported Machine Profiles & Menu Features](#supported-machine-profiles--menu-features)
 - [Technical Architecture & Implementation Details](#technical-architecture--implementation-details)
-- [EP1C12 Resource & Timing Report (`98f91d7`, `v0.4.0`)](#ep1c12-resource--timing-report-98f91d7-v040)
+- [EP1C12 Resource & Timing Report (`fa7da38`, `v0.5.0`)](#ep1c12-resource--timing-report-fa7da38-v050)
 - [Repository Layout](#repository-layout)
 - [Quick Start: Flash & Prepare SD Card](#quick-start-flash--prepare-sd-card)
 - [Building & Automated Verification](#building--automated-verification)
@@ -23,23 +23,21 @@ A standalone, timing-closed **ZX Spectrum / TK90X / Pentagon 128** FPGA implemen
 
 ## Current Status, Blockers & Next Steps
 
-### Where we are (as of 30 December 2026)
+### Where we are (as of 31 December 2026)
 
 | Milestone | Tag / Commit | Automated Sim | Quartus II 11.0 SP1 (EP1C12) | Physical TRHMSX v1.51 |
 | --- | --- | --- | --- | --- |
 | **M1 · Raw-SD TK90X boot** | [`tk90x-m1-board-boot`](https://github.com/3ff3x0r/3ff3x0r-cyclone1_project/releases/tag/tk90x-m1-board-boot) (`c8d6e25`) | All pass | 6,204 LEs (51%), 38 M4Ks, `+0.266 ns` WNS | TK90X 60 Hz ROM boot confirmed (28 Dec 2026) |
 | **M2 · FAT16/32 Menu, 9 Profiles, TAP & Beta Disk** | [`spectrum-m2-menu-d3995e0`](https://github.com/3ff3x0r/3ff3x0r-cyclone1_project/releases/tag/spectrum-m2-menu-d3995e0) (`d3995e0`) | All pass | 7,215 LEs (60%), 38 M4Ks (73%), `+0.186 ns` WNS | Initial menu, TAP, *Cubix*, & TR-DOS confirmed (30 Dec 2026) |
 | **Phase 3.5 · `v0.4.0` Snapshots, Save States, Fast EPCS4 Flasher, Turbo & Custom Joy Remap** | [`spectrum-v0.4.0-98f91d7`](https://github.com/3ff3x0r/3ff3x0r-cyclone1_project/releases/tag/spectrum-v0.4.0-98f91d7) (`98f91d7`) | All pass (RTL + 12/12 Menu + 5/5 Flash) | **6,834 LEs (57%, `−381` LEs vs M2)**, **37 M4Ks (71%)**, **1/1 ASMI**, **`+0.141 ns` WNS / `0.000 ns` TNS**, 0 unconstrained clocks | **Confirmed on TRHMSX (30 Dec 2026):** fast menu, live `F11` turbo, custom Joy 1 remap, `F8` freeze/resume, SDRAM + SD `.SNA` saves, fast `.POF`/`.PLD` EPCS4 flashing, `PgUp`/`PgDn` volume |
+| **Phase 4 + 5.1 · `v0.5.0` ESP8266 Wi-Fi UART, ULAplus & Polish Pass** | [`spectrum-v0.5.0-fa7da38`](https://github.com/3ff3x0r/3ff3x0r-cyclone1_project/releases/tag/spectrum-v0.5.0-fa7da38) (`fa7da38`) | All pass (RTL incl. `esp_uart_tb` & `phase4_wifi_ulaplus_tb` + 29/29 Boot + 12/12 Menu + 5/5 Flash) | **7,084 LEs (59%, `+250` LEs vs v0.4.0)**, **39 M4Ks (75%)**, **1/1 ASMI**, **`+0.089 ns` WNS / `0.000 ns` TNS**, 0 unconstrained clocks | **Flashed & verified on EPCS4 (31 Dec 2026):** `J2` Next UART (`133Bh–153Bh`) + `/APPS/WIFICFG.BIN`, `ULAplus` (`BF3Bh`/`FF3Bh`) 64-color 18-bit VGA, Git commit hash (`FDh`), `About & credits`, Z80-asm accelerated `FLASH.BIN` staging |
 
 ### Current Status & Immediate Next Steps
 
-All **Phase 1–3.5** milestones are complete, timing-closed, and hardware-confirmed on physical TRHMSX v1.51.
+All **Phase 1–4** and **Phase 5.1 (`ULAplus`)** milestones are complete and timing-closed on EP1C12 (`7,084 / 12,060` LEs, **`4,976` free LEs**, **`13` free M4Ks**).
 
-1. **Next — Phase 4 (ESP8266 Wi-Fi BBS UART + Phase 3.5 Polish Pass):**
-   - Wire TRHMSX `J2` ESP-01 (`PIN_236`/`PIN_237`) to a hardware UART + 1-M4K 512 B RX FIFO (Spectrum Next `133Bh–153Bh` / ZX-Uno ports) + optional `/APPS/WIFICFG.BIN` for standalone ZX Spectrum BBSs.
-   - Bundle logged Phase 3.5 bench polish: expose 7-char Git commit hash in Core Version, dedicated `About & credits` screen inside Settings, fix 24-char title / 30-char footer clipping, remove `(F8)` suffix on Home `Resume game`, and Z80-asm accelerate `FLASH.BIN`'s 512 KiB SDRAM staging loop.
-2. **Followed by — Phase 5 (Cherry-Picked "Next-Lite" Pack):** Starting with **`ULAplus`** (`~200 LEs`, `1 M4K`, prioritized first), then `TurboSound` / `SpecDrum`, `Z80N` + `NextREG`, and optional `DivMMC` + `esxDOS`. See [`docs/ROADMAP.md`](docs/ROADMAP.md).
-3. **Toolchain note:** Cyclone I (`EP1C12`) synthesis/P&R/TimeQuest uses Quartus II 11.0 SP1 Web Edition; all RTL linting, Yosys checks, mixed-language simulations, and Z80 firmware builds run natively on modern Linux.
+1. **Next — Phase 5.2+ (Cherry-Picked "Next-Lite" Pack):** `TurboSound` (2nd AY-3-8912) + `SpecDrum`/Covox 8-bit DAC (`~610 LEs`, `0 M4Ks`), followed by `Z80N` extended opcodes + `NextREG` (`243Bh`/`253Bh`), and optional `DivMMC` + `esxDOS`. See [`docs/ROADMAP.md`](docs/ROADMAP.md).
+2. **Toolchain note:** Cyclone I (`EP1C12`) synthesis/P&R/TimeQuest uses Quartus II 11.0 SP1 Web Edition; all RTL linting, Yosys checks, mixed-language simulations, and Z80 firmware builds run natively on modern Linux.
 
 ---
 
@@ -59,8 +57,8 @@ Machine hardware configuration and ROM selection are cleanly decoupled inside `M
 | **Spectrum +2A** | 128 KiB | +2A/+3 PAL | `7FFDh` + `1FFDh` all-RAM (4 ROMs) | `PLUS2A.ROM` (`PLUS3.ROM`) — 64 KiB | On |
 | **Pentagon 128** | 128 KiB | Pentagon (224×320, uncontended) | `7FFDh` + Beta TR-DOS ROM (slot 2) | `PENTAGON.ROM` (`128.ROM`) 32 KiB + `TRDOS.ROM` 16 KiB | On |
 
-### Stage-2 Startup Menu (`MENU.BIN`, `v0.4.0`) & Modular `/APPS/*.BIN` Highlights
-- **Home options:** `Start machine`, `Browse SD card` (FAT16/32 folders up to 8 deep, A–Z sort, `ALL`/`SNAP`/`TAP`/`ROM`/`TRD` filter, pagination), `Machine and ROM`, `TR-DOS`, `Save / Load states` (`/APPS/SAVEMGR.BIN`), `Settings and tools` (Core/Menu version, input mapping incl. `P1 Custom+P2 IF2` + `Remap Joy 1` with 4 presets, Joy 1/2 Button B, AY PSG, CPU speed, Volume preset, Eject media, Input monitor, VGA test, Speaker check, Retry SD, `/APPS` launcher incl. `/APPS/FLASH.BIN`, Core recovery guide), and `Resume game` when frozen.
+### Stage-2 Startup Menu (`MENU.BIN`, `v0.5.0`) & Modular `/APPS/*.BIN` Highlights
+- **Home options:** `Start machine`, `Browse SD card` (FAT16/32 folders up to 8 deep, A–Z sort, `ALL`/`SNAP`/`TAP`/`ROM`/`TRD` filter, pagination), `Machine and ROM`, `TR-DOS`, `Save / Load states` (`/APPS/SAVEMGR.BIN`), `Settings and tools` (Input mapping incl. `P1 Custom+P2 IF2` + `Remap Joy 1` with 4 presets, Joy 1/2 Button B, AY PSG, CPU speed, Volume preset, Eject media, Input monitor, VGA test, Speaker check, Retry SD, `/APPS` launcher incl. `/APPS/FLASH.BIN` and `/APPS/WIFICFG.BIN`, Core recovery guide, and **`About & credits`** displaying Core `v0.5.0 (<7-char git hash>)` & Menu version), and `Resume game` when frozen.
 - **In-guest hotkeys:** `F8` NMI freeze to menu (press `F8` again on Home for instant direct resume), `F9` TAP play/pause (auto-pauses Turbo during tape playback), `F10` TAP rewind, `F11` live Normal (3.5 MHz) ↔ Turbo (5.37 MHz) toggle, `PgUp`/`PgDn` 6-level master volume, `F12` soft guest reset, `Ctrl+F12` return to startup menu (persisting setup in SDRAM `0x050000`).
 
 ---
@@ -73,7 +71,7 @@ Full frozen hardware contracts are documented in [`docs/contracts/interfaces.md`
 - Board oscillator: **21.47727 MHz** crystal (`PIN_28`).
 - Single Cyclone I `altpll` generates:
   - `clk[0]` = **85.909 MHz** (`clk_sys`): unified fabric, SDRAM controller, arbiter, ULA, audio, SD SPI, media, and VGA scanout clock.
-  - `clk[1]` = **21.477 MHz** (`clk_cpu`): drives `T80pa` (currently enabled via `ce_cpu` at nominal 3.5 / 3.547 MHz; provides `+2.882 ns` slack for future Phase 2 turbo speeds).
+  - `clk[1]` = **42.955 MHz** (`clk_cpu`): drives `T80pa` (enabled via `ce_cpu` at nominal 3.5 / 3.547 MHz or 5.37 MHz Turbo).
   - `extclk[0]` = **85.909 MHz** (phase-shifted): forwarded SDRAM clock pad (`sdram_clk`, `PIN_38`).
 - `video_clock_enables.v` derives model-specific registered `ce_ula`, `ce_cpu`, and `ce_psg` pulses via phase accumulators while preserving exact CPU/ULA phase ordering.
 
@@ -100,34 +98,36 @@ Full frozen hardware contracts are documented in [`docs/contracts/interfaces.md`
 - **ULA (`spectrum_ula.v`):** Implements 6 machine raster timings, border, flash, floating bus, I/O contention, and physical-bank contention (properly contending banks 4–7 on `+2A` including all-RAM modes).
 - **Boot Orchestrator (`boot_orchestrator.v`, `boot_bus_adapter.v`, `boot_loader_regs.v`):** Holds guest reset during `boot_overlay=1`, maps the 4 KiB on-chip stage-1 ROM (`boot.hex`) at `0x0000–0x0FFF`, Bank 5 screen at `0x4000–0x5FFF`, and loader RAM at `0x6000–0xFFFF`. On commit (`port DEh = 0x07`), hardware validates the profile descriptor, promotes staged ROM slots `0x030000 → 0x020000`, atomically latches `cfg_*`, drops `boot_overlay`, and releases the guest Z80 at `0x0000`.
 
-### 4. Two-Stage SD Boot & FAT16/32 Firmware (`rtl/storage/`, `firmware/menu/`)
-- **SD SPI hardware (`sd_spi_reader.v`, `boot_sd_bridge.v`):** Handles slow 400 kHz SD initialization, SDSC/SDHC detection, fast block reads into a 1-M4K 512-byte sector buffer, and explicit software-triggered remount (`port F0h bit 1`).
-- **Stage-1 ROM (`firmware/menu/boot.c` → `boot.hex`, 3,816 / 4,096 B, 8 M4Ks):** Embedded in the FPGA bitstream. Mounts a bare volume or primary MBR FAT16/32 partition (types `04h`/`06h`/`0Bh`/`0Ch`/`0Eh`, 512 B sectors), locates `/MENU.BIN`, follows fragmented cluster chains, verifies trailing little-endian CRC-16/CCITT-FALSE, and jumps to `0x6000`. Displays diagnostic lamp codes `A1–A5` on failure (see [`firmware/menu/BOOT.md`](firmware/menu/BOOT.md)).
-- **Stage-2 Menu (`firmware/menu/MENU.BIN`, 19,637 / 36,864 B):** Compiled with SDCC 4.6.0 (`code 0x6000`, `RAM 0xE200`). Shares the read-only FAT16/32 driver (`fat.c`), uses Z80 `OTIR` burst streaming to SDRAM DMA port `D9h`, and handles all profile staging, UI, and tools (see [`firmware/menu/MENU.md`](firmware/menu/MENU.md)).
+### 4. Two-Stage SD Boot, Raw SPI & FAT16/32 Firmware (`rtl/storage/`, `firmware/menu/`)
+- **Shared raw SD SPI (`raw_spi_master.v`, `boot_spi_bridge.v`):** Lean Mode-0 8-bit SPI byte shifter (`F2h`/`F3h`) supporting 400 kHz SD init, 21.48 MHz fast reads (`CMD17`), and sector writes (`CMD24`) in software.
+- **EPCS4 ASMI bridge (`epcs_asmi_bridge.v`):** Cyclone I `cyclone_asmiblock` behind ports `F1h` (control) and `F8h` (5.37 MHz hardware 8-bit Mode-0 SPI shifter), strictly gated to `boot_overlay == 1`.
+- **Stage-1 ROM (`firmware/menu/boot.c` → `boot.hex`, 4 KiB, 8 M4Ks):** Embedded in the FPGA bitstream. Mounts a bare volume or primary MBR FAT16/32 partition (types `04h`/`06h`/`0Bh`/`0Ch`/`0Eh`, 512 B sectors), backs up Bank 5 screen on `F8` NMI freeze, locates `/MENU.BIN`, follows fragmented cluster chains, verifies trailing little-endian CRC-16/CCITT-FALSE, and jumps to `0x6000`. Displays diagnostic lamp codes `A1–A5` on failure (see [`firmware/menu/BOOT.md`](firmware/menu/BOOT.md)).
+- **Stage-2 Menu (`firmware/menu/MENU.BIN`, 31,695 / 36,864 B) & Modular Apps (`/APPS/*.BIN`):** Compiled with SDCC 4.6.0 (`code 0x6000`, `RAM 0xE200`). Includes `/APPS/FLASH.BIN` (EPCS4 `.POF`/`.PLD`/`.RPD` flasher with Z80-asm accelerated staging), `/APPS/SAVEMGR.BIN` (8 SDRAM slots + SD `.SNA`), and `/APPS/WIFICFG.BIN` (ESP-01 AT/Zimodem setup & mini terminal). See [`firmware/menu/MENU.md`](firmware/menu/MENU.md).
 
-### 5. Video, Audio, Inputs & Media (`rtl/video/`, `rtl/audio/`, `rtl/io/`, `rtl/media/`)
-- **VGA (`video_scandoubler.v`):** Dual-line-buffer (2 M4Ks) scandoubler emitting 31 kHz VGA with 6-bit-per-channel RGB DAC output and separate HSYNC/VSYNC.
-- **Audio (`audio_subsystem.v`, `ay_3_8912.v`):** AY-3-8912 PSG (ports `FFFDh`/`BFFDh`, ABC stereo A+B left / C+B right) mixed with ULA beeper onto the TRHMSX dual 6-bit stereo DAC (`J11`), plus boot-overlay speaker test tone.
-- **Inputs (`ps2_receiver.v`, `spectrum_ps2_keyboard.v`, `input_subsystem.v`):** PS/2 Set 2 decoder with multi-source modifier tracking (prevents stuck `CAPS`/`SYMBOL SHIFT`), plus dual DE-9 2-button joysticks supporting `Dual Sinclair`, `P1 Kempston + P2 Sinclair`, `Keyboard only`, and configurable Button B bindings.
+### 5. Video (`ULAplus`), Audio, Inputs, Wi-Fi UART & Media (`rtl/video/`, `rtl/audio/`, `rtl/io/`, `rtl/media/`)
+- **VGA & ULAplus (`video_scandoubler.v`, `spectrum_ula.v`, `core_subsystem.v`):** Dual `512×9` M4K line-buffer scandoubler emitting 31 kHz VGA with 6-bit-per-channel (18-bit) RGB DAC output. Supports **ULAplus (`BF3Bh`/`FF3Bh`)** 64-color palette (`1 M4K`, `GGGRRRBB` expanded to 18-bit RGB) alongside exact classic 15-color Spectrum output.
+- **ESP8266 Wi-Fi UART (`esp_uart.v`):** Hardware 8N1 UART on TRHMSX `J2` (`PIN_237` RX, `PIN_236` TX) with 1-M4K 512-byte RX FIFO and internal `/3` (`28.636 MHz`) prescaler tick, exposed on **ZX Spectrum Next UART ports (`133Bh` / `143Bh` / `153Bh`)** in both guest mode (`NXTel`, `SpecTerm`, `BobsTerm`) and `boot_overlay` (`/APPS/WIFICFG.BIN`).
+- **Audio (`audio_subsystem.v`, `ay_3_8912.v`):** AY-3-8912 PSG (ports `FFFDh`/`BFFDh`, ABC stereo A+B left / C+B right) mixed with ULA beeper and always-on tape monitor onto the TRHMSX dual 6-bit stereo DAC (`J11`), with 6-level master volume (`PgUp`/`PgDn`).
+- **Inputs (`ps2_receiver.v`, `spectrum_ps2_keyboard.v`, `input_subsystem.v`):** PS/2 Set 2 decoder with multi-source modifier tracking (prevents stuck `CAPS`/`SYMBOL SHIFT`), plus dual DE-9 2-button joysticks supporting `Dual Sinclair`, `P1 Kempston + P2 Sinclair`, `Keyboard only`, and `P1 Custom+P2 IF2` (6-input custom key remapper).
 - **Media (`tap_player.v`, `beta_disk.v`):**
   - `tap_player.v`: Streams staged `.TAP` blocks from SDRAM into authentic real-time EAR pilot, sync, and data pulses (compatible with TK90X and custom ROM loaders).
   - `beta_disk.v`: Read-only WD1793-compatible Beta Disk controller (`1Fh`/`3Fh`/`5Fh`/`7Fh`/`FFh` ports, active only when TR-DOS ROM is paged) serving 80-track double-sided `.TRD` images (`655,360` B) from SDRAM `0x060000–0x0FFFFF` (see [`rtl/media/beta_disk.md`](rtl/media/beta_disk.md)).
 
 ---
 
-## EP1C12 Resource & Timing Report (`98f91d7`, `v0.4.0`)
+## EP1C12 Resource & Timing Report (`fa7da38`, `v0.5.0`)
 
 Fitted in **Quartus II 11.0 SP1 Web Edition** for **EP1C12Q240C8**:
 
-- **Total Logic Elements:** `6,834 / 12,060` (**57%**, `5,226` LEs free — `−381 LEs` net vs M2 `d3995e0`)
-- **Total M4K Blocks:** `37 / 52` (**71%**, `15` M4Ks / `88,064` bits free — `−1 M4K` vs M2)
+- **Total Logic Elements:** `7,084 / 12,060` (**59%**, `4,976` LEs free — `+250 LEs` vs `v0.4.0` for ESP8266 UART + ULAplus + Git hash)
+- **Total M4K Blocks:** `39 / 52` (**75%**, `13` M4Ks / `82,432` bits free — `+1 M4K` UART RX FIFO + `+1 M4K` ULAplus palette, `0` extra M4Ks in scandoubler)
 - **ASMI Blocks:** `1 / 1` (**100%**, `cyclone_asmiblock` gated strictly to `boot_overlay == 1`)
 - **PLLs:** `1 / 2` (**50%**)
 - **TimeQuest Static Timing (`0` unconstrained clocks):**
-  - `clk[0]` (`85.909 MHz` fabric): Setup **`+0.141 ns` WNS / `0.000 ns` TNS**
-  - `clk[1]` (`42.955 MHz` CPU): Setup **`+2.636 ns` WNS**
+  - `clk[0]` (`85.909 MHz` fabric): Setup **`+0.089 ns` WNS / `0.000 ns` TNS**
+  - `clk[1]` (`42.955 MHz` CPU): Setup **`+2.684 ns` WNS**
   - `extclk[0]` (`85.909 MHz` SDRAM): Setup **`+4.357 ns` WNS**
-  - Hold: **`+0.837 ns`** · Recovery: **`+2.853 ns`** · Removal: **`+6.846 ns`** · Min Pulse Width: **`+4.002 ns`**
+  - Hold: **`+0.860 ns`** · Recovery: **`+3.551 ns`** · Removal: **`+6.501 ns`** · Min Pulse Width: **`+4.002 ns`**
 
 Full fit history across all revisions is archived in [`results/ep1c12-timing.md`](results/ep1c12-timing.md).
 
@@ -142,10 +142,10 @@ firmware/menu/          Stage-1 FAT boot ROM (boot.c/boot.hex) & stage-2 startup
 results/                ep1c12-timing.md (full Quartus fit history, hashes, physical board log)
 rtl/audio/              AY-3-8912 PSG & stereo audio mixer + testbenches
 rtl/core/               T80pa wrapper, clock bridge, MMU, ULA, I/O decode + testbenches
-rtl/io/                 PS/2 receiver, Spectrum keyboard matrix, joystick mux + testbenches
+rtl/io/                 PS/2 receiver, Spectrum keyboard matrix, joystick mux, ESP8266 Next UART + testbenches
 rtl/media/              Real-time TAP pulse player & read-only Beta Disk WD1793 + testbenches
 rtl/memory/             SDR SDRAM x16 controller, two-client arbiter, M4K screen mirror + testbenches
-rtl/storage/            SD SPI reader, sector bridge, boot loader registers (D0h–F0h) + testbenches
+rtl/storage/            Shared raw SD SPI, EPCS4 ASMI bridge, boot loader registers (D6h–FDh) + testbenches
 rtl/top/                spectrum_top, boot_orchestrator, boot_bus_adapter + mixed-language integration TBs
 tests/                  Full-top Beta Disk TB (tests/beta/) and Z80 stage-1/stage-2 menu suites (tests/menu/)
 vendor/                 (gitignored) Local pinned upstream checkouts per docs/VENDOR_INVENTORY.md
@@ -156,10 +156,10 @@ vendor/                 (gitignored) Local pinned upstream checkouts per docs/VE
 ## Quick Start: Flash & Prepare SD Card
 
 1. **Back up OCM first:** Keep your known-good OCM `.pof` / `.pld` (including EPBIOS) safe.
-2. **Flash EPCS4:** Download `ep1c12-menu-98f91d7.pof` (or `ep1c12-menu-98f91d7.pld` for MSX `PLDFLASH.COM` / `/APPS/FLASH.BIN`) from the [v0.4.0 pre-release](https://github.com/3ff3x0r/3ff3x0r-cyclone1_project/releases/tag/spectrum-v0.4.0-98f91d7) and program EPCS4 via the TRHMSX **J8 Active Serial** header or in-system flasher.
+2. **Flash EPCS4:** Download `ep1c12-menu-fa7da38.pof` (or `ep1c12-menu-fa7da38.pld` for MSX `PLDFLASH.COM` / `/APPS/FLASH.BIN`) from the [v0.5.0 pre-release](https://github.com/3ff3x0r/3ff3x0r-cyclone1_project/releases/tag/spectrum-v0.5.0-fa7da38) and program EPCS4 via the TRHMSX **J8 Active Serial** header or in-system flasher.
 3. **Prepare a FAT16 or FAT32 SD card:**
    - Copy `MENU.BIN` to the root directory (`/MENU.BIN`).
-   - Copy `FLASH.BIN` and `SAVEMGR.BIN` into `/APPS/`.
+   - Copy `FLASH.BIN`, `SAVEMGR.BIN`, and `WIFICFG.BIN` into `/APPS/`.
    - Place your Spectrum ROM files in `/ROMS/` (see [`firmware/menu/MENU.md`](firmware/menu/MENU.md)).
    - Place `.SNA`, `.Z80`, `.TAP` (≤ 512 KiB), and `.TRD` (exact 655,360 B) files in any folder (clean 8.3 uppercase names recommended).
    - Optional: pre-allocate `SAVE01.SNA`..`SAVE04.SNA` (`49,179` B for 48K or `131,103` B for 128K) in `/SAVES/` for persistent SD save states, and place `.POF`/`.PLD`/`.RPD` cores in `/CORES/` for in-system core switching.

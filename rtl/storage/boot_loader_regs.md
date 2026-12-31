@@ -4,8 +4,8 @@
 NMI snapshot readback, core version, custom Joy 1 remapping, and diagnostic
 lamps to the Z80 loader. It uses the boot bus and the loader memory client in
 `clk_sys`. Route its response for `D6h–DEh`, `E0h–F0h`, `F4h–F7h`, and
-`F9h–FCh` while `boot_overlay` is high. The EPCS4 ASMI bridge uses `F1h`/`F8h`
-and the raw SD SPI bridge uses `F2h–F3h`. See the
+`F9h–FDh` while `boot_overlay` is high. The EPCS4 ASMI bridge uses `F1h`/`F8h`,
+the raw SD SPI bridge uses `F2h–F3h`, and the ESP8266 UART uses Next ports `133Bh–153Bh`. See the
 [boot bus](../../docs/contracts/interfaces.md#6-boot-and-diagnostics),
 [memory client](../../docs/contracts/interfaces.md#2-memory) and
 [descriptor fields](../../docs/contracts/interfaces.md#1-machine-configuration).
@@ -39,10 +39,11 @@ cycles and other I/O ports receive no acknowledgement from this block.
 | `F5h` | `{4'b0000, snap_1ffd[3:0]}` (latched on NMI) | Ignored |
 | `F6h` | `{snap_im[1:0], boot_nmi_frozen, snap_mic, snap_beeper, snap_border[2:0]}` | Clear `f8_boot_latched` |
 | `F7h` | `{3'b000, snap_psg_en, snap_ay_sel[3:0]}` | Ignored |
-| `F9h` | `CORE_VER_MAJ_MIN` (`{major[3:0], minor[3:0]}`, e.g. `04h` = `v0.4`) | Ignored |
+| `F9h` | `CORE_VER_MAJ_MIN` (`{major[3:0], minor[3:0]}`, e.g. `05h` = `v0.5`) | Ignored |
 | `FAh` | `CORE_VER_PATCH` (e.g. `00h` = `.0`) | Ignored |
 | `FBh` | Custom Joy 1 map index `[2:0]` (`0..5` = U,D,L,R,A,B) | Set index `[2:0]` |
 | `FCh` | Custom Joy 1 key code `[5:0]` (`{row[2:0], col[2:0]}`, `3Fh`=off) | Set key code `[5:0]` for selected index |
+| `FDh` | 28-bit `CORE_GIT_HASH` byte (`0`=`[27:24]`, `1`=`[23:16]`, `2`=`[15:8]`, `3`=`[7:0]`) | Set hash byte index `[1:0]` |
 
 `DAh` reads recovery in bit 7, sticky commit completion in bit 6, commit
 ready in bit 5, SDRAM ready in bit 4 and clocks ready in bit 3. Bits 2:0
