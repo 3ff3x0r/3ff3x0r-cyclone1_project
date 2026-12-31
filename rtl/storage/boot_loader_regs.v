@@ -103,8 +103,9 @@ module boot_loader_regs #(
                      (port_number >= PORT_KEYS && port_number <= PORT_TOOLS) ||
                      (port_number >= PORT_SNAP_7FFD && port_number <= PORT_SNAP_AY) ||
                      (port_number >= PORT_VER_MAJ && port_number <= PORT_VER_HASH));
+    reg is_dma_port_r;
     wire dma_selected = rst_n && boot_overlay && boot_bus_req && boot_bus_io &&
-                        port_number == PORT_DATA;
+                        is_dma_port_r;
     wire dma_cpu_read = dma_selected && !boot_bus_we;
     wire dma_mem_take = ext_ld_mem_req && ext_ld_mem_accept;
     wire dma_write_take = dma_mem_take && boot_bus_we;
@@ -191,8 +192,10 @@ module boot_loader_regs #(
         endcase
     end
 
-    always @(posedge clk_sys)
-        reg_rdata_r <= reg_rdata_c;
+    always @(posedge clk_sys) begin
+        reg_rdata_r   <= reg_rdata_c;
+        is_dma_port_r <= (port_number == PORT_DATA);
+    end
 
     always @* begin
         boot_bus_rdata = 8'hff;
