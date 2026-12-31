@@ -2,7 +2,7 @@
 
 A standalone, timing-closed **ZX Spectrum / TK90X / Pentagon 128** FPGA implementation for the **TRHMSX v1.51** (`EP1C12Q240C8N`, `EPCS4`, 16-bit SDR SDRAM). It boots directly from a FAT16 or FAT32 microSD card into a Z80 startup menu (`MENU.BIN`) supporting 9 classic machine profiles, real-time `.TAP` cassette loading, and read-only Pentagon 128 Beta Disk (`.TRD` / TR-DOS) images—all fitting in **60% of the EP1C12's logic elements** with positive TimeQuest timing slack across every clock domain.
 
-> **Latest Release:** [Milestone 2 · `spectrum-m2-menu-d3995e0`](https://github.com/3ff3x0r/3ff3x0r-cyclone1_project/releases/tag/spectrum-m2-menu-d3995e0) — downloadable `.pof`, `MENU.BIN`, SHA-256 checksums, and third-party notices.
+> **Latest Pre-Release:** [Phase 3.5 `v0.4.0` · `spectrum-v0.4.0-98f91d7`](https://github.com/3ff3x0r/3ff3x0r-cyclone1_project/releases/tag/spectrum-v0.4.0-98f91d7) — downloadable `.pof`, OCM-compatible `.pld`, `MENU.BIN`, `FLASH.BIN`, `SAVEMGR.BIN`, SHA-256 checksums, and third-party notices.
 >
 > **Project Plan:** [docs/ROADMAP.md](docs/ROADMAP.md) — phased roadmap, LE/M4K optimization budget, and guide for contributors/forks.
 
@@ -221,7 +221,7 @@ This project stands on the shoulders of the retro-FPGA and ZX Spectrum open-sour
 - **Cristiano Gonçalves (`cristianoag`)** — [`cristianoag/trhmsx`](https://github.com/cristianoag/trhmsx/tree/f330fe7be308d1dbc701e790ec99c644e76e12fc): Thanks for designing the **TRHMSX** open-hardware board and publishing the v1.51 schematic, BOM, and production netlist (CC BY-NC-SA 4.0) that enabled every pin assignment and electrical constraint.
 - **KdL (`gnogni`), Kazuhiro Tsujikawa (ESE Artists' Factory), and the OCM-PLD Community** — [`gnogni/ocm-pld-dev`](https://github.com/gnogni/ocm-pld-dev/tree/9392554e0a586fe47dfdcc03a1dba5c548396745/esemsx3): Thanks for `esemsx3`, the authoritative Cyclone I EP1C12 SDRAM/pad/Quartus II 11.0 SP1 reference and EPCS4 `cyclone_asmiblock` design pattern.
 - **UnAmigaReloaded Team** ([`UnAmigaReloaded-fpga/zx`](https://github.com/UnAmigaReloaded-fpga/zx/tree/1e2741c4ecd323ab3c6fdde87edc0ddda4a0384c)) & **MiSTer FPGA Team** ([`MiSTer-devel/ZX-Spectrum_MISTer`](https://github.com/MiSTer-devel/ZX-Spectrum_MISTer)): Thanks for open reference designs on standalone SD peripherals, paging, and snapshot loading.
-- **ZX Spectrum & TK90X Documentation Communities:** Special thanks to **Victor Trucco** (TK90X ULA timing dissection), **Rodolfo Guerra** (TK90X ROM catalog & documentation), the **Sinclair Wiki / World of Spectrum** maintainers (128K/+2/+2A contention & paging specifications), and the developers of **SDCC, GHDL, Verilator, Icarus Verilog, and Yosys**.
+- **ZX Spectrum, TBBlue / Next & TK90X Communities:** Special thanks to **Fabio Belavenuto** and **Victor Trucco** (TBBlue / ZX Spectrum Next core & TK90X ULA timing dissection), **Rodolfo Guerra** (TK90X ROM catalog & documentation), the **Sinclair Wiki / World of Spectrum** maintainers (128K/+2/+2A contention & paging specifications), and the developers of **SDCC, GHDL, Verilator, Icarus Verilog, and Yosys**.
 
 ### Licensing & Redistribution Note
 - Full pinned upstream revisions and per-component license details are tracked in [`docs/VENDOR_INVENTORY.md`](docs/VENDOR_INVENTORY.md).
