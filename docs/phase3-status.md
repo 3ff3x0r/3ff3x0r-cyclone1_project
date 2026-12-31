@@ -1,9 +1,10 @@
-# Phase 3 Implementation Status & Integration Blueprint
+# Phase 3 & 3.5 Implementation Status (Complete & Hardware-Confirmed)
 
-Branch: `feature/phase3-spi-flash-savestate`  
-Target FPGA: Altera Cyclone I `EP1C12Q240C8N` (`85.909 MHz` fabric, 12,060 LEs, 52 M4Ks)
+Branch: `feature/phase3-spi-flash-savestate` / `feature/phase3c-savestates`  
+Latest Fitted Revision: `98f91d7` (`v0.4.0` · **6,834 LEs (57%)**, **37 M4Ks (71%)**, **1/1 ASMI**, **`+0.141 ns` WNS / `0.000 ns` TNS**, `0` unconstrained clocks)  
+Release: [`spectrum-v0.4.0-98f91d7`](https://github.com/3ff3x0r/3ff3x0r-cyclone1_project/releases/tag/spectrum-v0.4.0-98f91d7)
 
-This document summarizes the standalone RTL modules and on-SD Z80 flasher implemented for Phase 3, their measured Yosys LUT4/FF counts, the proposed I/O port map, the Phase 3.3 NMI save/load-state architecture, and the exact steps to wire them into `spectrum_top.v` once Phase 1+2 bench testing is signed off.
+> **Status:** All three Phase 3 integration steps (A: `epcs_asmi_bridge` + `/APPS/FLASH.BIN`, B: `raw_spi_master` + `CMD24` SD writes, C: `F8` NMI freeze + `F4h–F7h` readback + `/APPS/SAVEMGR.BIN`) **plus** Phase 3.5 (`v0.4.0`: fast `F8h` hardware EPCS4 SPI + `.PLD`, full-speed Turbo menu, live `F11` turbo + TAP auto-normal, `F9h`/`FAh` version, direct `F8` resume, and `FBh`/`FCh` full 6-input custom Joy 1 remapper) are **integrated, timing-closed, and confirmed on physical TRHMSX hardware**. See [`docs/ROADMAP.md`](ROADMAP.md) and [`results/ep1c12-timing.md`](../results/ep1c12-timing.md) for current baseline and Phase 4 plans. The historical integration blueprint is retained below for reference.
 
 ---
 

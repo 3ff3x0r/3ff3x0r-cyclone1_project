@@ -1,9 +1,11 @@
 # Boot CPU loader registers
 
-`boot_loader_regs` provides SDRAM byte access, pending machine configuration
-and diagnostic lamps to the Z80 loader. It uses the boot bus and the
-loader memory client in `clk_sys`. Route its response for `D6h–DEh` and `E0h–F0h` while
-`boot_overlay` is high. The SD bridge uses `D0h–D5h`. See the
+`boot_loader_regs` provides SDRAM byte access, pending machine configuration,
+NMI snapshot readback, core version, custom Joy 1 remapping, and diagnostic
+lamps to the Z80 loader. It uses the boot bus and the loader memory client in
+`clk_sys`. Route its response for `D6h–DEh`, `E0h–F0h`, `F4h–F7h`, and
+`F9h–FCh` while `boot_overlay` is high. The EPCS4 ASMI bridge uses `F1h`/`F8h`
+and the raw SD SPI bridge uses `F2h–F3h`. See the
 [boot bus](../../docs/contracts/interfaces.md#6-boot-and-diagnostics),
 [memory client](../../docs/contracts/interfaces.md#2-memory) and
 [descriptor fields](../../docs/contracts/interfaces.md#1-machine-configuration).
@@ -30,9 +32,17 @@ cycles and other I/O ports receive no acknowledgement from this block.
 | `E0h–E7h` | Keyboard rows 0–7, one bit per key in `[4:0]`, pressed = 1 | Ignored |
 | `E8h–E9h` | Joysticks 1 and 2, pressed = 1. Bits 0–5 are up, down, left, right, A, B | Ignored |
 | `EAh–ECh` | Pending tape length, least significant byte first | Set length in bytes |
-| `EDh` | P2 button B map | Set mapping from bits 1:0 |
+| `EDh` | `{vol_preset[1:0], 0, snap_boot, 0, turbo, joy2_b[1:0]}` | Set volume preset `[7:6]`, snap boot `[4]`, turbo `[2]`, P2 button B `[1:0]` |
 | `EEh–EFh` | ROM set ID, least significant byte first | Set ROM set ID |
-| `F0h` | SD path idle `[1]`, speaker level `[0]` | Request SD remount `[1]`, set speaker level `[0]` |
+| `F0h` | `f8_boot_latched [2]`, SD path idle `[1]`, speaker level `[0]` | Request SD remount `[1]`, set speaker level `[0]` |
+| `F4h` | `{2'b00, snap_7ffd[5:0]}` (latched on NMI) | Ignored |
+| `F5h` | `{4'b0000, snap_1ffd[3:0]}` (latched on NMI) | Ignored |
+| `F6h` | `{snap_im[1:0], boot_nmi_frozen, snap_mic, snap_beeper, snap_border[2:0]}` | Clear `f8_boot_latched` |
+| `F7h` | `{3'b000, snap_psg_en, snap_ay_sel[3:0]}` | Ignored |
+| `F9h` | `CORE_VER_MAJ_MIN` (`{major[3:0], minor[3:0]}`, e.g. `04h` = `v0.4`) | Ignored |
+| `FAh` | `CORE_VER_PATCH` (e.g. `00h` = `.0`) | Ignored |
+| `FBh` | Custom Joy 1 map index `[2:0]` (`0..5` = U,D,L,R,A,B) | Set index `[2:0]` |
+| `FCh` | Custom Joy 1 key code `[5:0]` (`{row[2:0], col[2:0]}`, `3Fh`=off) | Set key code `[5:0]` for selected index |
 
 `DAh` reads recovery in bit 7, sticky commit completion in bit 6, commit
 ready in bit 5, SDRAM ready in bit 4 and clocks ready in bit 3. Bits 2:0

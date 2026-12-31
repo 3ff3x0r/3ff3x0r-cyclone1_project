@@ -17,15 +17,10 @@ As of 2026-12-30
 3. **All automated verification suites passing on `98f91d7`:**
    - `rtl/io/tb`, `rtl/media/tb`, `rtl/storage/tb/run_phase3_checks.sh` (incl. fast `F8h` SPI), `rtl/core/tb`, `rtl/top/tb` (Verilator lint, Yosys 0 loops/0 latches, `spectrum_top_tb`, `phase1_2_tb` incl. live `F11` turbo + TAP auto-normal, `phase3_epcs_tb`, `phase3_nmi_tb`, `sd_boot_tk90x_tb`), `tests/menu/boot/run.py` (FAT16/32 + `CMD24`), `tests/menu/app/run.py` (12/12 incl. direct `F8` resume + custom Joy 1 remap), and `firmware/apps/flash/test_flash.py` (5/5 incl. `.PLD`).
 
-## How to test on physical TRHMSX
+## How to test on physical TRHMSX (`v0.4.0`)
 
-1. Flash `ep1c12-menu-d3995e0.pof` to EPCS4 via the TRHMSX **J8 Active Serial** header using Quartus Programmer (keep your OCM recovery `.pof` safe).
-2. Copy `firmware/menu/MENU.BIN` to the root of a FAT16 or FAT32 SD card. Optionally place your Spectrum ROMs in `/ROMS/` (see [firmware/menu/MENU.md](firmware/menu/MENU.md)) and `.TAP` / `.TRD` files anywhere on the card.
-3. Power on with VGA, PS/2 keyboard / joysticks, and J11 audio connected:
-   - Verify the startup menu loads (`TRHMSX Spectrum`), test `Settings and tools` (Input monitor, VGA color bars, Speaker check), and test `Calculator`.
-   - Select TK90X ROM + a `.TAP`, boot to BASIC, run `LOAD ""`, press **F9** to play / **F10** to rewind / **F12** to return to the menu.
-   - Optional: test `TR-DOS` with Pentagon 128 ROMs + a 655,360-byte `.TRD` (`RANDOMIZE USR 15616`, `LIST`).
-4. **Initial physical TRHMSX validation (2026-12-30):**
-   - `ep1c12-menu-d3995e0.pof` + `MENU.BIN` booted on physical hardware and TAP loading works.
-   - **Open kinks & next phases:** See [docs/ROADMAP.md](docs/ROADMAP.md) for the updated phased plan (Phase 1: classic tape-loading audio toggle in Settings + hardware validation kinks; Phase 2: `.SNA`/`.Z80` instant load + Turbo Z80; Phase 3: in-system EPCS4 core flasher/updater via `cyclone_asmiblock` + save/load states; Phase 4: onboard ESP8266 Wi-Fi UART for BBSs; Phase 5: cherry-picked Next-Lite pack).
-   - Record additional physical test results and fixes in [results/ep1c12-timing.md](results/ep1c12-timing.md).
+1. Flash `ep1c12-menu-98f91d7.pof` to EPCS4 via the TRHMSX **J8 Active Serial** header (or flash `SPEC040.POF` / `SPEC040.PLD` in-system via `/APPS/FLASH.BIN` or MSX `PLDFLASH.COM`).
+2. Populate a FAT16 or FAT32 SD card with `/MENU.BIN`, `/APPS/FLASH.BIN`, `/APPS/SAVEMGR.BIN`, your Spectrum ROMs in `/ROMS/` (see [firmware/menu/MENU.md](firmware/menu/MENU.md)), `.SNA`/`.Z80`/`.TAP`/`.TRD` software, optional `/SAVES/SAVE01..04.SNA`, and optional `/CORES/*.POF` / `*.PLD`.
+3. **Hardware validation status (2026-12-30):**
+   - `v0.4.0` (`98f91d7`) confirmed on physical TRHMSX: full-speed Turbo menu, live `F11` Normal↔Turbo toggle, full 6-input custom Joy 1 remapper, `F8` freeze + direct resume + SDRAM/SD `.SNA` save states, fast hardware SPI `.POF`/`.PLD` EPCS4 flashing, `PgUp`/`PgDn` volume, always-on tape audio, `.SNA`/`.Z80`/`.TAP`/`.TRD`, and OCM `F12`/`Ctrl+F12` reset.
+   - **Next phase:** See [docs/ROADMAP.md](docs/ROADMAP.md) — **Phase 4** (onboard ESP8266 Wi-Fi UART for BBSs + Phase 3.5 UI/version/staging polish bundle) followed by **Phase 5.1 `ULAplus`** (`~200 LEs`, `1 M4K`).

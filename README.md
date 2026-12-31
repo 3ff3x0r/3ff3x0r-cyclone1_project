@@ -1,6 +1,6 @@
 # ZX Spectrum for TRHMSX (Altera Cyclone I EP1C12)
 
-A standalone, timing-closed **ZX Spectrum / TK90X / Pentagon 128** FPGA implementation for the **TRHMSX v1.51** (`EP1C12Q240C8N`, `EPCS4`, 16-bit SDR SDRAM). It boots directly from a FAT16 or FAT32 microSD card into a Z80 startup menu (`MENU.BIN`) supporting 9 classic machine profiles, real-time `.TAP` cassette loading, and read-only Pentagon 128 Beta Disk (`.TRD` / TR-DOS) images—all fitting in **60% of the EP1C12's logic elements** with positive TimeQuest timing slack across every clock domain.
+A standalone, timing-closed **ZX Spectrum / TK90X / Pentagon 128** FPGA implementation for the **TRHMSX v1.51** (`EP1C12Q240C8N`, `EPCS4`, 16-bit SDR SDRAM). It boots directly from a FAT16 or FAT32 microSD card into a full-speed Z80 startup menu (`MENU.BIN`) supporting 9 classic machine profiles, instant `.SNA`/`.Z80` snapshots, `F8` NMI save/load states (SDRAM slots + SD `.SNA` via `CMD24`), in-system fast EPCS4 core flashing (`.POF`/`.PLD`/`.RPD`), real-time `.TAP` cassette loading with audible tape monitor + live `PgUp`/`PgDn` volume, read-only Pentagon 128 Beta Disk (`.TRD` / TR-DOS), live `F11` Turbo toggle, and full 6-input custom joystick remapping—all fitting in **57% of the EP1C12's logic elements (`5,226` LEs free)** with positive TimeQuest timing slack across every clock domain.
 
 > **Latest Pre-Release:** [Phase 3.5 `v0.4.0` · `spectrum-v0.4.0-98f91d7`](https://github.com/3ff3x0r/3ff3x0r-cyclone1_project/releases/tag/spectrum-v0.4.0-98f91d7) — downloadable `.pof`, OCM-compatible `.pld`, `MENU.BIN`, `FLASH.BIN`, `SAVEMGR.BIN`, SHA-256 checksums, and third-party notices.
 >
@@ -13,7 +13,7 @@ A standalone, timing-closed **ZX Spectrum / TK90X / Pentagon 128** FPGA implemen
 - [Current Status, Blockers & Next Steps](#current-status-blockers--next-steps)
 - [Supported Machine Profiles & Menu Features](#supported-machine-profiles--menu-features)
 - [Technical Architecture & Implementation Details](#technical-architecture--implementation-details)
-- [EP1C12 Resource & Timing Report (`d3995e0`)](#ep1c12-resource--timing-report-d3995e0)
+- [EP1C12 Resource & Timing Report (`98f91d7`, `v0.4.0`)](#ep1c12-resource--timing-report-98f91d7-v040)
 - [Repository Layout](#repository-layout)
 - [Quick Start: Flash & Prepare SD Card](#quick-start-flash--prepare-sd-card)
 - [Building & Automated Verification](#building--automated-verification)
@@ -28,21 +28,18 @@ A standalone, timing-closed **ZX Spectrum / TK90X / Pentagon 128** FPGA implemen
 | Milestone | Tag / Commit | Automated Sim | Quartus II 11.0 SP1 (EP1C12) | Physical TRHMSX v1.51 |
 | --- | --- | --- | --- | --- |
 | **M1 · Raw-SD TK90X boot** | [`tk90x-m1-board-boot`](https://github.com/3ff3x0r/3ff3x0r-cyclone1_project/releases/tag/tk90x-m1-board-boot) (`c8d6e25`) | All pass | 6,204 LEs (51%), 38 M4Ks, `+0.266 ns` WNS | TK90X 60 Hz ROM boot confirmed (28 Dec 2026) |
-| **M2 · FAT16/32 Menu, 9 Profiles, TAP & Beta Disk** | [`spectrum-m2-menu-d3995e0`](https://github.com/3ff3x0r/3ff3x0r-cyclone1_project/releases/tag/spectrum-m2-menu-d3995e0) (`d3995e0`) | All pass | **7,215 LEs (60%)**, **38 M4Ks (73%)**, **`+0.186 ns` WNS / `0.000 ns` TNS**, 0 unconstrained clocks | Initial `MENU.BIN` boot & `.TAP` load confirmed (30 Dec 2026); full bench checklist in progress |
+| **M2 · FAT16/32 Menu, 9 Profiles, TAP & Beta Disk** | [`spectrum-m2-menu-d3995e0`](https://github.com/3ff3x0r/3ff3x0r-cyclone1_project/releases/tag/spectrum-m2-menu-d3995e0) (`d3995e0`) | All pass | 7,215 LEs (60%), 38 M4Ks (73%), `+0.186 ns` WNS | Initial menu, TAP, *Cubix*, & TR-DOS confirmed (30 Dec 2026) |
+| **Phase 3.5 · `v0.4.0` Snapshots, Save States, Fast EPCS4 Flasher, Turbo & Custom Joy Remap** | [`spectrum-v0.4.0-98f91d7`](https://github.com/3ff3x0r/3ff3x0r-cyclone1_project/releases/tag/spectrum-v0.4.0-98f91d7) (`98f91d7`) | All pass (RTL + 12/12 Menu + 5/5 Flash) | **6,834 LEs (57%, `−381` LEs vs M2)**, **37 M4Ks (71%)**, **1/1 ASMI**, **`+0.141 ns` WNS / `0.000 ns` TNS**, 0 unconstrained clocks | **Confirmed on TRHMSX (30 Dec 2026):** fast menu, live `F11` turbo, custom Joy 1 remap, `F8` freeze/resume, SDRAM + SD `.SNA` saves, fast `.POF`/`.PLD` EPCS4 flashing, `PgUp`/`PgDn` volume |
 
-### Current Blockers & Open Hardware Kinks
+### Current Status & Immediate Next Steps
 
-We are **not** blocked on FPGA synthesis, timing closure, or simulation—all automated suites pass and timing is closed. Remaining sign-off items are gated on **physical TRHMSX hardware testing**:
+All **Phase 1–3.5** milestones are complete, timing-closed, and hardware-confirmed on physical TRHMSX v1.51.
 
-1. **Full multi-profile bench verification (blocking M2 final sign-off):** Physical validation is still in progress across all 9 machine profiles (16K, 48K, 128K, +2 grey, +2A all-RAM, TK90X 50/60 Hz, Pentagon 128 + TR-DOS `.TRD`), measured VGA 50/60 Hz LCD/CRT compatibility, dual 2-button joysticks, AY-3-8912 audio, and lower-4-MiB SDRAM soak.
-2. **Known kink — Silent tape loading during `.TAP` playback:** In [`rtl/audio/audio_subsystem.v`](rtl/audio/audio_subsystem.v), `tap_ear_bit` (when `tap_ear_valid` is asserted) is wired only to port `FEh` (`ear_bit`) and is not yet mixed into `audio_l`/`audio_r`, so classic real-time `LOAD ""` produces no audible tape sound on J11.
-3. **Quartus II 11.0 SP1 build host dependency:** Cyclone I (`EP1C12`) requires legacy Altera Quartus II 11.0 SP1 Web Edition (Windows/32-bit Linux legacy toolchain) for synthesis, P&R, TimeQuest, and `.pof` generation. All RTL linting, Yosys checks, mixed-language simulations, and Z80 firmware builds run natively on modern Linux.
-
-### Immediate Next Steps
-
-1. **Finish Phase 1 bench testing** using a FAT16/32 SD card populated with `MENU.BIN`, `/ROMS/`, diagnostic `.TAP`/`.ROM` tests, games, and `.TRD` images, logging results in [`results/ep1c12-timing.md`](results/ep1c12-timing.md).
-2. **Ship Phase 1 stabilization build:** Add a **Classic tape-loading audio toggle** in `Settings and tools` (mixing `tap_ear_valid && tap_ear_bit` into J11 audio when enabled), fix any bench kinks found, and reclaim `~147 LEs` by sharing the main ULA during `boot_overlay`.
-3. **Proceed to Phase 2–5** in [`docs/ROADMAP.md`](docs/ROADMAP.md): modular `/APPS/*.BIN` menu plugins, instant `.SNA`/`.Z80` snapshot loading, Turbo Z80 (`7/14/21.48 MHz`), shared raw SPI shifter (`-500 LEs`), on-SD in-system EPCS4 core flasher (`/APPS/FLASH.BIN`, no PC/USB Blaster needed), save/load states, onboard ESP8266 Wi-Fi BBS UART, and cherry-picked Next-Lite features.
+1. **Next — Phase 4 (ESP8266 Wi-Fi BBS UART + Phase 3.5 Polish Pass):**
+   - Wire TRHMSX `J2` ESP-01 (`PIN_236`/`PIN_237`) to a hardware UART + 1-M4K 512 B RX FIFO (Spectrum Next `133Bh–153Bh` / ZX-Uno ports) + optional `/APPS/WIFICFG.BIN` for standalone ZX Spectrum BBSs.
+   - Bundle logged Phase 3.5 bench polish: expose 7-char Git commit hash in Core Version, dedicated `About & credits` screen inside Settings, fix 24-char title / 30-char footer clipping, remove `(F8)` suffix on Home `Resume game`, and Z80-asm accelerate `FLASH.BIN`'s 512 KiB SDRAM staging loop.
+2. **Followed by — Phase 5 (Cherry-Picked "Next-Lite" Pack):** Starting with **`ULAplus`** (`~200 LEs`, `1 M4K`, prioritized first), then `TurboSound` / `SpecDrum`, `Z80N` + `NextREG`, and optional `DivMMC` + `esxDOS`. See [`docs/ROADMAP.md`](docs/ROADMAP.md).
+3. **Toolchain note:** Cyclone I (`EP1C12`) synthesis/P&R/TimeQuest uses Quartus II 11.0 SP1 Web Edition; all RTL linting, Yosys checks, mixed-language simulations, and Z80 firmware builds run natively on modern Linux.
 
 ---
 
@@ -62,9 +59,9 @@ Machine hardware configuration and ROM selection are cleanly decoupled inside `M
 | **Spectrum +2A** | 128 KiB | +2A/+3 PAL | `7FFDh` + `1FFDh` all-RAM (4 ROMs) | `PLUS2A.ROM` (`PLUS3.ROM`) — 64 KiB | On |
 | **Pentagon 128** | 128 KiB | Pentagon (224×320, uncontended) | `7FFDh` + Beta TR-DOS ROM (slot 2) | `PENTAGON.ROM` (`128.ROM`) 32 KiB + `TRDOS.ROM` 16 KiB | On |
 
-### Stage-2 Startup Menu (`MENU.BIN`) Highlights
-- **Home options:** `Start machine`, `Browse SD card` (FAT16/32 folders up to 8 deep, A–Z sort, `ALL`/`TAP`/`ROM`/`TRD` filter, pagination), `Machine and ROM` (combined or manual per-slot 16 KiB ROM assignment), `TR-DOS` (Pentagon 128 + 640 KiB `.TRD` shortcut), `Calculator` (16-bit DEC/HEX/BIN), and `Settings and tools` (input mapping, Joy 1/2 Button B binding, AY PSG toggle, eject media, live Input monitor, VGA color-bar pattern, J11 Speaker check, SD card remount/retry, and EPCS4 Core recovery guide).
-- **In-guest hotkeys:** `F9` TAP play/pause, `F10` TAP rewind, `F11` soft guest reset (preserves active ROMs & media), `F12` return to startup menu (persists and restores machine, ROMs, media, and joystick settings via CRC-checked SDRAM state at `0x050000`).
+### Stage-2 Startup Menu (`MENU.BIN`, `v0.4.0`) & Modular `/APPS/*.BIN` Highlights
+- **Home options:** `Start machine`, `Browse SD card` (FAT16/32 folders up to 8 deep, A–Z sort, `ALL`/`SNAP`/`TAP`/`ROM`/`TRD` filter, pagination), `Machine and ROM`, `TR-DOS`, `Save / Load states` (`/APPS/SAVEMGR.BIN`), `Settings and tools` (Core/Menu version, input mapping incl. `P1 Custom+P2 IF2` + `Remap Joy 1` with 4 presets, Joy 1/2 Button B, AY PSG, CPU speed, Volume preset, Eject media, Input monitor, VGA test, Speaker check, Retry SD, `/APPS` launcher incl. `/APPS/FLASH.BIN`, Core recovery guide), and `Resume game` when frozen.
+- **In-guest hotkeys:** `F8` NMI freeze to menu (press `F8` again on Home for instant direct resume), `F9` TAP play/pause (auto-pauses Turbo during tape playback), `F10` TAP rewind, `F11` live Normal (3.5 MHz) ↔ Turbo (5.37 MHz) toggle, `PgUp`/`PgDn` 6-level master volume, `F12` soft guest reset, `Ctrl+F12` return to startup menu (persisting setup in SDRAM `0x050000`).
 
 ---
 
@@ -118,31 +115,21 @@ Full frozen hardware contracts are documented in [`docs/contracts/interfaces.md`
 
 ---
 
-## EP1C12 Resource & Timing Report (`d3995e0`)
+## EP1C12 Resource & Timing Report (`98f91d7`, `v0.4.0`)
 
 Fitted in **Quartus II 11.0 SP1 Web Edition** for **EP1C12Q240C8**:
 
-- **Total Logic Elements:** `7,215 / 12,060` (**60%**, `4,845` LEs free)
-- **Total M4K Blocks:** `38 / 52` (**73%**, `14` M4Ks / `83,968` bits free)
+- **Total Logic Elements:** `6,834 / 12,060` (**57%**, `5,226` LEs free — `−381 LEs` net vs M2 `d3995e0`)
+- **Total M4K Blocks:** `37 / 52` (**71%**, `15` M4Ks / `88,064` bits free — `−1 M4K` vs M2)
+- **ASMI Blocks:** `1 / 1` (**100%**, `cyclone_asmiblock` gated strictly to `boot_overlay == 1`)
 - **PLLs:** `1 / 2` (**50%**)
 - **TimeQuest Static Timing (`0` unconstrained clocks):**
-  - `clk[0]` (`85.909 MHz` fabric): Setup **`+0.186 ns` WNS / `0.000 ns` TNS**
-  - `clk[1]` (`21.477 MHz` CPU): Setup **`+2.882 ns` WNS**
+  - `clk[0]` (`85.909 MHz` fabric): Setup **`+0.141 ns` WNS / `0.000 ns` TNS**
+  - `clk[1]` (`42.955 MHz` CPU): Setup **`+2.636 ns` WNS**
   - `extclk[0]` (`85.909 MHz` SDRAM): Setup **`+4.357 ns` WNS**
-  - Hold: **`+0.861 ns`** · Recovery: **`+2.535 ns`** · Removal: **`+6.611 ns`** · Min Pulse Width: **`+4.002 ns`**
+  - Hold: **`+0.837 ns`** · Recovery: **`+2.853 ns`** · Removal: **`+6.846 ns`** · Min Pulse Width: **`+4.002 ns`**
 
-| Subsystem | Logic Elements | M4K Blocks | Notes |
-| --- | ---: | ---: | --- |
-| `core_subsystem` (incl. `T80pa` = 2,448, `ula` = 323) | 3,302 | 0 | CPU, bridge, MMU, ULA, port I/O |
-| `sd_spi_reader` + `boot_sd_bridge` | 679 | 1 | Hardware SD init/read FSM + 512 B sector buffer |
-| `video_subsystem` (`video_scandoubler` + enables) | 518 | 2 | Dual line-buffer VGA scandoubler |
-| `audio_subsystem` (`ay_3_8912` = 461) | 480 | 0 | AY-3-8912 PSG + stereo DAC mixer |
-| `mem_subsystem` (`screen_mirror` = 225, `sdram_x16` = 153) | 420 | 27 | SDRAM controller, arbiter, Bank 5/7 screen mirror |
-| `tap_player` | 389 | 0 | Real-time `.TAP` pulse generator |
-| `beta_disk` | 376 | 0 | Read-only WD1793 TR-DOS Beta Disk controller |
-| `input_subsystem` (`ps2` + `keyboard`) | 353 | 0 | PS/2 Set 2 matrix + dual 2-button joysticks |
-| `boot_loader_regs` + `boot_orchestrator` + `boot_bus_adapter` | 426 | 8 | Boot overlay, DMA, atomic commit, 4 KiB `boot.hex` |
-| `gen_boot_raster.ula` + top glue | 272 | 0 | Boot menu ULA (scheduled for Phase 1 ULA reuse) |
+Full fit history across all revisions is archived in [`results/ep1c12-timing.md`](results/ep1c12-timing.md).
 
 ---
 
@@ -168,13 +155,15 @@ vendor/                 (gitignored) Local pinned upstream checkouts per docs/VE
 
 ## Quick Start: Flash & Prepare SD Card
 
-1. **Back up OCM first:** Keep your known-good OCM `.pof` (including EPBIOS) and programmer settings safe.
-2. **Flash EPCS4:** Download `ep1c12-menu-d3995e0.pof` from the [M2 release](https://github.com/3ff3x0r/3ff3x0r-cyclone1_project/releases/tag/spectrum-m2-menu-d3995e0) and program the EPCS4 via the TRHMSX **J8 Active Serial** header using Quartus Programmer.
+1. **Back up OCM first:** Keep your known-good OCM `.pof` / `.pld` (including EPBIOS) safe.
+2. **Flash EPCS4:** Download `ep1c12-menu-98f91d7.pof` (or `ep1c12-menu-98f91d7.pld` for MSX `PLDFLASH.COM` / `/APPS/FLASH.BIN`) from the [v0.4.0 pre-release](https://github.com/3ff3x0r/3ff3x0r-cyclone1_project/releases/tag/spectrum-v0.4.0-98f91d7) and program EPCS4 via the TRHMSX **J8 Active Serial** header or in-system flasher.
 3. **Prepare a FAT16 or FAT32 SD card:**
    - Copy `MENU.BIN` to the root directory (`/MENU.BIN`).
-   - Place your Spectrum ROM files in `/ROMS/` (matching the table above; see [`firmware/menu/MENU.md`](firmware/menu/MENU.md) for all auto-discovered names).
-   - Place `.TAP` (≤ 512 KiB) and `.TRD` (exact 655,360 B) files in any folder (clean 8.3 uppercase names recommended).
-4. **Boot & Test:** Connect VGA, PS/2 keyboard / joysticks, and J11 audio, then power on. See [`firmware/menu/BOOT.md`](firmware/menu/BOOT.md) if a stage-1 error lamp (`A1–A5`) appears.
+   - Copy `FLASH.BIN` and `SAVEMGR.BIN` into `/APPS/`.
+   - Place your Spectrum ROM files in `/ROMS/` (see [`firmware/menu/MENU.md`](firmware/menu/MENU.md)).
+   - Place `.SNA`, `.Z80`, `.TAP` (≤ 512 KiB), and `.TRD` (exact 655,360 B) files in any folder (clean 8.3 uppercase names recommended).
+   - Optional: pre-allocate `SAVE01.SNA`..`SAVE04.SNA` (`49,179` B for 48K or `131,103` B for 128K) in `/SAVES/` for persistent SD save states, and place `.POF`/`.PLD`/`.RPD` cores in `/CORES/` for in-system core switching.
+4. **Boot & Play:** Connect VGA, PS/2 keyboard / joysticks, and J11 audio, then power on. See [`firmware/menu/BOOT.md`](firmware/menu/BOOT.md) if a stage-1 error lamp (`A1–A5`) appears.
 
 ---
 

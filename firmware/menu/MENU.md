@@ -31,10 +31,13 @@ short names, sorted directories-first A–Z).
 - **Back / Cancel:** `Esc` (`Caps+Space`) or Joystick Fire B.
 - **File browser:** `F` cycles filter (`ALL` / `SNAP` / `TAP` / `ROM` / `TRD`); `Left`/`Right` turn pages.
 - **In guest machine:**
-  - `F9`: TAP play / pause (start `LOAD ""` in BASIC first)
+  - `F8`: NMI freeze to startup menu (press `F8` again on Home for instant direct resume, or open `Save / Load states`)
+  - `F9`: TAP play / pause (start `LOAD ""` in BASIC first; automatically drops Turbo to 3.5 MHz during playback)
   - `F10`: TAP rewind to start
-  - `F11`: Soft guest reset (preserves active ROMs and mounted media; clears one-shot snapshot boot)
-  - `F12`: Return to this menu (restores your machine, ROM, media, and settings from SDRAM `0x050000`)
+  - `F11`: Live toggle Normal (3.5 MHz) ↔ Turbo (5.37 MHz uncontended)
+  - `PgUp` / `PgDn`: Live 6-level master audio volume (`Mute / 12% / 25% / 50% / 75% / 100%`)
+  - `F12`: Soft guest reset (preserves active ROMs and mounted media; clears one-shot snapshot boot)
+  - `Ctrl+F12`: Return to this menu (restores your machine, ROM, media, and settings from SDRAM `0x050000`)
 
 ## Menu items
 
@@ -51,31 +54,36 @@ short names, sorted directories-first A–Z).
    combined (`16K`/`32K`/`48K`/`64K`) or per-slot (`16K`) ROM files.
 4. **TR-DOS:** Shortcut for Pentagon 128 + read-only Beta Disk `.TRD` (640 KiB).
    In 48 BASIC, run `RANDOMIZE USR 15616` to enter TR-DOS.
-5. **Calculator:** 16-bit integer arithmetic (`+`, `-`, `*`/`X`, `/`) with live
-   DEC / HEX / BIN display and `H` input-base toggle.
-6. **Settings and tools:** Input mapping (`Dual Sinclair`, `P1 Kemp + P2 IF2`,
-   `Keyboard only`), Joy 1/2 Button B binding, AY PSG toggle, Eject media, live
-   keyboard/joystick Input monitor, VGA color-bar pattern, J11 Speaker check,
-   Retry SD card (`F0h = 02h` remount), EPCS4 Core recovery reference, **Tape
-   sound** toggle (`On`/`Off` for classic audible loading song on J11), **CPU
-   speed** (`Normal 3.5M` / `Turbo`), **TAP speed** (`Classic 1x` / `Fast turbo`),
-   and **SD apps (`/APPS`)** modular `.BIN` app launcher.
+5. **Save / Load states:** Launches `/APPS/SAVEMGR.BIN` to manage 8 instant
+   SDRAM quick-save slots (`0x100000–0x27FFFF`, fast lookup-table CRC-16 on
+   save, instant header-checked load) and persistent SD `.SNA` saves
+   (`/SAVES/SAVE01.SNA`..`SAVE04.SNA` via raw SPI `CMD24`).
+6. **Settings and tools:** Displays Core & Menu version (`v0.4.0`), Input
+   mapping (`Dual Sinclair`, `P1 Kemp + P2 IF2`, `Keyboard only`,
+   **`P1 Custom+P2 IF2`**), **`Remap Joy 1`** (bind all 6 inputs to any of the
+   40 Spectrum keys + 4 presets: QAOP, Sinclair, Cursor, WASD), Joy 1/2 Button B
+   binding, AY PSG toggle, CPU speed (`Normal` / `Turbo`, also live via `F11`),
+   Volume preset (`100%`/`75%`/`50%`/`25%`, live via `PgUp`/`PgDn`), Eject
+   media, live keyboard/joystick Input monitor, VGA color-bar pattern, J11
+   Speaker check, Retry SD card, **SD apps (`/APPS`)** modular `.BIN` launcher
+   (incl. `/APPS/FLASH.BIN` for `.POF`/`.PLD`/`.RPD`), and Core recovery guide.
+7. **Resume game (shown when frozen via `F8`):** Restores Bank 5 screen from
+   `0x058000` and resumes the frozen guest directly in < 30 ms with zero SD
+   reads (also triggered by pressing `F8` anywhere on Home).
 
-## Building and testing `MENU.BIN`
+## Building and testing `MENU.BIN` & `/APPS/*.BIN`
 
 Requires SDCC 4.6.0 (`sdcc`, `sdasz80`) on `PATH`:
 
 ```bash
 python3 firmware/menu/build_menu.py
+python3 firmware/apps/flash/build_flash.py
+python3 firmware/apps/savemgr/build_savemgr.py
 ```
 
-The builder compiles `fat.c`, `ui.c`, `tools.c`, `stage.c`, and `menu.c`, links
-code at `0x6000` and RAM at `0xE200`, verifies zero overlap and stack headroom,
-appends trailing little-endian CRC-16/CCITT-FALSE, and writes
-`firmware/menu/MENU.BIN`.
-
-Run the end-to-end stage-1 + stage-2 Z80 test suite:
+Run the end-to-end stage-1 + stage-2 + app Z80 test suites:
 
 ```bash
 Z80_DIR=/tmp/trh-tools/z80 python3 tests/menu/app/run.py
+Z80_DIR=/tmp/trh-tools/z80 python3 firmware/apps/flash/test_flash.py
 ```
