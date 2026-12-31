@@ -111,7 +111,7 @@ module core_subsystem #(
     input  wire [7:0]  divmmc_spi_rdata
 );
     wire cpu_run = cpu_reset_n && (boot_overlay || guest_reset_n);
-    reg  cpu_on;
+    reg  cpu_on /* synthesis maxfan = 16 */;
     always @(posedge clk_sys or negedge rst_n) begin
         if (!rst_n)
             cpu_on <= 1'b0;
@@ -121,10 +121,10 @@ module core_subsystem #(
     // Local pipeline registers for quasi-static control signals from
     // boot_orchestrator / mem_subsystem to break cross-chip fanout into
     // guest_on / hold_idle / cpu_ce_p / cpu_ce_n / start_confirmed_read.
-    reg cfg_valid_r;
+    reg guest_mode_r;
     reg cpu_quiesce_r;
     reg hold_idle_cond_r;
-    wire guest_on = cpu_on && !boot_overlay && cfg_valid_r;
+    wire guest_on = cpu_on && guest_mode_r;
     wire guest_run = guest_reset_n && !boot_overlay;
     reg  [2:0] timing_id;
     reg  [2:0] paging_id_r;
@@ -135,7 +135,7 @@ module core_subsystem #(
     reg        is_tk;
     always @(posedge clk_sys or negedge rst_n) begin
         if (!rst_n) begin
-            cfg_valid_r      <= 1'b0;
+            guest_mode_r     <= 1'b0;
             cpu_quiesce_r    <= 1'b0;
             hold_idle_cond_r <= 1'b0;
             timing_id        <= OVERLAY_TIMING_ID;
@@ -146,7 +146,7 @@ module core_subsystem #(
             is_plus3         <= 1'b0;
             is_tk            <= (OVERLAY_TIMING_ID == 3'd3 || OVERLAY_TIMING_ID == 3'd4);
         end else begin
-            cfg_valid_r      <= cfg_valid;
+            guest_mode_r     <= !boot_overlay && cfg_valid;
             cpu_quiesce_r    <= cpu_quiesce;
             hold_idle_cond_r <= cpu_quiesce || (!boot_overlay && (!cfg_valid || !mem_ready));
             timing_id        <= cfg_valid && !boot_overlay ? cfg_timing_id : OVERLAY_TIMING_ID;
@@ -569,13 +569,14 @@ module core_subsystem #(
         end
     end
 
-    wire boot_read = cpu_on && boot_overlay && (strobed_read || (io_cycle && wr_n));
-    wire guest_mem_read = guest_on && mem_read;
-    wire mapped_read = guest_mem_read && guest_mapped;
-    wire live_data = mapped_read && response_available;
-    wire saved_data = read_done && (boot_read || (mapped_read && !response_available));
-    wire float_data = guest_mem_read && !guest_mapped && !is_plus3;
-    wire port_data = guest_on && !mem_read && io_cycle && wr_n;
+    // cpu_bridge only latches data_in when run (cpu_on) is high, so cpu_DI
+    // uses guest_mode_r directly without gating through high-fanout cpu_on.
+    wire di_guest_mem_read = guest_mode_r && mem_read;
+    wire di_mapped_read = di_guest_mem_read && guest_mapped;
+    wire live_data = di_mapped_read && response_available;
+    wire saved_data = read_done && (boot_overlay || (di_mapped_read && !response_available));
+    wire float_data = di_guest_mem_read && !guest_mapped && !is_plus3;
+    wire port_data = guest_mode_r && !mem_read && io_cycle && wr_n;
 
     // The read sources are mutually exclusive. An idle bus reads as FF.
     assign cpu_DI = ~(({8{live_data}} & ~cpu_mem_rdata) |
