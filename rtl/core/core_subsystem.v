@@ -118,7 +118,10 @@ module core_subsystem #(
         else
             cpu_on <= cpu_run;
     end
-    wire guest_on = cpu_on && !boot_overlay && cfg_valid;
+    // Local pipeline register for quasi-static cfg_valid from boot_orchestrator
+    // to break the cross-chip fanout into guest_on / hold_idle / cpu_bridge.
+    reg cfg_valid_r;
+    wire guest_on = cpu_on && !boot_overlay && cfg_valid_r;
     wire guest_run = guest_reset_n && !boot_overlay;
     reg  [2:0] timing_id;
     reg  [2:0] paging_id_r;
@@ -129,6 +132,7 @@ module core_subsystem #(
     reg        is_tk;
     always @(posedge clk_sys or negedge rst_n) begin
         if (!rst_n) begin
+            cfg_valid_r      <= 1'b0;
             timing_id        <= OVERLAY_TIMING_ID;
             paging_id_r      <= 3'd0;
             rom_valid_mask_r <= 4'd0;
@@ -137,6 +141,7 @@ module core_subsystem #(
             is_plus3         <= 1'b0;
             is_tk            <= (OVERLAY_TIMING_ID == 3'd3 || OVERLAY_TIMING_ID == 3'd4);
         end else begin
+            cfg_valid_r      <= cfg_valid;
             timing_id        <= cfg_valid && !boot_overlay ? cfg_timing_id : OVERLAY_TIMING_ID;
             paging_id_r      <= cfg_paging_id;
             rom_valid_mask_r <= cfg_rom_valid_mask;
@@ -442,7 +447,7 @@ module core_subsystem #(
     // phase pending and omits whole T-states from CPU time only.
     wire pos_phase = (turbo_active ? 1'b1 : ce_cpu) && !cpu_high;
     wire neg_phase = (turbo_active ? 1'b1 : (ce_ula && !ce_cpu)) && cpu_high;
-    wire hold_idle = !bus_busy && (cpu_quiesce || (!boot_overlay && (!cfg_valid || !mem_ready)));
+    wire hold_idle = !bus_busy && (cpu_quiesce || (!boot_overlay && (!cfg_valid_r || !mem_ready)));
     wire cpu_clock_run = phase_ready && !hold_idle;
     assign cpu_quiesced = cpu_quiesce && (!cpu_on || !bus_busy) &&
                           !read_pending && !cpu_mem_req_r && !phase_pending;

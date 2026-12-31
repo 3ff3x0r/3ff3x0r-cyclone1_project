@@ -152,35 +152,55 @@ module spectrum_io (
     assign divmmc_spi_we  = write_cycle;
 
     reg [4:0] selected_keys_r;
+    reg sel_asic_r, sel_fe_r, sel_kempston_r, sel_ay_read_r;
+    reg sel_disk_r, sel_uart_r, sel_ulaplus_r, sel_nextreg_r, sel_divmmc_r;
     always @(posedge clk_sys or negedge rst_n) begin
-        if (!rst_n)
+        if (!rst_n) begin
             selected_keys_r <= 5'h1f;
-        else
+            sel_asic_r      <= 1'b0;
+            sel_fe_r        <= 1'b0;
+            sel_kempston_r  <= 1'b0;
+            sel_ay_read_r   <= 1'b0;
+            sel_disk_r      <= 1'b0;
+            sel_uart_r      <= 1'b0;
+            sel_ulaplus_r   <= 1'b0;
+            sel_nextreg_r   <= 1'b0;
+            sel_divmmc_r    <= 1'b0;
+        end else begin
             selected_keys_r <= selected_keys;
+            sel_asic_r      <= is_plus3 && !paging_locked && (addr & 16'hf003) == 16'h0001;
+            sel_fe_r        <= fe_select;
+            sel_kempston_r  <= kempston && (addr[7:0] == 8'h1f);
+            sel_ay_read_r   <= ay_read;
+            sel_disk_r      <= disk_selected;
+            sel_uart_r      <= uart_selected;
+            sel_ulaplus_r   <= ulaplus_data_sel;
+            sel_nextreg_r   <= nextreg_sel_hit || nextreg_data_hit;
+            sel_divmmc_r    <= divmmc_spi_sel;
+        end
     end
 
     always @* begin
         if (is_plus3)
-            rdata = !paging_locked && (addr & 16'hf003) == 16'h0001 ?
-                    (asic_bus | 8'h01) : 8'hff;
+            rdata = sel_asic_r ? (asic_bus | 8'h01) : 8'hff;
         else
             rdata = floating_bus;
 
-        if (fe_select)
+        if (sel_fe_r)
             rdata = {!is_tk, ear_bit, !is_tk || floating_bus[5], selected_keys_r};
-        else if (kempston && addr[7:0] == 8'h1f)
+        else if (sel_kempston_r)
             rdata = {2'b00, kempston_data};
-        if (ay_read)
+        if (sel_ay_read_r)
             rdata = ay_rdata;
-        if (disk_selected)
+        if (sel_disk_r)
             rdata = disk_rdata;
-        if (uart_selected)
+        if (sel_uart_r)
             rdata = uart_rdata;
-        if (ulaplus_data_sel)
+        if (sel_ulaplus_r)
             rdata = ulaplus_rdata;
-        if (nextreg_sel_hit || nextreg_data_hit)
+        if (sel_nextreg_r)
             rdata = nextreg_rdata;
-        if (divmmc_spi_sel)
+        if (sel_divmmc_r)
             rdata = divmmc_spi_rdata;
     end
 
