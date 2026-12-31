@@ -1,5 +1,5 @@
 module boot_loader_regs #(
-    parameter [7:0]  CORE_VER_MAJ_MIN = 8'h05,
+    parameter [7:0]  CORE_VER_MAJ_MIN = 8'h06,
     parameter [7:0]  CORE_VER_PATCH   = 8'd0,
     parameter [27:0] CORE_GIT_HASH    = 28'h0000000
 ) (

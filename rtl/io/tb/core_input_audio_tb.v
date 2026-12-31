@@ -38,8 +38,10 @@ module core_input_audio_tb;
     );
     audio_subsystem audio (
         .clk_sys(clk_sys), .rst_n(rst_n), .guest_reset_n(guest_reset_n),
-        .cfg_psg_enable(cfg_psg_enable), .cfg_volume(3'd5), .ce_psg(psg_ce), .ay_req(ay_req),
-        .ay_op(ay_op), .ay_wdata(ay_wdata), .ay_rdata(ay_rdata), .beeper_bit(beeper_bit),
+        .cfg_psg_enable(cfg_psg_enable), .cfg_turbosound_en(1'b1),
+        .cfg_dac_en(1'b1), .cfg_ay_acb(1'b0), .cfg_volume(3'd5), .ce_psg(psg_ce), .ay_req(ay_req),
+        .ay_op(ay_op), .ay_wdata(ay_wdata), .ay_rdata(ay_rdata),
+        .dac_we(1'b0), .dac_wdata(8'd0), .beeper_bit(beeper_bit),
         .mic_bit(mic_bit), .mic_record(mic_record), .mic_out(mic_out),
         .ear_idle_bit(1'b1), .tap_ear_valid(tap_ear_valid), .tap_ear_bit(1'b0),
         .ear_bit(ear_bit), .audio_l(audio_l), .audio_r(audio_r), .ay_dbg_sel()
@@ -76,7 +78,8 @@ module core_input_audio_tb;
         .snap_im(), .snap_ay_sel(), .snap_psg_en(),
         .disk_req(), .disk_we(), .disk_reg(),
         .disk_wdata(), .disk_rdata(8'hff), .disk_motor(),
-        .uart_req(), .uart_we(), .uart_reg(), .uart_wdata(), .uart_rdata(8'hff)
+        .uart_req(), .uart_we(), .uart_reg(), .uart_wdata(), .uart_rdata(8'hff),
+        .cfg_turbosound_en(), .cfg_dac_en(), .cfg_ay_acb(), .dac_we(), .dac_wdata()
     );
 
     reg [7:0] rom [0:127];

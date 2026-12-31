@@ -4,7 +4,7 @@ module spectrum_top #(
     parameter [14:0] ROM_SLOT_BYTES = 15'd16384,
     parameter USE_INTERNAL_LOADER_REGS = 1'b0,
     parameter [0:0] EPCS_SIM_MODEL = 1'b0,
-    parameter [7:0]  CORE_VER_MAJ_MIN = 8'h05,
+    parameter [7:0]  CORE_VER_MAJ_MIN = 8'h06,
     parameter [7:0]  CORE_VER_PATCH   = 8'd0,
     parameter [27:0] CORE_GIT_HASH    = 28'h0000000
 ) (
@@ -382,6 +382,8 @@ module spectrum_top #(
     wire        ay_req;
     wire [1:0]  ay_op;
     wire [7:0]  ay_wdata, ay_rdata;
+    wire        cfg_turbosound_en, cfg_dac_en, cfg_ay_acb, dac_we;
+    wire [7:0]  dac_wdata;
 
     wire        disk_req, disk_we, disk_motor;
     wire [2:0]  disk_reg;
@@ -611,7 +613,9 @@ module spectrum_top #(
         .disk_wdata(disk_wdata), .disk_rdata(beta_enabled ? disk_rdata : 8'hff),
         .disk_motor(disk_motor),
         .uart_req(core_uart_req), .uart_we(core_uart_we), .uart_reg(core_uart_reg),
-        .uart_wdata(core_uart_wdata), .uart_rdata(uart_rdata)
+        .uart_wdata(core_uart_wdata), .uart_rdata(uart_rdata),
+        .cfg_turbosound_en(cfg_turbosound_en), .cfg_dac_en(cfg_dac_en),
+        .cfg_ay_acb(cfg_ay_acb), .dac_we(dac_we), .dac_wdata(dac_wdata)
     );
 
     esp_uart uart (
@@ -684,9 +688,11 @@ module spectrum_top #(
     audio_subsystem audio (
         .clk_sys(clk_sys), .rst_n(rst_n),
         .guest_reset_n(guest_reset_n), .cfg_psg_enable(cfg_psg_enable),
-        .cfg_volume(master_vol),
+        .cfg_turbosound_en(cfg_turbosound_en), .cfg_dac_en(cfg_dac_en),
+        .cfg_ay_acb(cfg_ay_acb), .cfg_volume(master_vol),
         .ce_psg(psg_ce), .ay_req(ay_req), .ay_op(ay_op),
         .ay_wdata(ay_wdata), .ay_rdata(ay_rdata),
+        .dac_we(dac_we), .dac_wdata(dac_wdata),
         .beeper_bit(beeper_bit), .mic_bit(mic_bit),
         .mic_record(1'b0), .mic_out(mic_out),
         .ear_idle_bit(1'b1), .tap_ear_valid(tap_ear_valid), .tap_ear_bit(tap_ear_bit),

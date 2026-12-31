@@ -17,8 +17,10 @@ module audio_subsystem_tb;
 
     audio_subsystem dut (
         .clk_sys(clk_sys), .rst_n(rst_n), .guest_reset_n(guest_reset_n),
-        .cfg_psg_enable(cfg_psg_enable), .cfg_volume(cfg_volume), .ce_psg(ce_psg),
+        .cfg_psg_enable(cfg_psg_enable), .cfg_turbosound_en(1'b1),
+        .cfg_dac_en(1'b1), .cfg_ay_acb(1'b0), .cfg_volume(cfg_volume), .ce_psg(ce_psg),
         .ay_req(ay_req), .ay_op(ay_op), .ay_wdata(ay_wdata), .ay_rdata(ay_rdata),
+        .dac_we(1'b0), .dac_wdata(8'd0),
         .beeper_bit(beeper_bit), .mic_bit(mic_bit), .mic_record(mic_record), .mic_out(mic_out),
         .ear_idle_bit(ear_idle_bit), .tap_ear_valid(tap_ear_valid), .tap_ear_bit(tap_ear_bit),
         .ear_bit(ear_bit), .audio_l(audio_l), .audio_r(audio_r), .ay_dbg_sel()

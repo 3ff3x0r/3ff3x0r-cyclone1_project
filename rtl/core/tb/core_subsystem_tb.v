@@ -104,7 +104,8 @@ module core_subsystem_tb;
         .snap_im(), .snap_ay_sel(), .snap_psg_en(),
         .disk_req(disk_req), .disk_we(disk_we), .disk_reg(disk_reg), .disk_wdata(disk_wdata),
         .disk_rdata(8'h73), .disk_motor(disk_motor),
-        .uart_req(), .uart_we(), .uart_reg(), .uart_wdata(), .uart_rdata(8'hff)
+        .uart_req(), .uart_we(), .uart_reg(), .uart_wdata(), .uart_rdata(8'hff),
+        .cfg_turbosound_en(), .cfg_dac_en(), .cfg_ay_acb(), .dac_we(), .dac_wdata()
     );
 
     integer accepted_phases = 0, delivered_phases = 0, delivered_resets = 0;

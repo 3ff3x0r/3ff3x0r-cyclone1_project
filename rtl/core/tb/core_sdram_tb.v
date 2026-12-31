@@ -86,7 +86,8 @@ module core_sdram_tb;
         .snap_7ffd(), .snap_1ffd(), .snap_border(), .snap_beeper(), .snap_mic(),
         .snap_im(), .snap_ay_sel(), .snap_psg_en(),
         .disk_req(), .disk_we(), .disk_reg(), .disk_wdata(), .disk_rdata(8'hff), .disk_motor(),
-        .uart_req(), .uart_we(), .uart_reg(), .uart_wdata(), .uart_rdata(8'hff)
+        .uart_req(), .uart_we(), .uart_reg(), .uart_wdata(), .uart_rdata(8'hff),
+        .cfg_turbosound_en(), .cfg_dac_en(), .cfg_ay_acb(), .dac_we(), .dac_wdata()
     );
     mem_subsystem #(.ROW_BITS(11), .COL_BITS(8), .POWERUP_CYCLES(16)) memory (
         .clk_sys(clk_sys), .rst_n(rst_n), .mem_ready(mem_ready), .mem_idle(mem_idle),

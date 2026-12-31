@@ -40,6 +40,10 @@ module spectrum_io (
     output wire        ulaplus_reg_we,
     output wire        ulaplus_data_we,
     input  wire [7:0]  ulaplus_rdata,
+    output wire        nextreg_sel_we,
+    output wire        nextreg_data_we,
+    input  wire [7:0]  nextreg_rdata,
+    output wire        dac_we,
     output reg  [7:0]  rdata
 );
     wire fe_select = !addr[0];
@@ -125,6 +129,15 @@ module spectrum_io (
     assign ulaplus_reg_we  = write_done && ulaplus_reg_sel;
     assign ulaplus_data_we = write_done && ulaplus_data_sel;
 
+    // ZX Spectrum NextREG ports: 243Bh (select R/W), 253Bh (data R/W)
+    wire nextreg_sel_hit  = (addr == 16'h243b);
+    wire nextreg_data_hit = (addr == 16'h253b);
+    assign nextreg_sel_we  = write_done && nextreg_sel_hit;
+    assign nextreg_data_we = write_done && nextreg_data_hit;
+
+    // SpecDrum (DFh) / Covox (FBh) 8-bit DAC write strobe
+    assign dac_we = write_done && (addr[7:0] == 8'hdf || addr[7:0] == 8'hfb);
+
     always @* begin
         if (is_plus3)
             rdata = !paging_locked && (addr & 16'hf003) == 16'h0001 ?
@@ -144,6 +157,8 @@ module spectrum_io (
             rdata = uart_rdata;
         if (ulaplus_data_sel)
             rdata = ulaplus_rdata;
+        if (nextreg_sel_hit || nextreg_data_hit)
+            rdata = nextreg_rdata;
     end
 
     always @(posedge clk_sys or negedge rst_n) begin

@@ -94,7 +94,13 @@ module core_subsystem #(
     output wire        uart_we,
     output wire [1:0]  uart_reg,
     output wire [7:0]  uart_wdata,
-    input  wire [7:0]  uart_rdata
+    input  wire [7:0]  uart_rdata,
+
+    output wire        cfg_turbosound_en,
+    output wire        cfg_dac_en,
+    output wire        cfg_ay_acb,
+    output reg         dac_we,
+    output reg  [7:0]  dac_wdata
 );
     wire cpu_run = cpu_reset_n && (boot_overlay || guest_reset_n);
     reg  cpu_on;
@@ -201,6 +207,8 @@ module core_subsystem #(
     reg [7:0] read_data;
     reg snap_overlay;
     reg turbo_active;
+    reg nextreg_turbo_ovr;
+    reg nextreg_turbo_val;
     reg nmi_armed;
     reg nmi_push_seen;
     reg nmi_overlay;
@@ -271,7 +279,8 @@ module core_subsystem #(
             end
 
             turbo_active <= (cpu_on && boot_overlay) ||
-                            (guest_on && !snap_overlay && !nmi_overlay && cfg_turbo && !tap_playing);
+                            (guest_on && !snap_overlay && !nmi_overlay &&
+                             (nextreg_turbo_ovr ? nextreg_turbo_val : cfg_turbo) && !tap_playing);
         end
     end
 
@@ -494,9 +503,14 @@ module core_subsystem #(
 
     // ULAplus 64x8 palette RAM (1 M4K) + mode/register control
     wire        ulaplus_reg_we, ulaplus_data_we;
+    wire        nextreg_sel_we, nextreg_data_we, decoded_dac_we;
     wire [5:0]  ula_pal_idx;
     reg  [7:0]  ulaplus_reg;
     reg         ulaplus_en;
+    reg  [7:0]  nextreg_sel;
+    reg         nextreg_turbosound_en;
+    reg         nextreg_dac_en;
+    reg         nextreg_ay_acb;
     (* ramstyle = "M4K, no_rw_check" *) reg [7:0] ulaplus_pal [0:63];
     reg  [7:0]  ulaplus_ram_q;
     reg  [7:0]  ulaplus_cpu_q;
@@ -510,31 +524,87 @@ module core_subsystem #(
                                8'hff;
     assign ula_pal_en  = ulaplus_active;
     assign ula_pal_rgb = ulaplus_ram_q;
+    assign cfg_turbosound_en = nextreg_turbosound_en;
+    assign cfg_dac_en        = nextreg_dac_en;
+    assign cfg_ay_acb        = nextreg_ay_acb;
+
+    wire eff_turbo_cfg = nextreg_turbo_ovr ? nextreg_turbo_val : cfg_turbo;
+    reg [7:0] nextreg_rdata;
+    always @* begin
+        if (addr == 16'h243b) begin
+            nextreg_rdata = nextreg_sel;
+        end else begin
+            case (nextreg_sel)
+                8'h00:   nextreg_rdata = 8'h0a; // Machine ID: ZX Spectrum Next-Lite
+                8'h01:   nextreg_rdata = 8'h30; // Core Version: 3.0 (Z80N/NextREG/ULAplus)
+                8'h03:   nextreg_rdata = {5'd0, cfg_timing_id};
+                8'h05:   nextreg_rdata = {5'd0, (cfg_timing_id == 3'd4), 2'b00};
+                8'h06:   nextreg_rdata = 8'h81; // F8/hotkey + AY mode
+                8'h07:   nextreg_rdata = {2'b00, eff_turbo_cfg, 1'b0, 2'b00, eff_turbo_cfg, 1'b0};
+                8'h08:   nextreg_rdata = {2'b00, nextreg_ay_acb, 1'b0, nextreg_dac_en, 1'b0, nextreg_turbosound_en, 1'b0};
+                8'h0e:   nextreg_rdata = 8'h06; // Core Sub-version: v0.6.0
+                8'h43:   nextreg_rdata = {7'd0, ulaplus_en};
+                default: nextreg_rdata = 8'h00;
+            endcase
+        end
+    end
 
     always @(posedge clk_sys) begin
         if (ulaplus_pal_we)
             ulaplus_pal[ulaplus_reg[5:0]] <= cpu_DO;
         ulaplus_ram_q <= ulaplus_pal[ulaplus_rd_addr];
+        dac_wdata     <= cpu_DO;
     end
 
     always @(posedge clk_sys or negedge rst_n) begin
         if (!rst_n) begin
-            ulaplus_reg        <= 8'd0;
-            ulaplus_en         <= 1'b0;
-            ulaplus_cpu_q      <= 8'd0;
-            ulaplus_rd_was_ula <= 1'b0;
+            ulaplus_reg           <= 8'd0;
+            ulaplus_en            <= 1'b0;
+            ulaplus_cpu_q         <= 8'd0;
+            ulaplus_rd_was_ula    <= 1'b0;
+            nextreg_sel           <= 8'd0;
+            nextreg_turbo_ovr     <= 1'b0;
+            nextreg_turbo_val     <= 1'b0;
+            nextreg_turbosound_en <= 1'b1;
+            nextreg_dac_en        <= 1'b1;
+            nextreg_ay_acb        <= 1'b0;
+            dac_we                <= 1'b0;
         end else begin
             ulaplus_rd_was_ula <= ula_px_ce;
             if (!ulaplus_rd_was_ula)
                 ulaplus_cpu_q <= ulaplus_ram_q;
+            dac_we <= guest_run && decoded_dac_we;
             if (!guest_run) begin
-                ulaplus_reg <= 8'd0;
-                ulaplus_en  <= 1'b0;
+                ulaplus_reg           <= 8'd0;
+                ulaplus_en            <= 1'b0;
+                nextreg_sel           <= 8'd0;
+                nextreg_turbo_ovr     <= 1'b0;
+                nextreg_turbo_val     <= 1'b0;
+                nextreg_turbosound_en <= 1'b1;
+                nextreg_dac_en        <= 1'b1;
+                nextreg_ay_acb        <= 1'b0;
             end else begin
                 if (ulaplus_reg_we)
                     ulaplus_reg <= cpu_DO;
                 if (ulaplus_data_we && (ulaplus_reg[7:6] == 2'b01))
                     ulaplus_en <= cpu_DO[0];
+                if (nextreg_sel_we)
+                    nextreg_sel <= cpu_DO;
+                if (nextreg_data_we) begin
+                    case (nextreg_sel)
+                        8'h07: begin
+                            nextreg_turbo_ovr <= 1'b1;
+                            nextreg_turbo_val <= (cpu_DO[1:0] != 2'b00);
+                        end
+                        8'h08: begin
+                            nextreg_turbosound_en <= cpu_DO[1];
+                            nextreg_dac_en        <= cpu_DO[3];
+                            nextreg_ay_acb        <= cpu_DO[5];
+                        end
+                        8'h43: ulaplus_en <= cpu_DO[0];
+                        default: ;
+                    endcase
+                end
             end
         end
     end
@@ -606,6 +676,9 @@ module core_subsystem #(
         .uart_req(decoded_uart_req), .uart_we(decoded_uart_we), .uart_reg(uart_reg), .uart_rdata(uart_rdata),
         .ulaplus_reg_we(ulaplus_reg_we), .ulaplus_data_we(ulaplus_data_we),
         .ulaplus_rdata(ulaplus_rdata),
+        .nextreg_sel_we(nextreg_sel_we), .nextreg_data_we(nextreg_data_we),
+        .nextreg_rdata(nextreg_rdata),
+        .dac_we(decoded_dac_we),
         .rdata(io_rdata)
     );
 endmodule

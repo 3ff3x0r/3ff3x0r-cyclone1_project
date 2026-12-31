@@ -295,6 +295,15 @@ architecture rtl of T80 is
 	signal NoRead_int           : std_logic;
 	signal Write_int            : std_logic;
 
+	-- Lean Z80N extended ED-prefix opcodes (14 single-M-cycle opcodes, 0 M4Ks)
+	signal z80n_exec            : std_logic;
+	signal z80n_bc              : std_logic_vector(15 downto 0);
+	signal z80n_de              : std_logic_vector(15 downto 0);
+	signal z80n_hl              : std_logic_vector(15 downto 0);
+	signal z80n_reg_we          : std_logic;
+	signal z80n_reg_sel         : std_logic_vector(1 downto 0);
+	signal z80n_reg_val         : std_logic_vector(15 downto 0);
+
 begin
 
 	REG <= IntE_FF2 & IntE_FF1 & IStatus & DOR & std_logic_vector(PC) & std_logic_vector(SP) & std_logic_vector(R) & I & Fp & Ap & F & ACC when Alternate = '0'
@@ -754,6 +763,21 @@ begin
 							R <= unsigned(ACC);
 						end case;
 					end if;
+
+					-- Z80N accumulator opcodes (ED 23 SWAPNIB, ED 24 MIRROR, ED 95 SETAE)
+					if ISet = "10" and MCycle = "001" then
+						case IR is
+						when x"23" =>
+							ACC <= ACC(3 downto 0) & ACC(7 downto 4);
+						when x"24" =>
+							ACC <= ACC(0) & ACC(1) & ACC(2) & ACC(3) &
+								   ACC(4) & ACC(5) & ACC(6) & ACC(7);
+						when x"95" =>
+							ACC <= std_logic_vector(shift_right(to_unsigned(128, 8),
+								   to_integer(unsigned(z80n_de(2 downto 0)))));
+						when others =>
+						end case;
+					end if;
 				end if;
 
 				if (I_DJNZ = '0' and Save_ALU_r = '1') or ALU_Op_r = "1001" then
@@ -896,7 +920,106 @@ begin
 		end if;
 	end process;
 
+	z80n_exec <= '1' when ISet = "10" and MCycle = "001" and TState = "011" else '0';
+	z80n_bc   <= DOR(15 downto 0)  when Alternate = '0' else DOR(79 downto 64);
+	z80n_de   <= DOR(31 downto 16) when Alternate = '0' else DOR(95 downto 80);
+	z80n_hl   <= DOR(47 downto 32) when Alternate = '0' else DOR(111 downto 96);
+
+	process (z80n_exec, IR, z80n_bc, z80n_de, z80n_hl, ACC)
+		variable sh4   : integer range 0 to 15;
+		variable sh_ge : std_logic;
+		variable h_v   : unsigned(7 downto 0);
+		variable l_v   : unsigned(7 downto 0);
+	begin
+		z80n_reg_we  <= '0';
+		z80n_reg_sel <= "00";
+		z80n_reg_val <= (others => '0');
+		sh4   := to_integer(unsigned(z80n_bc(11 downto 8)));
+		sh_ge := z80n_bc(12);
+		h_v   := unsigned(z80n_hl(15 downto 8));
+		l_v   := unsigned(z80n_hl(7 downto 0));
+		if z80n_exec = '1' then
+			case IR is
+			when x"28" => -- BSLA DE, B
+				z80n_reg_we  <= '1';
+				z80n_reg_sel <= "01";
+				if sh_ge = '1' then
+					z80n_reg_val <= (others => '0');
+				else
+					z80n_reg_val <= std_logic_vector(shift_left(unsigned(z80n_de), sh4));
+				end if;
+			when x"29" => -- BSRA DE, B
+				z80n_reg_we  <= '1';
+				z80n_reg_sel <= "01";
+				if sh_ge = '1' then
+					z80n_reg_val <= (others => z80n_de(15));
+				else
+					z80n_reg_val <= std_logic_vector(shift_right(signed(z80n_de), sh4));
+				end if;
+			when x"2A" => -- BSRL DE, B
+				z80n_reg_we  <= '1';
+				z80n_reg_sel <= "01";
+				if sh_ge = '1' then
+					z80n_reg_val <= (others => '0');
+				else
+					z80n_reg_val <= std_logic_vector(shift_right(unsigned(z80n_de), sh4));
+				end if;
+			when x"2B" => -- BSRF DE, B
+				z80n_reg_we  <= '1';
+				z80n_reg_sel <= "01";
+				if sh_ge = '1' then
+					z80n_reg_val <= (others => '1');
+				else
+					z80n_reg_val <= not std_logic_vector(shift_right(unsigned(not z80n_de), sh4));
+				end if;
+			when x"2C" => -- BRLC DE, B
+				z80n_reg_we  <= '1';
+				z80n_reg_sel <= "01";
+				z80n_reg_val <= std_logic_vector(rotate_left(unsigned(z80n_de), sh4));
+			when x"30" => -- MUL D, E
+				z80n_reg_we  <= '1';
+				z80n_reg_sel <= "01";
+				z80n_reg_val <= std_logic_vector(unsigned(z80n_de(15 downto 8)) * unsigned(z80n_de(7 downto 0)));
+			when x"31" => -- ADD HL, A
+				z80n_reg_we  <= '1';
+				z80n_reg_sel <= "10";
+				z80n_reg_val <= std_logic_vector(unsigned(z80n_hl) + unsigned("00000000" & ACC));
+			when x"32" => -- ADD DE, A
+				z80n_reg_we  <= '1';
+				z80n_reg_sel <= "01";
+				z80n_reg_val <= std_logic_vector(unsigned(z80n_de) + unsigned("00000000" & ACC));
+			when x"33" => -- ADD BC, A
+				z80n_reg_we  <= '1';
+				z80n_reg_sel <= "00";
+				z80n_reg_val <= std_logic_vector(unsigned(z80n_bc) + unsigned("00000000" & ACC));
+			when x"93" => -- PIXELDN
+				z80n_reg_we  <= '1';
+				z80n_reg_sel <= "10";
+				if h_v(2 downto 0) /= "111" then
+					h_v(2 downto 0) := h_v(2 downto 0) + 1;
+				else
+					h_v(2 downto 0) := "000";
+					if l_v(7 downto 5) /= "111" then
+						l_v(7 downto 5) := l_v(7 downto 5) + 1;
+					else
+						l_v(7 downto 5) := "000";
+						h_v(7 downto 3) := h_v(7 downto 3) + 1;
+					end if;
+				end if;
+				z80n_reg_val <= std_logic_vector(h_v) & std_logic_vector(l_v);
+			when x"94" => -- PIXELAD
+				z80n_reg_we  <= '1';
+				z80n_reg_sel <= "10";
+				z80n_reg_val <= "010" & z80n_de(15 downto 14) & z80n_de(10 downto 8) &
+								z80n_de(13 downto 11) & z80n_de(7 downto 3);
+			when others =>
+			end case;
+		end if;
+	end process;
+
 	RegAddrA <=
+			-- Z80N 16-bit register-pair write
+			Alternate & z80n_reg_sel when z80n_reg_we = '1' else
 			-- 16 bit increment/decrement
 			Alternate & IncDec_16(1 downto 0) when (TState = 2 or
 				(TState = 3 and MCycle = "001" and IncDec_16(2) = '1')) and XY_State = "00" else
@@ -918,10 +1041,14 @@ begin
 			signed(RegBusA) + 1;
 
 	process (Save_ALU_r, Auto_Wait_t1, ALU_OP_r, Read_To_Reg_r,
-			ExchangeDH, IncDec_16, MCycle, TState, Wait_n)
+			ExchangeDH, IncDec_16, MCycle, TState, Wait_n, z80n_reg_we)
 	begin
 		RegWEH <= '0';
 		RegWEL <= '0';
+		if z80n_reg_we = '1' then
+			RegWEH <= '1';
+			RegWEL <= '1';
+		end if;
 		if (TState = 1 and Save_ALU_r = '0' and Auto_Wait_t1 = '0') or
 			(Save_ALU_r = '1' and ALU_OP_r /= "0111") then
 			case Read_To_Reg_r is
@@ -948,10 +1075,15 @@ begin
 	end process;
 
 	process (Save_Mux, RegBusB, RegBusA_r, ID16,
-			ExchangeDH, IncDec_16, MCycle, TState, Wait_n)
+			ExchangeDH, IncDec_16, MCycle, TState, Wait_n, z80n_reg_we, z80n_reg_val)
 	begin
 		RegDIH <= Save_Mux;
 		RegDIL <= Save_Mux;
+
+		if z80n_reg_we = '1' then
+			RegDIH <= z80n_reg_val(15 downto 8);
+			RegDIL <= z80n_reg_val(7 downto 0);
+		end if;
 
 		if ExchangeDH = '1' and TState = 3 then
 			RegDIH <= RegBusB(15 downto 8);
