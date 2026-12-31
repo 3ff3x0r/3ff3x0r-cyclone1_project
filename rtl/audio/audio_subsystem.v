@@ -82,16 +82,16 @@ module audio_subsystem (
     // Pipeline the dual-AY stereo sum before mixing with beeper/tape/DAC
     // so the 85.9 MHz audio path stays well inside a single clock period.
     reg [5:0] ay_mix_l_r, ay_mix_r_r;
+    reg       beeper_bit_r, tape_mon_r;
 
-    wire tape_mon = tap_ear_valid && tap_ear_bit;
     wire [4:0] dac_contrib = (dac_active && cfg_dac_en) ? dac_sample[7:3] : 5'd0;
     wire [7:0] mix_l = {2'b00, ay_mix_l_r} +
-                       (beeper_bit ? 8'd32 : 8'd0) +
-                       (tape_mon   ? 8'd16 : 8'd0) +
+                       (beeper_bit_r ? 8'd32 : 8'd0) +
+                       (tape_mon_r   ? 8'd16 : 8'd0) +
                        {3'd0, dac_contrib};
     wire [7:0] mix_r = {2'b00, ay_mix_r_r} +
-                       (beeper_bit ? 8'd32 : 8'd0) +
-                       (tape_mon   ? 8'd16 : 8'd0) +
+                       (beeper_bit_r ? 8'd32 : 8'd0) +
+                       (tape_mon_r   ? 8'd16 : 8'd0) +
                        {3'd0, dac_contrib};
 
     function [5:0] scale_vol;
@@ -117,24 +117,28 @@ module audio_subsystem (
             ay_rdata    <= 8'hff;
             dac_active  <= 1'b0;
             dac_sample  <= 8'd0;
-            ay_mix_l_r  <= 6'd0;
-            ay_mix_r_r  <= 6'd0;
-            sat_l_r     <= 6'd0;
-            sat_r_r     <= 6'd0;
-            audio_l     <= 6'd0;
-            audio_r     <= 6'd0;
+            ay_mix_l_r   <= 6'd0;
+            ay_mix_r_r   <= 6'd0;
+            beeper_bit_r <= 1'b0;
+            tape_mon_r   <= 1'b0;
+            sat_l_r      <= 6'd0;
+            sat_r_r      <= 6'd0;
+            audio_l      <= 6'd0;
+            audio_r      <= 6'd0;
         end else if (!guest_reset_n) begin
-            ce_psg_r    <= 1'b0;
-            ay_chip_sel <= 1'b0;
-            ay_rdata    <= 8'hff;
-            dac_active  <= 1'b0;
-            dac_sample  <= 8'd0;
-            ay_mix_l_r  <= 6'd0;
-            ay_mix_r_r  <= 6'd0;
-            sat_l_r     <= 6'd0;
-            sat_r_r     <= 6'd0;
-            audio_l     <= 6'd0;
-            audio_r     <= 6'd0;
+            ce_psg_r     <= 1'b0;
+            ay_chip_sel  <= 1'b0;
+            ay_rdata     <= 8'hff;
+            dac_active   <= 1'b0;
+            dac_sample   <= 8'd0;
+            ay_mix_l_r   <= 6'd0;
+            ay_mix_r_r   <= 6'd0;
+            beeper_bit_r <= 1'b0;
+            tape_mon_r   <= 1'b0;
+            sat_l_r      <= 6'd0;
+            sat_r_r      <= 6'd0;
+            audio_l      <= 6'd0;
+            audio_r      <= 6'd0;
         end else begin
             ce_psg_r <= ce_psg;
             ay_rdata <= ay_rdata_mux;
@@ -144,8 +148,10 @@ module audio_subsystem (
                 dac_active <= 1'b1;
                 dac_sample <= dac_wdata;
             end
-            ay_mix_l_r <= ay_sum_l[9:4];
-            ay_mix_r_r <= ay_sum_r[9:4];
+            ay_mix_l_r   <= ay_sum_l[9:4];
+            ay_mix_r_r   <= ay_sum_r[9:4];
+            beeper_bit_r <= beeper_bit;
+            tape_mon_r   <= tap_ear_valid && tap_ear_bit;
             sat_l_r <= (|mix_l[7:6]) ? 6'd63 : mix_l[5:0];
             sat_r_r <= (|mix_r[7:6]) ? 6'd63 : mix_r[5:0];
             audio_l <= mic_record ? {6{mic_bit}} : scale_vol(sat_l_r, cfg_volume);
