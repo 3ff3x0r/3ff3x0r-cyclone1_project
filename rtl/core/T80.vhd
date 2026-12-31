@@ -926,56 +926,89 @@ begin
 	z80n_hl   <= DOR(47 downto 32) when Alternate = '0' else DOR(111 downto 96);
 
 	process (z80n_exec, IR, z80n_bc, z80n_de, z80n_hl, ACC)
-		variable sh4   : integer range 0 to 15;
-		variable sh_ge : std_logic;
-		variable h_v   : unsigned(7 downto 0);
-		variable l_v   : unsigned(7 downto 0);
+		variable sh4      : std_logic_vector(3 downto 0);
+		variable sh_ge    : std_logic;
+		variable is_left  : std_logic;
+		variable is_rot   : std_logic;
+		variable fill_bit : std_logic;
+		variable s_in     : std_logic_vector(15 downto 0);
+		variable s0, s1, s2, s3 : std_logic_vector(15 downto 0);
+		variable s_out    : std_logic_vector(15 downto 0);
+		variable h_v      : unsigned(7 downto 0);
+		variable l_v      : unsigned(7 downto 0);
 	begin
 		z80n_reg_we  <= '0';
 		z80n_reg_sel <= "00";
 		z80n_reg_val <= (others => '0');
-		sh4   := to_integer(unsigned(z80n_bc(11 downto 8)));
+		sh4   := z80n_bc(11 downto 8);
 		sh_ge := z80n_bc(12);
 		h_v   := unsigned(z80n_hl(15 downto 8));
 		l_v   := unsigned(z80n_hl(7 downto 0));
+
+		-- Single shared 4-stage 16-bit barrel shifter for all 5 Z80N shift/rotate ops
+		-- (BSLA=28, BSRA=29, BSRL=2A, BSRF=2B, BRLC=2C) -> saves ~300 LEs on EP1C12!
+		if IR = x"28" or IR = x"2C" then is_left := '1'; else is_left := '0'; end if;
+		if IR = x"2C" then is_rot := '1'; else is_rot := '0'; end if;
+		if IR = x"29" then
+			fill_bit := z80n_de(15);
+		elsif IR = x"2B" then
+			fill_bit := '1';
+		else
+			fill_bit := '0';
+		end if;
+		if is_left = '1' then
+			for i in 0 to 15 loop
+				s_in(i) := z80n_de(15 - i);
+			end loop;
+		else
+			s_in := z80n_de;
+		end if;
+		if sh4(0) = '1' then
+			if is_rot = '1' then s0 := s_in(0) & s_in(15 downto 1);
+			else                 s0 := fill_bit & s_in(15 downto 1);
+			end if;
+		else
+			s0 := s_in;
+		end if;
+		if sh4(1) = '1' then
+			if is_rot = '1' then s1 := s0(1 downto 0) & s0(15 downto 2);
+			else                 s1 := fill_bit & fill_bit & s0(15 downto 2);
+			end if;
+		else
+			s1 := s0;
+		end if;
+		if sh4(2) = '1' then
+			if is_rot = '1' then s2 := s1(3 downto 0) & s1(15 downto 4);
+			else                 s2 := (3 downto 0 => fill_bit) & s1(15 downto 4);
+			end if;
+		else
+			s2 := s1;
+		end if;
+		if sh4(3) = '1' then
+			if is_rot = '1' then s3 := s2(7 downto 0) & s2(15 downto 8);
+			else                 s3 := (7 downto 0 => fill_bit) & s2(15 downto 8);
+			end if;
+		else
+			s3 := s2;
+		end if;
+		if is_left = '1' then
+			for i in 0 to 15 loop
+				s_out(i) := s3(15 - i);
+			end loop;
+		else
+			s_out := s3;
+		end if;
+
 		if z80n_exec = '1' then
 			case IR is
-			when x"28" => -- BSLA DE, B
+			when x"28" | x"29" | x"2A" | x"2B" | x"2C" =>
 				z80n_reg_we  <= '1';
 				z80n_reg_sel <= "01";
-				if sh_ge = '1' then
-					z80n_reg_val <= (others => '0');
+				if sh_ge = '1' and is_rot = '0' then
+					z80n_reg_val <= (others => fill_bit);
 				else
-					z80n_reg_val <= std_logic_vector(shift_left(unsigned(z80n_de), sh4));
+					z80n_reg_val <= s_out;
 				end if;
-			when x"29" => -- BSRA DE, B
-				z80n_reg_we  <= '1';
-				z80n_reg_sel <= "01";
-				if sh_ge = '1' then
-					z80n_reg_val <= (others => z80n_de(15));
-				else
-					z80n_reg_val <= std_logic_vector(shift_right(signed(z80n_de), sh4));
-				end if;
-			when x"2A" => -- BSRL DE, B
-				z80n_reg_we  <= '1';
-				z80n_reg_sel <= "01";
-				if sh_ge = '1' then
-					z80n_reg_val <= (others => '0');
-				else
-					z80n_reg_val <= std_logic_vector(shift_right(unsigned(z80n_de), sh4));
-				end if;
-			when x"2B" => -- BSRF DE, B
-				z80n_reg_we  <= '1';
-				z80n_reg_sel <= "01";
-				if sh_ge = '1' then
-					z80n_reg_val <= (others => '1');
-				else
-					z80n_reg_val <= not std_logic_vector(shift_right(unsigned(not z80n_de), sh4));
-				end if;
-			when x"2C" => -- BRLC DE, B
-				z80n_reg_we  <= '1';
-				z80n_reg_sel <= "01";
-				z80n_reg_val <= std_logic_vector(rotate_left(unsigned(z80n_de), sh4));
 			when x"30" => -- MUL D, E
 				z80n_reg_we  <= '1';
 				z80n_reg_sel <= "01";

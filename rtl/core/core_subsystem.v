@@ -529,22 +529,23 @@ module core_subsystem #(
     assign cfg_ay_acb        = nextreg_ay_acb;
 
     wire eff_turbo_cfg = nextreg_turbo_ovr ? nextreg_turbo_val : cfg_turbo;
+    reg [7:0] nextreg_rdata_c;
     reg [7:0] nextreg_rdata;
     always @* begin
         if (addr == 16'h243b) begin
-            nextreg_rdata = nextreg_sel;
+            nextreg_rdata_c = nextreg_sel;
         end else begin
             case (nextreg_sel)
-                8'h00:   nextreg_rdata = 8'h0a; // Machine ID: ZX Spectrum Next-Lite
-                8'h01:   nextreg_rdata = 8'h30; // Core Version: 3.0 (Z80N/NextREG/ULAplus)
-                8'h03:   nextreg_rdata = {5'd0, cfg_timing_id};
-                8'h05:   nextreg_rdata = {5'd0, (cfg_timing_id == 3'd4), 2'b00};
-                8'h06:   nextreg_rdata = 8'h81; // F8/hotkey + AY mode
-                8'h07:   nextreg_rdata = {2'b00, eff_turbo_cfg, 1'b0, 2'b00, eff_turbo_cfg, 1'b0};
-                8'h08:   nextreg_rdata = {2'b00, nextreg_ay_acb, 1'b0, nextreg_dac_en, 1'b0, nextreg_turbosound_en, 1'b0};
-                8'h0e:   nextreg_rdata = 8'h06; // Core Sub-version: v0.6.0
-                8'h43:   nextreg_rdata = {7'd0, ulaplus_en};
-                default: nextreg_rdata = 8'h00;
+                8'h00:   nextreg_rdata_c = 8'h0a; // Machine ID: ZX Spectrum Next-Lite
+                8'h01:   nextreg_rdata_c = 8'h30; // Core Version: 3.0 (Z80N/NextREG/ULAplus)
+                8'h03:   nextreg_rdata_c = {5'd0, cfg_timing_id};
+                8'h05:   nextreg_rdata_c = {5'd0, (cfg_timing_id == 3'd4), 2'b00};
+                8'h06:   nextreg_rdata_c = 8'h81; // F8/hotkey + AY mode
+                8'h07:   nextreg_rdata_c = {2'b00, eff_turbo_cfg, 1'b0, 2'b00, eff_turbo_cfg, 1'b0};
+                8'h08:   nextreg_rdata_c = {2'b00, nextreg_ay_acb, 1'b0, nextreg_dac_en, 1'b0, nextreg_turbosound_en, 1'b0};
+                8'h0e:   nextreg_rdata_c = 8'h06; // Core Sub-version: v0.6.0
+                8'h43:   nextreg_rdata_c = {7'd0, ulaplus_en};
+                default: nextreg_rdata_c = 8'h00;
             endcase
         end
     end
@@ -553,6 +554,7 @@ module core_subsystem #(
         if (ulaplus_pal_we)
             ulaplus_pal[ulaplus_reg[5:0]] <= cpu_DO;
         ulaplus_ram_q <= ulaplus_pal[ulaplus_rd_addr];
+        nextreg_rdata <= nextreg_rdata_c;
         dac_wdata     <= cpu_DO;
     end
 

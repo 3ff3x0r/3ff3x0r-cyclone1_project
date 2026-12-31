@@ -11,7 +11,7 @@ module audio_subsystem (
     input  wire       ay_req,
     input  wire [1:0] ay_op,
     input  wire [7:0] ay_wdata,
-    output wire [7:0] ay_rdata,
+    output reg  [7:0] ay_rdata,
     input  wire       dac_we,
     input  wire [7:0] dac_wdata,
     input  wire       beeper_bit,
@@ -55,7 +55,7 @@ module audio_subsystem (
         .ay_dbg_sel(ay1_dbg_sel_unused)
     );
 
-    assign ay_rdata = (ay_chip_sel && cfg_turbosound_en) ? ay1_rdata : ay0_rdata;
+    wire [7:0] ay_rdata_mux = (ay_chip_sel && cfg_turbosound_en) ? ay1_rdata : ay0_rdata;
     assign ear_bit = tap_ear_valid ? tap_ear_bit : ear_idle_bit;
     assign mic_out = rst_n && guest_reset_n && mic_bit;
 
@@ -108,6 +108,7 @@ module audio_subsystem (
     always @(posedge clk_sys or negedge rst_n) begin
         if (!rst_n) begin
             ay_chip_sel <= 1'b0;
+            ay_rdata    <= 8'hff;
             dac_active  <= 1'b0;
             dac_sample  <= 8'd0;
             sat_l_r     <= 6'd0;
@@ -116,6 +117,7 @@ module audio_subsystem (
             audio_r     <= 6'd0;
         end else if (!guest_reset_n) begin
             ay_chip_sel <= 1'b0;
+            ay_rdata    <= 8'hff;
             dac_active  <= 1'b0;
             dac_sample  <= 8'd0;
             sat_l_r     <= 6'd0;
@@ -123,6 +125,7 @@ module audio_subsystem (
             audio_l     <= 6'd0;
             audio_r     <= 6'd0;
         end else begin
+            ay_rdata <= ay_rdata_mux;
             if (ts_chip_cmd)
                 ay_chip_sel <= !ay_wdata[0] && cfg_turbosound_en;
             if (dac_we && cfg_dac_en) begin
