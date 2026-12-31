@@ -3,6 +3,8 @@ module video_scandoubler (
     input  wire       rst_n,
     input  wire       ula_px_ce,
     input  wire [3:0] ula_color,
+    input  wire       ula_pal_en,
+    input  wire [7:0] ula_pal_rgb,
     input  wire [9:0] ula_x,
     input  wire [8:0] ula_y,
     input  wire       ula_hs_n,
@@ -73,6 +75,7 @@ module video_scandoubler (
     reg capture_valid;
     reg [9:0] capture_x;
     reg [3:0] capture_color;
+    reg capture_pal_en;
     reg starts_line;
     reg starts_frame;
     reg capture_hs_n;
@@ -92,6 +95,7 @@ module video_scandoubler (
     always @(posedge clk_sys) begin
         capture_x <= ula_x;
         capture_color <= ula_color;
+        capture_pal_en <= ula_pal_en;
         starts_line <= (ula_x == 10'd0);
         starts_frame <= (ula_y == 9'd0);
         capture_hs_n <= ula_hs_n;
@@ -102,25 +106,29 @@ module video_scandoubler (
 
     wire write_pixel = capture_reset_n && capture_valid && (capturing || starts_line);
     wire pixel_write_bank = write_bank ^ starts_line;
-    // Reserve BLANK_PIXEL by folding both visible blacks into zero.
-    wire [3:0] write_color = capture_blank ? BLANK_PIXEL :
-                             (capture_color[2:0] == 3'd0 ? 4'd0 : capture_color);
+    // 9-bit line buffer encoding (512 x 9 = 1 M4K per bank, 0 extra M4Ks!):
+    //   bit 8 == 1: ULAplus 8-bit GGGRRRBB color in bits [7:0]
+    //   bit 8 == 0: classic 4-bit Spectrum color in bits [3:0] (BLANK_PIXEL = 4'b1000)
+    wire [3:0] classic_color = (capture_color[2:0] == 3'd0) ? 4'd0 : capture_color;
+    wire [8:0] write_color = capture_blank  ? {5'd0, BLANK_PIXEL} :
+                             capture_pal_en ? {1'b1, ula_pal_rgb} :
+                                              {5'd0, classic_color};
     reg [9:0] read_x;
 
-    (* ramstyle = "M4K, no_rw_check" *) reg [3:0] line_a [0:1023];
-    (* ramstyle = "M4K, no_rw_check" *) reg [3:0] line_b [0:1023];
-    reg [9:0] ram_address;
-    reg [3:0] pixel_a;
-    reg [3:0] pixel_b;
+    (* ramstyle = "M4K, no_rw_check" *) reg [8:0] line_a [0:511];
+    (* ramstyle = "M4K, no_rw_check" *) reg [8:0] line_b [0:511];
+    reg [8:0] ram_address;
+    reg [8:0] pixel_a;
+    reg [8:0] pixel_b;
 
     always @(posedge clk_sys) begin
         if (write_pixel && !pixel_write_bank)
-            line_a[capture_x] <= write_color;
+            line_a[capture_x[8:0]] <= write_color;
         if (write_pixel && pixel_write_bank)
-            line_b[capture_x] <= write_color;
+            line_b[capture_x[8:0]] <= write_color;
     end
     always @(posedge clk_vga) begin
-        ram_address <= read_x;
+        ram_address <= read_x[8:0];
         pixel_a <= line_a[ram_address];
         pixel_b <= line_b[ram_address];
     end
@@ -354,10 +362,14 @@ module video_scandoubler (
         end
     end
 
-    wire [3:0] raster_pixel = pixel_bank ? pixel_b : pixel_a;
-    wire is_blank = raster_pixel == BLANK_PIXEL;
-    wire [3:0] dac_color = pixel_lamp ? pixel_lamp_color : raster_pixel;
+    wire [8:0] raster_pixel = pixel_bank ? pixel_b : pixel_a;
+    wire is_ulaplus = raster_pixel[8] && !pixel_lamp;
+    wire is_blank = !raster_pixel[8] && (raster_pixel[3:0] == BLANK_PIXEL);
+    wire [3:0] dac_color = pixel_lamp ? pixel_lamp_color : raster_pixel[3:0];
     wire [5:0] intensity = dac_color[3] ? 6'd63 : 6'd47;
+    wire [2:0] up_g3 = raster_pixel[7:5];
+    wire [2:0] up_r3 = raster_pixel[4:2];
+    wire [2:0] up_b3 = {raster_pixel[1:0], raster_pixel[1] | raster_pixel[0]};
     wire show_rgb = scan_valid && !is_blank;
 
     always @(posedge clk_vga or negedge scan_reset_n) begin
@@ -370,9 +382,19 @@ module video_scandoubler (
             vga_hs_n <= !scan_valid || pixel_hs_n;
             vga_vs_n <= !scan_valid || pixel_vs_n;
             vga_blank <= !scan_valid || is_blank;
-            vga_r <= (show_rgb && dac_color[1]) ? intensity : 6'd0;
-            vga_g <= (show_rgb && dac_color[2]) ? intensity : 6'd0;
-            vga_b <= (show_rgb && dac_color[0]) ? intensity : 6'd0;
+            if (!show_rgb) begin
+                vga_r <= 6'd0;
+                vga_g <= 6'd0;
+                vga_b <= 6'd0;
+            end else if (is_ulaplus) begin
+                vga_r <= {up_r3, up_r3};
+                vga_g <= {up_g3, up_g3};
+                vga_b <= {up_b3, up_b3};
+            end else begin
+                vga_r <= dac_color[1] ? intensity : 6'd0;
+                vga_g <= dac_color[2] ? intensity : 6'd0;
+                vga_b <= dac_color[0] ? intensity : 6'd0;
+            end
         end
     end
 endmodule

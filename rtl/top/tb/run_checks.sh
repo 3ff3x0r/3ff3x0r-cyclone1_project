@@ -51,6 +51,7 @@ rtl=(
     rtl/video/video_clock_enables.v
     rtl/video/video_scandoubler.v
     rtl/io/input_subsystem.v
+    rtl/io/esp_uart.v
     rtl/io/ps2_receiver.v
     rtl/io/spectrum_ps2_keyboard.v
     rtl/audio/audio_subsystem.v
@@ -137,6 +138,11 @@ iverilog -g2012 -s phase3_nmi_tb -o "$build/phase3_nmi.vvp" \
     "${rtl[@]}" "$build/cpu_netlist.v" rtl/memory/tb/sdram_x16_model.v \
     rtl/core/tb/cpu_clock_model.v rtl/top/tb/phase3_nmi_tb.v
 vvp -N "$build/phase3_nmi.vvp"
+
+iverilog -g2012 -s phase4_wifi_ulaplus_tb -o "$build/phase4_wifi_ulaplus.vvp" \
+    "${rtl[@]}" "$build/cpu_netlist.v" rtl/memory/tb/sdram_x16_model.v \
+    rtl/core/tb/cpu_clock_model.v rtl/top/tb/phase4_wifi_ulaplus_tb.v
+vvp -N "$build/phase4_wifi_ulaplus.vvp"
 
 # Compile the long raw-SD boot in Verilator to run at production clock ratios.
 verilator --binary --timing --top-module sd_boot_tk90x_tb --Mdir "$build/sd_boot" -j 4 \

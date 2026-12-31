@@ -1,4 +1,5 @@
 #include "ui.h"
+#include "stage.h"
 #include <string.h>
 
 void input_test(void) {
@@ -61,5 +62,42 @@ void recovery(void) {
     text(2, 15, WHITE, "power cycle with the MSX SD.");
     text(2, 18, DIM, "NES image unverified");
     footer("Reference only   Any key");
+    key();
+}
+
+void about_credits(const char *menu_ver) {
+    uint8_t cmaj, cmin, cpat;
+    char hash[8];
+    read_core_version(&cmaj, &cmin, &cpat);
+    read_core_git_hash(hash);
+
+    title("About & credits");
+    text(2, 3, ICE, "TRHMSX v1.51 / EP1C12Q240C8");
+
+    text(2, 5, WHITE, "Core:");
+    text(8, 5, MINT, "v");
+    number(9, 5, MINT, cmaj, 10);
+    text(10, 5, MINT, ".");
+    number(11, 5, MINT, cmin, 10);
+    text(12, 5, MINT, ".");
+    number(13, 5, MINT, cpat, 10);
+    text(15, 5, GOLD, "(");
+    text(16, 5, GOLD, hash);
+    text(23, 5, GOLD, ")");
+
+    text(2, 6, WHITE, "Menu:");
+    text(8, 6, MINT, menu_ver);
+
+    text(2, 8, GOLD, "Thanks & upstream credits:");
+    text(2, 10, WHITE, "Fabio Belavenuto (TBBlue/Next)");
+    text(2, 11, WHITE, "Victor Trucco (TBBlue/Next)");
+    text(2, 12, WHITE, "Daniel Wallner (T80 CPU)");
+    text(2, 13, WHITE, "Sorgelig & MikeJ (MiST ZX)");
+    text(2, 14, WHITE, "Cristiano Goncalves (TRHMSX)");
+    text(2, 15, WHITE, "KdL & K. Tsujikawa (OCM-PLD)");
+    text(2, 16, WHITE, "Rodolfo Guerra (TK90X)");
+    text(2, 18, DIM, "Open-source FPGA community");
+
+    footer("Press any key");
     key();
 }

@@ -41,6 +41,7 @@ module boot_bus_adapter_tb;
         .loader_regs_ready(loader_regs_ready), .loader_regs_rdata(loader_regs_rdata),
         .epcs_ready(epcs_ready), .epcs_rdata(epcs_rdata),
         .spi_bridge_ready(spi_bridge_ready), .spi_bridge_rdata(spi_bridge_rdata),
+        .uart_rdata(8'hff),
         .boot_mem_req(boot_mem_req), .boot_mem_accept(boot_mem_accept),
         .boot_mem_addr(boot_mem_addr), .boot_mem_we(boot_mem_we),
         .boot_mem_wdata(boot_mem_wdata),
@@ -184,8 +185,8 @@ module boot_bus_adapter_tb;
                 $fatal(1, "Snap IO port %h did not forward loader_regs_rdata", boot_bus_addr);
         end
 
-        // 10. Phase 3.5 version & custom joystick remap ports F9h-FCh route to loader_regs.
-        for (port_number = 'hf9; port_number <= 'hfc; port_number = port_number + 1) begin
+        // 10. Phase 3.5/4 version, commit hash & custom joystick remap ports F9h-FDh route to loader_regs.
+        for (port_number = 'hf9; port_number <= 'hfd; port_number = port_number + 1) begin
             boot_bus_addr = {8'ha5, port_number[7:0]};
             loader_regs_ready = 1'b0;
             #1;
@@ -197,10 +198,10 @@ module boot_bus_adapter_tb;
                 $fatal(1, "Ver/Joy IO port %h did not forward loader_regs_rdata", boot_bus_addr);
         end
 
-        boot_bus_addr = 16'ha5fd;
+        boot_bus_addr = 16'ha5fe;
         #1;
         if (boot_bus_ready !== 1'b1 || boot_bus_rdata !== 8'hff)
-            $fatal(1, "FDh should remain unmapped");
+            $fatal(1, "FEh should remain unmapped");
         boot_overlay = 1'b0;
         boot_bus_addr = 16'ha5de;
         #1;

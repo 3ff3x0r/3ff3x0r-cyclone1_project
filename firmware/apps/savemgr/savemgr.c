@@ -997,7 +997,7 @@ void main(void) {
     sd_mounted = mount();
 
     for (;;) {
-        title("Save / Load States v0.4");
+        title("Save / Load States v0.5");
         if (is_frozen) {
             text(2, 4, MINT, "Frozen:");
             text(10, 4, WHITE, mgr_profiles[frozen_hdr.machine].name);

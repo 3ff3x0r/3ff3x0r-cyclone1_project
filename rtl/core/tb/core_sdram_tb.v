@@ -79,13 +79,14 @@ module core_sdram_tb;
         .boot_bus_wdata(), .boot_bus_ready(1'b0), .boot_bus_rdata(8'hff),
         .screen_rd_req(screen_rd_req), .screen_rd_bank7(screen_rd_bank7), .screen_rd_offset(screen_rd_offset),
         .screen_rd_valid(screen_rd_valid), .screen_rd_data(screen_rd_data),
-        .ula_px_ce(ula_px_ce), .ula_color(), .ula_x(ula_x), .ula_y(ula_y),
+        .ula_px_ce(ula_px_ce), .ula_color(), .ula_pal_en(), .ula_pal_rgb(), .ula_x(ula_x), .ula_y(ula_y),
         .ula_hs_n(), .ula_vs_n(), .ula_blank(), .key_matrix_n({40{1'b1}}),
         .joy1(6'd0), .joy2(6'd0), .ear_bit(1'b1), .mic_bit(), .beeper_bit(),
         .ay_req(), .ay_op(), .ay_wdata(), .ay_rdata(8'hff), .ay_dbg_sel(4'd0),
         .snap_7ffd(), .snap_1ffd(), .snap_border(), .snap_beeper(), .snap_mic(),
         .snap_im(), .snap_ay_sel(), .snap_psg_en(),
-        .disk_req(), .disk_we(), .disk_reg(), .disk_wdata(), .disk_rdata(8'hff), .disk_motor()
+        .disk_req(), .disk_we(), .disk_reg(), .disk_wdata(), .disk_rdata(8'hff), .disk_motor(),
+        .uart_req(), .uart_we(), .uart_reg(), .uart_wdata(), .uart_rdata(8'hff)
     );
     mem_subsystem #(.ROW_BITS(11), .COL_BITS(8), .POWERUP_CYCLES(16)) memory (
         .clk_sys(clk_sys), .rst_n(rst_n), .mem_ready(mem_ready), .mem_idle(mem_idle),

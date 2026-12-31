@@ -56,6 +56,7 @@ module phase3_nmi_tb;
         .ps2_clk(ps2_clk), .ps2_data(ps2_data), .joy1_n(6'h3f), .joy2_n(6'h3f),
         .audio_l(), .audio_r(),
         .sd_cs_n(), .sd_sck(), .sd_mosi(), .sd_miso(1'b1),
+        .esp_txd(1'b1), .esp_rxd(),
         .pending_profile_id(4'd0), .pending_ram_size_id(2'd0), .pending_timing_id(3'd0),
         .pending_paging_id(3'd0), .pending_rom_set_id(16'd0), .pending_rom_valid_mask(4'd0),
         .pending_psg_enable(1'b0), .pending_disk_kind(2'd0), .pending_input_map_id(2'd0),

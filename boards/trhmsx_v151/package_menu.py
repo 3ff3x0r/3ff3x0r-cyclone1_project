@@ -152,6 +152,15 @@ def sources(revision):
     include(T80 / "README")
     include(ROOT / "docs/THIRD_PARTY_NOTICES.txt")
 
+    # Inject the 7-char Git short hash (28-bit integer) into the packaged QSF
+    # so the fitted .pof exposes its exact commit ID on port FDh.
+    hash_int = int(revision[:7], 16)
+    qsf_key = "boards/trhmsx_v151/trhmsx_spectrum.qsf"
+    files[qsf_key] = files[qsf_key] + (
+        f"\n# Embedded build commit hash ({revision[:7]})\n"
+        f"set_parameter -name CORE_GIT_HASH {hash_int}\n"
+    ).encode("ascii")
+
     menu = FIRMWARE / "MENU.BIN"
     if menu.exists():
         data = menu.read_bytes()
@@ -159,6 +168,15 @@ def sources(revision):
                 binascii.crc_hqx(data[:-2], 0xffff) == int.from_bytes(data[-2:], "little")):
             raise SystemExit("Check MENU.BIN size and trailing CRC16")
         files["SD/MENU.BIN"] = data
+    apps_root = ROOT / "firmware/apps"
+    for app_name in ("flash/FLASH.BIN", "savemgr/SAVEMGR.BIN", "wificfg/WIFICFG.BIN"):
+        app = apps_root / app_name
+        if app.exists():
+            data = app.read_bytes()
+            if not (3 <= len(data) <= 0x9000 and
+                    binascii.crc_hqx(data[:-2], 0xffff) == int.from_bytes(data[-2:], "little")):
+                raise SystemExit(f"Check {app.name} size and trailing CRC16")
+            files[f"SD/APPS/{app.name}"] = data
     return files
 
 

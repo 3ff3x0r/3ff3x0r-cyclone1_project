@@ -5,7 +5,7 @@
 #include "snap.h"
 #include <string.h>
 
-#define MENU_VERSION "v0.4.0"
+#define MENU_VERSION "v0.5.0"
 
 #define MAX_ENTRIES 64
 #define PAGE_ROWS   13
@@ -630,57 +630,48 @@ void tools(void) {
         "50%  PgUp/Dn",
         "25%  PgUp/Dn"
     };
-    uint8_t cmaj, cmin, cpat;
     byte sel = 0;
-    read_core_version(&cmaj, &cmin, &cpat);
     for (;;) {
         state_clamp_inputs(&state);
         title("Settings and tools");
 
-        text(2, 3, ICE, "Core v");
-        number(8, 3, MINT, cmaj, 10);
-        text(9, 3, MINT, ".");
-        number(10, 3, MINT, cmin, 10);
-        text(11, 3, MINT, ".");
-        number(12, 3, MINT, cpat, 10);
-        text(16, 3, ICE, "Menu " MENU_VERSION);
+        text(2, 3, WHITE, "Input map");
+        text(14, 3, GOLD, input_map_names[state.input_map]);
 
-        text(2, 4, WHITE, "Input map");
-        text(14, 4, GOLD, input_map_names[state.input_map]);
-
-        text(2, 5, WHITE, "Remap Joy 1");
-        text(14, 5, state.input_map == 3 ? MINT : DIM,
+        text(2, 4, WHITE, "Remap Joy 1");
+        text(14, 4, state.input_map == 3 ? MINT : DIM,
              state.input_map == 3 ? "Custom active" : "Edit / presets");
 
-        text(2, 6, WHITE, "Joy 1 B");
-        text(14, 6, state.input_map == 3 ? DIM : GOLD,
+        text(2, 5, WHITE, "Joy 1 B");
+        text(14, 5, state.input_map == 3 ? DIM : GOLD,
              state.input_map == 3 ? "Via Custom" : btn_b_names[state.joy1_b]);
 
-        text(2, 7, WHITE, "Joy 2 B");
-        text(14, 7, GOLD, btn_b_names[state.joy2_b]);
+        text(2, 6, WHITE, "Joy 2 B");
+        text(14, 6, GOLD, btn_b_names[state.joy2_b]);
 
-        text(2, 8, WHITE, "AY sound");
-        text(14, 8, GOLD, state.psg_enable ? "Enabled" : "Disabled");
+        text(2, 7, WHITE, "AY sound");
+        text(14, 7, GOLD, state.psg_enable ? "Enabled" : "Disabled");
 
-        text(2, 9, WHITE, "CPU speed");
-        text(14, 9, GOLD, state.turbo_mode ? "Turbo (F11)" : "Normal (F11)");
+        text(2, 8, WHITE, "CPU speed");
+        text(14, 8, GOLD, state.turbo_mode ? "Turbo (F11)" : "Normal (F11)");
 
-        text(2, 10, WHITE, "Volume");
-        text(14, 10, GOLD, vol_names[state.vol_preset & 3]);
+        text(2, 9, WHITE, "Volume");
+        text(14, 9, GOLD, vol_names[state.vol_preset & 3]);
 
-        text(2, 11, WHITE, "Eject media");
-        text(2, 12, WHITE, "Input monitor");
-        text(2, 13, WHITE, "VGA test pattern");
-        text(2, 14, WHITE, "Speaker check");
-        text(2, 15, WHITE, "Retry SD card");
-        text(2, 16, WHITE, "SD apps (/APPS)");
-        text(2, 17, WHITE, "Core recovery guide");
+        text(2, 10, WHITE, "Eject media");
+        text(2, 11, WHITE, "Input monitor");
+        text(2, 12, WHITE, "VGA test pattern");
+        text(2, 13, WHITE, "Speaker check");
+        text(2, 14, WHITE, "Retry SD card");
+        text(2, 15, WHITE, "SD apps (/APPS)");
+        text(2, 16, WHITE, "Core recovery guide");
+        text(2, 17, WHITE, "About & credits");
 
         text(2, 19, DIM, "F8 sav F9 tap F11 turbo");
         text(2, 20, DIM, "PgUp/Dn vol  F12/Ctrl+F12");
         footer("Enter toggle/run   Esc back");
 
-        sel = choose(4, 14, sel);
+        sel = choose(3, 15, sel);
         if (sel == CHOOSE_BACK) return;
         if (sel == CHOOSE_F8) continue;
 
@@ -725,6 +716,8 @@ void tools(void) {
             apps_menu();
         } else if (sel == 13) {
             recovery();
+        } else if (sel == 14) {
+            about_credits(MENU_VERSION);
         }
     }
 }
@@ -776,7 +769,7 @@ void main(void) {
         text(2, 13, WHITE, "Save / Load states");
         text(2, 14, WHITE, "Settings and tools");
         if (frozen) {
-            text(2, 15, MINT, "Resume game (F8)");
+            text(2, 15, MINT, "Resume game");
         }
 
         if (frozen) {
@@ -788,10 +781,10 @@ void main(void) {
         } else if (state.media_kind == MEDIA_TRD) {
             text(2, 18, DIM, "Guest: RANDOMIZE USR 15616");
         } else if (state.media_kind == MEDIA_SNA || state.media_kind == MEDIA_Z80) {
-            text(2, 18, MINT, "Instant snapshot: Start machine");
+            text(2, 18, MINT, "Snapshot ready: Start machine");
         }
         footer(frozen ? "F8 resume  Enter sel  Esc back"
-                      : "Up/Down  Enter select  Esc back");
+                      : "Up/Down  Enter sel  Esc back");
 
         sel = choose(9, frozen ? 7 : 6, sel);
         if (sel == CHOOSE_F8) {

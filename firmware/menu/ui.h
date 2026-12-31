@@ -29,6 +29,7 @@ void input_test(void);
 void video_test(void);
 void sound_test(void);
 void recovery(void);
+void about_credits(const char *menu_ver);
 
 __sfr __at (0xe0) keys0;
 __sfr __at (0xe1) keys1;

@@ -4,8 +4,9 @@ module spectrum_top #(
     parameter [14:0] ROM_SLOT_BYTES = 15'd16384,
     parameter USE_INTERNAL_LOADER_REGS = 1'b0,
     parameter [0:0] EPCS_SIM_MODEL = 1'b0,
-    parameter [7:0] CORE_VER_MAJ_MIN = 8'h04,
-    parameter [7:0] CORE_VER_PATCH   = 8'd0
+    parameter [7:0]  CORE_VER_MAJ_MIN = 8'h05,
+    parameter [7:0]  CORE_VER_PATCH   = 8'd0,
+    parameter [27:0] CORE_GIT_HASH    = 28'h0000000
 ) (
     input  wire        clk_sys,
     input  wire        clk_cpu,
@@ -45,6 +46,10 @@ module spectrum_top #(
     output wire        sd_sck,
     output wire        sd_mosi,
     input  wire        sd_miso,
+
+    // Onboard ESP8266 UART pads (J2: esp_txd=ESP->FPGA, esp_rxd=FPGA->ESP)
+    input  wire        esp_txd,
+    output wire        esp_rxd,
 
     // External loader configuration and commit interface
     input  wire [3:0]  pending_profile_id,
@@ -332,6 +337,8 @@ module spectrum_top #(
     wire [7:0]  screen_rd_data;
     wire        core_ula_px_ce, core_ula_hs_n, core_ula_vs_n, core_ula_blank;
     wire [3:0]  core_ula_color;
+    wire        core_ula_pal_en;
+    wire [7:0]  core_ula_pal_rgb;
     wire [9:0]  core_ula_x;
     wire [8:0]  core_ula_y;
 
@@ -380,6 +387,20 @@ module spectrum_top #(
     wire [2:0]  disk_reg;
     wire [7:0]  disk_wdata, disk_rdata;
     wire        beta_enabled = guest_reset_n && !boot_overlay && cfg_disk_kind == 2'd2;
+
+    wire        core_uart_req, core_uart_we;
+    wire [1:0]  core_uart_reg;
+    wire [7:0]  core_uart_wdata, uart_rdata;
+    wire        boot_uart_sel = boot_overlay && boot_bus_req && boot_bus_io &&
+                                (boot_bus_addr[7:0] == 8'h3b) &&
+                                (boot_bus_addr[15:8] == 8'h13 ||
+                                 boot_bus_addr[15:8] == 8'h14 ||
+                                 boot_bus_addr[15:8] == 8'h15);
+    wire [1:0]  boot_uart_reg = boot_bus_addr[10] ? {boot_bus_addr[8], !boot_bus_addr[8]} : 2'd0;
+    wire        uart_req   = boot_overlay ? boot_uart_sel : core_uart_req;
+    wire        uart_we    = boot_overlay ? boot_bus_we   : core_uart_we;
+    wire [1:0]  uart_reg   = boot_overlay ? boot_uart_reg : core_uart_reg;
+    wire [7:0]  uart_wdata = boot_overlay ? boot_bus_wdata : core_uart_wdata;
 
     // Tie off unused future Ticket G / profile metadata wires cleanly
     wire unused_signals = &{
@@ -451,6 +472,7 @@ module spectrum_top #(
         .epcs_ready(USE_INTERNAL_LOADER_REGS ? epcs_ready : 1'b1),
         .epcs_rdata(USE_INTERNAL_LOADER_REGS ? epcs_rdata : 8'hff),
         .spi_bridge_ready(spi_bridge_ready), .spi_bridge_rdata(spi_bridge_rdata),
+        .uart_rdata(uart_rdata),
         .boot_mem_req(boot_mem_req), .boot_mem_accept(boot_mem_accept),
         .boot_mem_addr(boot_mem_addr), .boot_mem_we(boot_mem_we),
         .boot_mem_wdata(boot_mem_wdata),
@@ -459,7 +481,8 @@ module spectrum_top #(
 
     boot_loader_regs #(
         .CORE_VER_MAJ_MIN(CORE_VER_MAJ_MIN),
-        .CORE_VER_PATCH(CORE_VER_PATCH)
+        .CORE_VER_PATCH(CORE_VER_PATCH),
+        .CORE_GIT_HASH(CORE_GIT_HASH)
     ) loader_regs (
         .clk_sys(clk_sys), .rst_n(rst_n),
         .boot_overlay(boot_overlay), .media_quiesce(media_quiesce),
@@ -573,6 +596,7 @@ module spectrum_top #(
         .screen_rd_offset(screen_rd_offset),
         .screen_rd_valid(screen_rd_valid), .screen_rd_data(screen_rd_data),
         .ula_px_ce(core_ula_px_ce), .ula_color(core_ula_color),
+        .ula_pal_en(core_ula_pal_en), .ula_pal_rgb(core_ula_pal_rgb),
         .ula_x(core_ula_x), .ula_y(core_ula_y),
         .ula_hs_n(core_ula_hs_n), .ula_vs_n(core_ula_vs_n), .ula_blank(core_ula_blank),
         .key_matrix_n(key_matrix_n), .joy1(joy1), .joy2(joy2),
@@ -585,7 +609,16 @@ module spectrum_top #(
         .snap_ay_sel(snap_ay_sel), .snap_psg_en(snap_psg_en),
         .disk_req(disk_req), .disk_we(disk_we), .disk_reg(disk_reg),
         .disk_wdata(disk_wdata), .disk_rdata(beta_enabled ? disk_rdata : 8'hff),
-        .disk_motor(disk_motor)
+        .disk_motor(disk_motor),
+        .uart_req(core_uart_req), .uart_we(core_uart_we), .uart_reg(core_uart_reg),
+        .uart_wdata(core_uart_wdata), .uart_rdata(uart_rdata)
+    );
+
+    esp_uart uart (
+        .clk_sys(clk_sys), .rst_n(rst_n),
+        .req(uart_req), .we(uart_we), .reg_sel(uart_reg),
+        .wdata(uart_wdata), .rdata(uart_rdata),
+        .rx_in(esp_txd), .tx_out(esp_rxd)
     );
 
     video_subsystem #(.CLK_SYS_HZ(CLK_SYS_HZ)) video (
@@ -595,6 +628,8 @@ module spectrum_top #(
         .ce_cpu(ce_cpu_raw), .ce_ula(ce_ula_raw), .ce_psg(ce_psg_raw),
         .ula_px_ce(core_ula_px_ce),
         .ula_color(core_ula_color),
+        .ula_pal_en(core_ula_pal_en),
+        .ula_pal_rgb(core_ula_pal_rgb),
         .ula_x(core_ula_x),
         .ula_y(core_ula_y),
         .ula_hs_n(core_ula_hs_n),

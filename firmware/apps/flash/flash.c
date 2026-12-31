@@ -115,9 +115,86 @@ static void sdram_in256(uint8_t *ptr) __naked {
     __endasm;
 }
 
+static uint16_t asm_crc;
+
 static uint16_t crc16_byte(uint16_t crc, uint8_t data) {
     uint8_t idx = (uint8_t)((crc >> 8) ^ data);
     return (uint16_t)(((uint16_t)(crc_hi[idx] ^ (uint8_t)crc) << 8) | crc_lo[idx]);
+}
+
+/* Fast Z80 assembly CRC-16 over 256 bytes in page_buf (updates asm_crc). */
+static void crc_page_256(void) __naked {
+    __asm
+        push ix
+        ld ix, #_page_buf
+        ld de, (_asm_crc)
+        ld b, #0
+    00010$:
+        ld a, (ix)
+        inc ix
+        xor d
+        ld c, a
+        add a, #<(_crc_hi)
+        ld l, a
+        adc a, #>(_crc_hi)
+        sub l
+        ld h, a
+        ld a, (hl)
+        xor e
+        ld d, a
+        ld a, c
+        add a, #<(_crc_lo)
+        ld l, a
+        adc a, #>(_crc_lo)
+        sub l
+        ld h, a
+        ld e, (hl)
+        djnz 00010$
+        ld (_asm_crc), de
+        pop ix
+        ret
+    __endasm;
+}
+
+/* Fast Z80 assembly bitrev + CRC-16 over 256 bytes in page_buf (updates asm_crc). */
+static void bitrev_crc_page_256(void) __naked {
+    __asm
+        push ix
+        ld ix, #_page_buf
+        ld de, (_asm_crc)
+        ld b, #0
+    00020$:
+        ld a, (ix)
+        add a, #<(_bitrev)
+        ld l, a
+        adc a, #>(_bitrev)
+        sub l
+        ld h, a
+        ld a, (hl)
+        ld (ix), a
+        inc ix
+        xor d
+        ld c, a
+        add a, #<(_crc_hi)
+        ld l, a
+        adc a, #>(_crc_hi)
+        sub l
+        ld h, a
+        ld a, (hl)
+        xor e
+        ld d, a
+        ld a, c
+        add a, #<(_crc_lo)
+        ld l, a
+        adc a, #>(_crc_lo)
+        sub l
+        ld h, a
+        ld e, (hl)
+        djnz 00020$
+        ld (_asm_crc), de
+        pop ix
+        ret
+    __endasm;
 }
 
 static void hex2(byte x, byte y, byte color, uint8_t v) {
@@ -459,20 +536,24 @@ static uint8_t stage_and_verify_image(const File *f, StagedImage *info, const ch
             *err_msg = "SD read failed mid-image";
             return 0;
         }
-        if (rev) {
-            for (uint16_t i = 0; i < chunk; ++i) {
-                uint8_t b = bitrev[page_buf[i]];
-                page_buf[i] = b;
-                crc_w = crc16_byte(crc_w, b);
-            }
-        } else {
-            for (uint16_t i = 0; i < chunk; ++i) {
-                crc_w = crc16_byte(crc_w, page_buf[i]);
-            }
-        }
         if (chunk == 256u) {
+            asm_crc = crc_w;
+            if (rev) bitrev_crc_page_256();
+            else crc_page_256();
+            crc_w = asm_crc;
             sdram_out256(page_buf);
         } else {
+            if (rev) {
+                for (uint16_t i = 0; i < chunk; ++i) {
+                    uint8_t b = bitrev[page_buf[i]];
+                    page_buf[i] = b;
+                    crc_w = crc16_byte(crc_w, b);
+                }
+            } else {
+                for (uint16_t i = 0; i < chunk; ++i) {
+                    crc_w = crc16_byte(crc_w, page_buf[i]);
+                }
+            }
             for (uint16_t i = 0; i < chunk; ++i) dma_data = page_buf[i];
         }
         written += chunk;
@@ -486,12 +567,12 @@ static uint8_t stage_and_verify_image(const File *f, StagedImage *info, const ch
     /* Full 512 KiB SDRAM readback CRC-16 verification before any EPCS4 erase */
     line(18, ICE, "Verifying 512K in SDRAM...");
     sdram_seek(SDRAM_STAGE_BASE);
+    asm_crc = 0xffffu;
     for (uint16_t p = 0; p < EPCS4_PAGES; ++p) {
         sdram_in256(page_buf);
-        for (uint16_t i = 0; i < 256u; ++i) {
-            crc_r = crc16_byte(crc_r, page_buf[i]);
-        }
+        crc_page_256();
     }
+    crc_r = asm_crc;
     if (crc_r != crc_w) {
         *err_msg = "SDRAM CRC verify failed!";
         return 0;
@@ -558,7 +639,7 @@ static uint8_t browse_images(uint8_t flash_id, File *picked) {
 
         for (;;) {
             if (redraw) {
-                title("TRHMSX EPCS4 Flasher v0.4");
+                title("EPCS4 Flasher v0.5");
                 text(2, 3, ICE, "Flash ID:");
                 hex2(12, 3, flash_id == EPCS4_ID ? MINT : RED, flash_id);
                 text(15, 3, flash_id == EPCS4_ID ? MINT : RED,
@@ -644,7 +725,7 @@ static uint8_t execute_flash(const File *f, const StagedImage *info) {
         return 0;
     }
 
-    title("Flashing EPCS4 (DO NOT OFF)");
+    title("Flashing EPCS4...");
     text(2, 4, ICE, "Image:");
     text(10, 4, WHITE, f->name);
     text(2, 5, ICE, "CRC16:");
@@ -766,7 +847,7 @@ void main(void) {
             return; /* crt0_app.s returns cleanly to /MENU.BIN via JP 0x0000 */
         }
 
-        title("Staging & Verifying Image");
+        title("Staging & Verify Image");
         text(2, 4, ICE, "File:");
         text(9, 4, WHITE, picked.name);
 
@@ -805,7 +886,7 @@ void main(void) {
         }
 
         line(16, WHITE, "Press Y to FLASH, Esc cancel");
-        footer("Y = Program EPCS4   Esc = Back");
+        footer("Y Program EPCS4   Esc Back");
         byte k = key();
         if (k == 'Y') {
             execute_flash(&picked, &info);

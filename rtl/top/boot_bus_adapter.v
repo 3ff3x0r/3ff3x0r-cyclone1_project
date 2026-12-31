@@ -27,6 +27,9 @@ module boot_bus_adapter #(
     input  wire        spi_bridge_ready,
     input  wire [7:0]  spi_bridge_rdata,
 
+    // ESP8266 UART I/O response (Next ports 133Bh/143Bh/153Bh)
+    input  wire [7:0]  uart_rdata,
+
     // Fabric memory client (muxed onto cpu_mem_* while boot_overlay=1)
     output wire        boot_mem_req,
     input  wire        boot_mem_accept,
@@ -56,9 +59,12 @@ module boot_bus_adapter #(
                         ((boot_bus_addr[7:0] >= 8'hd6 && boot_bus_addr[7:0] <= 8'hde) ||
                          (boot_bus_addr[7:0] >= 8'he0 && boot_bus_addr[7:0] <= 8'hf0) ||
                          (boot_bus_addr[7:0] >= 8'hf4 && boot_bus_addr[7:0] <= 8'hf7) ||
-                         (boot_bus_addr[7:0] >= 8'hf9 && boot_bus_addr[7:0] <= 8'hfc));
+                         (boot_bus_addr[7:0] >= 8'hf9 && boot_bus_addr[7:0] <= 8'hfd));
     wire is_epcs_io  = is_io && ((boot_bus_addr[7:0] == 8'hf1) || (boot_bus_addr[7:0] == 8'hf8));
     wire is_spi_io   = is_io && ((boot_bus_addr[7:0] == 8'hf2) || (boot_bus_addr[7:0] == 8'hf3));
+    wire is_uart_io  = is_io && (boot_bus_addr[7:0] == 8'h3b) &&
+                       (boot_bus_addr[15:8] == 8'h13 || boot_bus_addr[15:8] == 8'h14 ||
+                        boot_bus_addr[15:8] == 8'h15);
     wire is_rom      = is_mem && (boot_bus_addr[15:12] == 4'h0);
     wire is_bank5    = is_mem && (boot_bus_addr[15:13] == 3'b010);
     wire is_lram     = is_mem && (boot_bus_addr >= 16'h6000);
@@ -114,6 +120,9 @@ module boot_bus_adapter #(
                 end else if (is_spi_io) begin
                     boot_bus_ready = spi_bridge_ready;
                     boot_bus_rdata = spi_bridge_rdata;
+                end else if (is_uart_io) begin
+                    boot_bus_ready = 1'b1;
+                    boot_bus_rdata = uart_rdata;
                 end else begin
                     boot_bus_ready = 1'b1;
                     boot_bus_rdata = 8'hff;

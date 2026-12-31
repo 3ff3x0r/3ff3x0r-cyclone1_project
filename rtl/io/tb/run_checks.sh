@@ -59,6 +59,7 @@ check_rtl input_subsystem "${input_rtl[@]}"
 check_rtl audio_subsystem "${audio_rtl[@]}"
 run_iverilog input_subsystem_tb rtl/io/tb/input_subsystem_tb.v "${input_rtl[@]}"
 run_iverilog audio_subsystem_tb rtl/audio/tb/audio_subsystem_tb.v "${audio_rtl[@]}"
+run_iverilog esp_uart_tb rtl/io/tb/esp_uart_tb.v rtl/io/esp_uart.v
 
 if (( $# == 1 )); then
     core=$(realpath -- "$1/rtl/core")

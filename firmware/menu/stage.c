@@ -27,6 +27,7 @@ __sfr __at (0xf9) ver_maj_port;
 __sfr __at (0xfa) ver_patch_port;
 __sfr __at (0xfb) joy_idx_port;
 __sfr __at (0xfc) joy_key_port;
+__sfr __at (0xfd) ver_hash_port;
 
 #define SDRAM_RAM_END       0x020000UL
 #define SDRAM_STAGE_ROM     0x030000UL
@@ -376,6 +377,23 @@ void read_core_version(uint8_t *maj, uint8_t *min, uint8_t *patch) {
     *maj = (uint8_t)(mm >> 4);
     *min = (uint8_t)(mm & 0x0fu);
     *patch = ver_patch_port;
+}
+
+void read_core_git_hash(char out[8]) {
+    static const char hex[] = "0123456789abcdef";
+    uint8_t b0, b1, b2, b3;
+    ver_hash_port = 0; b0 = ver_hash_port;
+    ver_hash_port = 1; b1 = ver_hash_port;
+    ver_hash_port = 2; b2 = ver_hash_port;
+    ver_hash_port = 3; b3 = ver_hash_port;
+    out[0] = hex[b0 & 0x0fu];
+    out[1] = hex[b1 >> 4];
+    out[2] = hex[b1 & 0x0fu];
+    out[3] = hex[b2 >> 4];
+    out[4] = hex[b2 & 0x0fu];
+    out[5] = hex[b3 >> 4];
+    out[6] = hex[b3 & 0x0fu];
+    out[7] = 0;
 }
 
 uint8_t nmi_is_frozen(void) {

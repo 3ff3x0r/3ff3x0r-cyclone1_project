@@ -54,6 +54,8 @@ module core_subsystem #(
     input  wire [7:0]  screen_rd_data,
     output wire        ula_px_ce,
     output wire [3:0]  ula_color,
+    output wire        ula_pal_en,
+    output wire [7:0]  ula_pal_rgb,
     output wire [9:0]  ula_x,
     output wire [8:0]  ula_y,
     output wire        ula_hs_n,
@@ -86,7 +88,13 @@ module core_subsystem #(
     output wire [2:0]  disk_reg,
     output wire [7:0]  disk_wdata,
     input  wire [7:0]  disk_rdata,
-    output wire        disk_motor
+    output wire        disk_motor,
+
+    output wire        uart_req,
+    output wire        uart_we,
+    output wire [1:0]  uart_reg,
+    output wire [7:0]  uart_wdata,
+    input  wire [7:0]  uart_rdata
 );
     wire cpu_run = cpu_reset_n && (boot_overlay || guest_reset_n);
     reg  cpu_on;
@@ -484,13 +492,62 @@ module core_subsystem #(
         .strobed_write(mem_write), .strobed_io(io_cycle)
     );
 
+    // ULAplus 64x8 palette RAM (1 M4K) + mode/register control
+    wire        ulaplus_reg_we, ulaplus_data_we;
+    wire [5:0]  ula_pal_idx;
+    reg  [7:0]  ulaplus_reg;
+    reg         ulaplus_en;
+    (* ramstyle = "M4K, no_rw_check" *) reg [7:0] ulaplus_pal [0:63];
+    reg  [7:0]  ulaplus_ram_q;
+    reg  [7:0]  ulaplus_cpu_q;
+    reg         ulaplus_rd_was_ula;
+
+    wire ulaplus_pal_we = ulaplus_data_we && (ulaplus_reg[7:6] == 2'b00);
+    wire [5:0] ulaplus_rd_addr = ula_px_ce ? ula_pal_idx : ulaplus_reg[5:0];
+    wire ulaplus_active = ulaplus_en && !boot_overlay;
+    wire [7:0] ulaplus_rdata = (ulaplus_reg[7:6] == 2'b00) ? ulaplus_cpu_q :
+                               (ulaplus_reg[7:6] == 2'b01) ? {7'd0, ulaplus_en} :
+                               8'hff;
+    assign ula_pal_en  = ulaplus_active;
+    assign ula_pal_rgb = ulaplus_ram_q;
+
+    always @(posedge clk_sys) begin
+        if (ulaplus_pal_we)
+            ulaplus_pal[ulaplus_reg[5:0]] <= cpu_DO;
+        ulaplus_ram_q <= ulaplus_pal[ulaplus_rd_addr];
+    end
+
+    always @(posedge clk_sys or negedge rst_n) begin
+        if (!rst_n) begin
+            ulaplus_reg        <= 8'd0;
+            ulaplus_en         <= 1'b0;
+            ulaplus_cpu_q      <= 8'd0;
+            ulaplus_rd_was_ula <= 1'b0;
+        end else begin
+            ulaplus_rd_was_ula <= ula_px_ce;
+            if (!ulaplus_rd_was_ula)
+                ulaplus_cpu_q <= ulaplus_ram_q;
+            if (!guest_run) begin
+                ulaplus_reg <= 8'd0;
+                ulaplus_en  <= 1'b0;
+            end else begin
+                if (ulaplus_reg_we)
+                    ulaplus_reg <= cpu_DO;
+                if (ulaplus_data_we && (ulaplus_reg[7:6] == 2'b01))
+                    ulaplus_en <= cpu_DO[0];
+            end
+        end
+    end
+
     spectrum_ula ula (
         .clk_sys(clk_sys), .rst_n(rst_n), .run(boot_overlay || guest_reset_n),
         .ce_cpu(ce_cpu), .ce_ula(ce_ula), .timing_id(timing_id),
         .border(boot_overlay ? 3'd0 : border), .screen_bank7(!boot_overlay && screen_bank7),
+        .ulaplus_en(ulaplus_active),
         .screen_rd_req(screen_rd_req), .screen_rd_bank7(screen_rd_bank7),
         .screen_rd_offset(screen_rd_offset), .screen_rd_valid(screen_rd_valid),
         .screen_rd_data(screen_rd_data), .ula_px_ce(ula_px_ce), .ula_color(ula_color),
+        .ula_pal_idx(ula_pal_idx),
         .ula_x(ula_x), .ula_y(ula_y), .ula_hs_n(ula_hs_n), .ula_vs_n(ula_vs_n),
         .ula_blank(ula_blank), .int_n(ula_int_n), .ula_bus_valid(ula_bus_valid),
         .ula_bus_is_ram(ula_bus_is_ram), .ula_bus_ram_bank(ula_bus_ram_bank),
@@ -504,6 +561,7 @@ module core_subsystem #(
 
     assign psg_ce = ce_psg && rst_n && guest_run && cfg_valid && cfg_psg_enable;
     assign disk_wdata = cpu_DO;
+    assign uart_wdata = cpu_DO;
     wire decoded_ay_req;
     wire [1:0] decoded_ay_op;
     reg ay_pending;
@@ -535,6 +593,10 @@ module core_subsystem #(
         .ay_req(decoded_ay_req), .ay_op(decoded_ay_op), .ay_rdata(ay_rdata),
         .plus3_disk(is_plus3 && cfg_disk_kind == 2'd1),
         .beta_active(beta_io_active), .disk_req(disk_req), .disk_we(disk_we), .disk_reg(disk_reg),
-        .disk_rdata(disk_rdata), .rdata(io_rdata)
+        .disk_rdata(disk_rdata),
+        .uart_req(uart_req), .uart_we(uart_we), .uart_reg(uart_reg), .uart_rdata(uart_rdata),
+        .ulaplus_reg_we(ulaplus_reg_we), .ulaplus_data_we(ulaplus_data_we),
+        .ulaplus_rdata(ulaplus_rdata),
+        .rdata(io_rdata)
     );
 endmodule

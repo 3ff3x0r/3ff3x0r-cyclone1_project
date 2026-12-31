@@ -1,6 +1,7 @@
 module boot_loader_regs #(
-    parameter [7:0] CORE_VER_MAJ_MIN = 8'h04,
-    parameter [7:0] CORE_VER_PATCH   = 8'd0
+    parameter [7:0]  CORE_VER_MAJ_MIN = 8'h05,
+    parameter [7:0]  CORE_VER_PATCH   = 8'd0,
+    parameter [27:0] CORE_GIT_HASH    = 28'h0000000
 ) (
     input  wire        clk_sys,
     input  wire        rst_n,
@@ -81,7 +82,8 @@ module boot_loader_regs #(
         PORT_TOOLS = 8'hf0, PORT_SNAP_7FFD = 8'hf4, PORT_SNAP_1FFD = 8'hf5,
         PORT_SNAP_STAT = 8'hf6, PORT_SNAP_AY = 8'hf7,
         PORT_VER_MAJ = 8'hf9, PORT_VER_PATCH = 8'hfa,
-        PORT_JOY_IDX = 8'hfb, PORT_JOY_KEY = 8'hfc;
+        PORT_JOY_IDX = 8'hfb, PORT_JOY_KEY = 8'hfc,
+        PORT_VER_HASH = 8'hfd;
     localparam [1:0] DMA_IDLE = 2'd0, DMA_READ_WAIT = 2'd1, DMA_READ_DRAIN = 2'd2;
 
     reg [21:0] dma_addr;
@@ -90,6 +92,7 @@ module boot_loader_regs #(
     reg commit_pending, commit_accepted, commit_done_latched;
     reg f8_boot_latched;
     reg [2:0] joy_map_idx;
+    reg [1:0] ver_hash_idx;
 
     // Z80 immediate and block I/O instructions vary the high address byte.
     wire [7:0] port_number = boot_bus_addr[7:0];
@@ -98,7 +101,7 @@ module boot_loader_regs #(
                     ((port_number >= PORT_ADDR0 && port_number <= PORT_COMMIT) ||
                      (port_number >= PORT_KEYS && port_number <= PORT_TOOLS) ||
                      (port_number >= PORT_SNAP_7FFD && port_number <= PORT_SNAP_AY) ||
-                     (port_number >= PORT_VER_MAJ && port_number <= PORT_JOY_KEY));
+                     (port_number >= PORT_VER_MAJ && port_number <= PORT_VER_HASH));
     wire dma_selected = rst_n && boot_overlay && boot_bus_req && boot_bus_io &&
                         port_number == PORT_DATA;
     wire dma_cpu_read = dma_selected && !boot_bus_we;
@@ -156,6 +159,14 @@ module boot_loader_regs #(
                 PORT_SNAP_AY:   boot_bus_rdata = {3'd0, snap_psg_en, snap_ay_sel};
                 PORT_VER_MAJ:   boot_bus_rdata = CORE_VER_MAJ_MIN;
                 PORT_VER_PATCH: boot_bus_rdata = CORE_VER_PATCH;
+                PORT_VER_HASH: begin
+                    case (ver_hash_idx)
+                        2'd0: boot_bus_rdata = {4'd0, CORE_GIT_HASH[27:24]};
+                        2'd1: boot_bus_rdata = CORE_GIT_HASH[23:16];
+                        2'd2: boot_bus_rdata = CORE_GIT_HASH[15:8];
+                        2'd3: boot_bus_rdata = CORE_GIT_HASH[7:0];
+                    endcase
+                end
                 PORT_JOY_IDX:   boot_bus_rdata = {5'd0, joy_map_idx};
                 PORT_JOY_KEY: begin
                     case (joy_map_idx)
@@ -205,6 +216,7 @@ module boot_loader_regs #(
             sd_remount <= 1'b0;
             f8_boot_latched <= 1'b0;
             joy_map_idx <= 3'd0;
+            ver_hash_idx <= 2'd0;
             boot_stage_ok <= 1'b0;
             boot_ram_init_ok <= 1'b0;
             commit_pending <= 1'b0;
@@ -273,6 +285,7 @@ module boot_loader_regs #(
                         sd_remount <= boot_bus_wdata[1] && sd_path_idle && !media_quiesce;
                     end
                     PORT_SNAP_STAT: f8_boot_latched <= 1'b0;
+                    PORT_VER_HASH: ver_hash_idx <= boot_bus_wdata[1:0];
                     PORT_JOY_IDX: if (!descriptor_locked) joy_map_idx <= boot_bus_wdata[2:0];
                     PORT_JOY_KEY: if (!descriptor_locked) begin
                         case (joy_map_idx)

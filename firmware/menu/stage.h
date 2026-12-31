@@ -95,6 +95,7 @@ uint8_t nmi_is_frozen(void);
 uint8_t resume_frozen_game(MenuState *st);
 uint8_t launch_savemgr(void (*progress)(const char *msg));
 void read_core_version(uint8_t *maj, uint8_t *min, uint8_t *patch);
+void read_core_git_hash(char out[8]);
 void joy1_apply_preset(MenuState *st, uint8_t preset);
 
 /* Stage, CRC-verify, and launch an on-SD modular Z80 app from /APPS at 0x6000.

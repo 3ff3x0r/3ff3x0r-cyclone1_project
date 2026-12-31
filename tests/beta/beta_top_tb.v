@@ -47,6 +47,7 @@ module beta_top_tb;
         .vga_r(), .vga_g(), .vga_b(), .vga_hs_n(), .vga_vs_n(), .vga_blank(),
         .ps2_clk(1'b1), .ps2_data(1'b1), .joy1_n(6'h3f), .joy2_n(6'h3f),
         .audio_l(), .audio_r(), .sd_cs_n(), .sd_sck(), .sd_mosi(), .sd_miso(1'b1),
+        .esp_txd(1'b1), .esp_rxd(),
         .pending_profile_id(4'd8), .pending_ram_size_id(2'd2),
         .pending_timing_id(3'd5), .pending_paging_id(3'd4),
         .pending_rom_set_id(16'd1), .pending_rom_valid_mask(4'b0111),

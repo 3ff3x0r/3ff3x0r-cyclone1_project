@@ -7,6 +7,7 @@ module spectrum_ula (
     input  wire [2:0]  timing_id,
     input  wire [2:0]  border,
     input  wire        screen_bank7,
+    input  wire        ulaplus_en,
     output wire        screen_rd_req,
     output wire        screen_rd_bank7,
     output wire [12:0] screen_rd_offset,
@@ -14,6 +15,7 @@ module spectrum_ula (
     input  wire [7:0]  screen_rd_data,
     output wire        ula_px_ce,
     output wire [3:0]  ula_color,
+    output wire [5:0]  ula_pal_idx,
     output reg  [9:0]  ula_x,
     output reg  [8:0]  ula_y,
     output wire        ula_hs_n,
@@ -130,15 +132,19 @@ module spectrum_ula (
     reg float_active_r;
     reg [2:0] bus_x_lo;
     wire [7:0] attr = draw_x[3] ? active_attr_odd : active_attr_even;
-    wire ink = pixel_pair[~draw_x[3:0]] ^ (attr[7] && flash_phase);
+    wire ink = pixel_pair[~draw_x[3:0]] ^ (!ulaplus_en && attr[7] && flash_phase);
     wire float_active = float_active_r;
     wire [7:0] video_bus = bus_x_lo[2] ?
                            (bus_x_lo[1] ? active_attr_odd : pixel_pair[7:0]) :
                            (bus_x_lo[1] ? active_attr_even : pixel_pair[15:8]);
     wire video_transfer = ula_px_ce && float_active && !bus_x_lo[0];
+    wire in_picture = picture_line && draw_x < 10'd256;
     assign ula_color = ula_blank ? 4'd0 :
-                       picture_line && draw_x < 10'd256 ?
+                       in_picture ?
                            {attr[6], ink ? attr[2:0] : attr[5:3]} : {1'b0, border};
+    assign ula_pal_idx = in_picture ?
+                         {attr[7:6], !ink, ink ? attr[2:0] : attr[5:3]} :
+                         {3'b001, border};
     assign floating_bus = float_active ? video_bus : 8'hff;
     wire [7:0] retained_asic_bus = cpu_bus_sample_valid ? cpu_bus_sample : last_asic_bus;
     assign asic_bus = video_transfer ? video_bus : retained_asic_bus;

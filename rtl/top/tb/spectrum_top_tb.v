@@ -60,6 +60,7 @@ module spectrum_top_tb;
         .vga_r(), .vga_g(), .vga_b(), .vga_hs_n(), .vga_vs_n(), .vga_blank(),
         .ps2_clk(ps2_clk), .ps2_data(ps2_data), .joy1_n(6'h3f), .joy2_n(6'h3f),
         .audio_l(), .audio_r(), .sd_cs_n(), .sd_sck(), .sd_mosi(), .sd_miso(1'b1),
+        .esp_txd(1'b1), .esp_rxd(),
         .pending_profile_id(EXPECTED_CFG[40:37]), .pending_ram_size_id(EXPECTED_CFG[36:35]),
         .pending_timing_id(EXPECTED_CFG[34:32]), .pending_paging_id(EXPECTED_CFG[31:29]),
         .pending_rom_set_id(EXPECTED_CFG[28:13]), .pending_rom_valid_mask(EXPECTED_CFG[12:9]),

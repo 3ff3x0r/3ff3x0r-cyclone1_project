@@ -30,7 +30,7 @@ module boot_completion_tb;
         .ay_rdata(8'hff), .ay_dbg_sel(4'd0),
         .snap_7ffd(), .snap_1ffd(), .snap_border(), .snap_beeper(), .snap_mic(),
         .snap_im(), .snap_ay_sel(), .snap_psg_en(),
-        .disk_rdata(8'hff),
+        .disk_rdata(8'hff), .uart_rdata(8'hff),
         .boot_bus_req(boot_req), .boot_bus_io(boot_io), .boot_bus_we(boot_we),
         .boot_bus_addr(boot_addr), .boot_bus_wdata(boot_wdata),
         .boot_bus_ready(boot_ready), .boot_bus_rdata(boot_rdata)
@@ -51,6 +51,7 @@ module boot_completion_tb;
         .loader_regs_ready(1'b1), .loader_regs_rdata(8'hff),
         .epcs_ready(1'b1), .epcs_rdata(8'hff),
         .spi_bridge_ready(spi_ready), .spi_bridge_rdata(spi_rdata),
+        .uart_rdata(8'hff),
         .boot_mem_req(mem_req), .boot_mem_accept(mem_accept), .boot_mem_we(mem_we),
         .boot_mem_addr(mem_addr), .boot_mem_wdata(mem_wdata),
         .boot_mem_rvalid(1'b0), .boot_mem_rdata(8'd0)

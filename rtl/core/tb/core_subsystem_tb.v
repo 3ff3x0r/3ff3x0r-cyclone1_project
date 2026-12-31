@@ -94,6 +94,7 @@ module core_subsystem_tb;
         .screen_rd_req(screen_rd_req), .screen_rd_bank7(screen_rd_bank7),
         .screen_rd_offset(screen_rd_offset), .screen_rd_valid(screen_rd_valid),
         .screen_rd_data(screen_rd_data), .ula_px_ce(ula_px_ce), .ula_color(ula_color),
+        .ula_pal_en(), .ula_pal_rgb(),
         .ula_x(ula_x), .ula_y(ula_y), .ula_hs_n(ula_hs_n), .ula_vs_n(ula_vs_n),
         .ula_blank(ula_blank), .key_matrix_n(key_matrix_n), .joy1(joy1), .joy2(joy2),
         .ear_bit(1'b1), .mic_bit(mic_bit), .beeper_bit(beeper_bit),
@@ -102,7 +103,8 @@ module core_subsystem_tb;
         .snap_7ffd(), .snap_1ffd(), .snap_border(), .snap_beeper(), .snap_mic(),
         .snap_im(), .snap_ay_sel(), .snap_psg_en(),
         .disk_req(disk_req), .disk_we(disk_we), .disk_reg(disk_reg), .disk_wdata(disk_wdata),
-        .disk_rdata(8'h73), .disk_motor(disk_motor)
+        .disk_rdata(8'h73), .disk_motor(disk_motor),
+        .uart_req(), .uart_we(), .uart_reg(), .uart_wdata(), .uart_rdata(8'hff)
     );
 
     integer accepted_phases = 0, delivered_phases = 0, delivered_resets = 0;

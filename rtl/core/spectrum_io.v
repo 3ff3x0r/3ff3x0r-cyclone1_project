@@ -33,6 +33,13 @@ module spectrum_io (
     output wire        disk_we,
     output reg  [2:0]  disk_reg,
     input  wire [7:0]  disk_rdata,
+    output wire        uart_req,
+    output wire        uart_we,
+    output wire [1:0]  uart_reg,
+    input  wire [7:0]  uart_rdata,
+    output wire        ulaplus_reg_we,
+    output wire        ulaplus_data_we,
+    input  wire [7:0]  ulaplus_rdata,
     output reg  [7:0]  rdata
 );
     wire fe_select = !addr[0];
@@ -105,6 +112,19 @@ module spectrum_io (
     assign disk_req = cycle_done && disk_selected;
     assign disk_we = write_cycle;
 
+    // ZX Spectrum Next UART ports: 133Bh (TX/status), 143Bh (RX/prescaler), 153Bh (select)
+    wire uart_selected = (addr[7:0] == 8'h3b) &&
+                         (addr[15:8] == 8'h13 || addr[15:8] == 8'h14 || addr[15:8] == 8'h15);
+    assign uart_req = cycle_done && uart_selected;
+    assign uart_we  = write_cycle;
+    assign uart_reg = addr[10] ? {addr[8], !addr[8]} : 2'd0;
+
+    // ULAplus ports: BF3Bh (register select, write-only), FF3Bh (data read/write)
+    wire ulaplus_reg_sel  = (addr == 16'hbf3b);
+    wire ulaplus_data_sel = (addr == 16'hff3b);
+    assign ulaplus_reg_we  = write_done && ulaplus_reg_sel;
+    assign ulaplus_data_we = write_done && ulaplus_data_sel;
+
     always @* begin
         if (is_plus3)
             rdata = !paging_locked && (addr & 16'hf003) == 16'h0001 ?
@@ -120,6 +140,10 @@ module spectrum_io (
             rdata = ay_rdata;
         if (disk_selected)
             rdata = disk_rdata;
+        if (uart_selected)
+            rdata = uart_rdata;
+        if (ulaplus_data_sel)
+            rdata = ulaplus_rdata;
     end
 
     always @(posedge clk_sys or negedge rst_n) begin

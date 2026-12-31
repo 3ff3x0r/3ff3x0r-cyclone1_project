@@ -49,6 +49,7 @@ module sd_boot_tk90x_tb;
         .ps2_clk(1'b1), .ps2_data(1'b1), .joy1_n(6'h3f), .joy2_n(6'h3f),
         .audio_l(), .audio_r(),
         .sd_cs_n(sd_cs_n), .sd_sck(sd_sck), .sd_mosi(sd_mosi), .sd_miso(sd_miso),
+        .esp_txd(1'b1), .esp_rxd(),
         .pending_profile_id(4'd0), .pending_ram_size_id(2'd0),
         .pending_timing_id(3'd0), .pending_paging_id(3'd0), .pending_rom_set_id(16'd0),
         .pending_rom_valid_mask(4'd0), .pending_psg_enable(1'b0), .pending_disk_kind(2'd0),

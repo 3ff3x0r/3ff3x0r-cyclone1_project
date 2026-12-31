@@ -190,8 +190,8 @@ cartridge,nc,,,J13-49,Net-(J13-Pin_49),nc,unconnected,ipc,,
 cartridge,nc,,,J16-49,Net-(J16-Pin_49),nc,unconnected,ipc,,
 cartridge,supply,,,J13-50,-12V,power,board rail,ipc,,
 cartridge,supply,,,J16-50,-12V,power,board rail,ipc,,
-esp8266,esp_txd,237,/USBP1,J2-2,/USBP1,input,release,ipc_qsf,pUsbP1,TXD/RXD names use the ESP perspective. Leave both U1 pads undriven.
-esp8266,esp_rxd,236,/USBN1,J2-7,/USBN1,input,release,ipc_qsf,pUsbN1,TXD/RXD names use the ESP perspective. Leave both U1 pads undriven.
+esp8266,esp_txd,237,/USBP1,J2-2,/USBP1,input,uart_rx,ipc_qsf,pUsbP1,TXD/RXD names use the ESP perspective (ESP->FPGA UART RX).
+esp8266,esp_rxd,236,/USBN1,J2-7,/USBN1,output,uart_tx,ipc_qsf,pUsbN1,TXD/RXD names use the ESP perspective (FPGA->ESP UART TX, idle-high).
 esp8266,ground,,,J2-1,GND,power,board rail,ipc,,
 esp8266,nc,,,J2-3,unconnected-(J2-Pin_3-Pad3),nc,unconnected,ipc,,
 esp8266,supply,,,J2-4,+3.3V,power,board rail,ipc,,

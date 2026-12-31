@@ -1,5 +1,6 @@
 module trhmsx_spectrum_top #(
-    parameter BOOT_ROM_FILE = "../../firmware/menu/boot.hex"
+    parameter BOOT_ROM_FILE = "../../firmware/menu/boot.hex",
+    parameter [27:0] CORE_GIT_HASH = 28'h0000000
 ) (
     input  wire clk_21m,
     input  wire cart_reset_n,
@@ -58,6 +59,8 @@ module trhmsx_spectrum_top #(
     output wire cart_rd_n,
     output wire cart_clock_out,
 
+    input  wire esp_txd,
+    output wire esp_rxd,
     // Unused pads remain high-impedance inputs.
     /* verilator lint_off UNUSEDSIGNAL */
     input  wire ext_clk,
@@ -97,8 +100,6 @@ module trhmsx_spectrum_top #(
     input  wire cart_d6,
     input  wire cart_sw1,
     input  wire cart_sw2,
-    input  wire esp_txd,
-    input  wire esp_rxd,
     input  wire unused_238,
     input  wire unused_239
     /* verilator lint_on UNUSEDSIGNAL */
@@ -180,7 +181,8 @@ module trhmsx_spectrum_top #(
     // Native line doubling uses the c0 fabric clock for VGA scanout.
     // The boot ROM programs the internal loader registers over the Z80 bus.
     spectrum_top #(
-        .BOOT_ROM_FILE(BOOT_ROM_FILE), .USE_INTERNAL_LOADER_REGS(1'b1)
+        .BOOT_ROM_FILE(BOOT_ROM_FILE), .USE_INTERNAL_LOADER_REGS(1'b1),
+        .CORE_GIT_HASH(CORE_GIT_HASH)
     ) spectrum (
         .clk_sys(clk_sys), .clk_cpu(clk_cpu), .rst_n(rst_n),
         .clk_vga(clk_sys), .rst_vga_n(rst_n),
@@ -194,6 +196,7 @@ module trhmsx_spectrum_top #(
         .joy2_n({joy2_b, joy2_a, joy2_right, joy2_left, joy2_down, joy2_up}),
         .audio_l(audio_l), .audio_r(audio_r),
         .sd_cs_n(sd_cs_n), .sd_sck(sd_sck), .sd_mosi(sd_mosi), .sd_miso(sd_miso),
+        .esp_txd(esp_txd), .esp_rxd(esp_rxd),
         .pending_profile_id(4'd0), .pending_ram_size_id(2'd0),
         .pending_timing_id(3'd0), .pending_paging_id(3'd0), .pending_rom_set_id(16'd0),
         .pending_rom_valid_mask(4'd0), .pending_psg_enable(1'b0), .pending_disk_kind(2'd0),
