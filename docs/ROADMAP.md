@@ -123,9 +123,9 @@ To maximize room on the EP1C12 for high-value Phase 5 **Next-Lite** features, fo
 
 1. **`5.1 ULAplus` (`BF3Bh`/`FF3Bh`, 64-color palette from 512 colors) — *Complete & Timing-Closed in `fa7da38`!*** (`1 M4K` palette + `512×9` scandoubler with `0` extra M4Ks; combined with Phase 4 UART + Git hash for only `+250 LEs` total!).
    - High visual payoff on our 6-bit-per-channel VGA DAC (18-bit RGB), tiny LE footprint, zero paging complexity, and no overlap with existing menu features.
-2. **`5.2 TurboSound` (2nd `ay_3_8912`) + `SpecDrum`/Covox 8-bit DAC:** `~610 LEs` (`461 LEs` for 2nd AY + `~150 LEs` DAC), `0 M4K`. *(Instantiate a clean 2nd AY rather than fragile time-multiplexing.)*
-3. **`5.3 Z80N` extended opcodes + `NextREG` (`243Bh`/`253Bh`):** `~650–800 LEs`, `1 M4K` (derived from `MiSTer-devel/ZXNext_MISTer` `t80na` + register bank exposing turbo speed, UART, ULAplus, and active features) — plus optional faster CPU Turbo refactor (`~10.74–14 MHz`) if timing allows.
-4. **`5.4 DivMMC` + `esxDOS` *(Deprioritized / Optional)*:** `~450 LEs`, `0–1 M4K`.
+2. **`5.2 TurboSound` (2nd `ay_3_8912`) + `SpecDrum`/Covox 8-bit DAC — *Complete & Timing-Closed in `c3e5cf2` (`v0.6.0`)!*** (`0` extra M4Ks; ABC/ACB stereo via NextREG `0x08` bit 5, `FFFDh` `FFh`/`FEh` chip select, `DFh`/`FBh` zero-DC-offset DAC).
+3. **`5.3 Z80N` extended opcodes + `NextREG` (`243Bh`/`253Bh`) — *Complete & Timing-Closed in `c3e5cf2` (`v0.6.0`)!*** (14 single-M-cycle `ED`-prefix opcodes in `T80.vhd` using a single shared 4-stage 16-bit barrel shifter saving 153 LEs, `0` extra M4Ks; combined Phase 5.2 + 5.3 fits in **`8,181 / 12,060` LEs (68%, `3,879` LEs free)**, `39 / 52` M4Ks, **`+0.280 ns` WNS / `0.000 ns` TNS**).
+4. **`5.4 DivMMC` + `esxDOS` *(Next / Optional)*:** `~450 LEs`, `0–1 M4K` (`3,879` free LEs and `13` free M4Ks available!).
    - Reuses Phase 3's shared raw SPI shifter + 128 KiB of SDRAM (`0x280000+`). Because our startup menu + `/APPS/SAVEMGR.BIN` already covers SD browsing, `.SNA`/`.Z80`/`.TAP`/`.TRD` loading, and save states at 0 guest LEs, DivMMC is deferred unless needed specifically for esxDOS dot-commands (e.g. `NetManZX` / `.wifi` tools) or huge multi-load `.TAP` streaming > 512 KiB.
 5. **M4K Reserve ("Ace in the Hole" — optional if M4Ks tighten or for Layer 2):**
    - Replace the 27-M4K `screen_mirror` with a **2-M4K SDRAM scanline prefetch buffer**, reclaiming **25 M4Ks** (jumping to ~38+ free M4Ks)—making **Layer 2** (`256×192×8bpp`) or additional BRAM features feasible on EP1C12.
