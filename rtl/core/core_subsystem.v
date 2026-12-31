@@ -113,17 +113,27 @@ module core_subsystem #(
     wire guest_on = cpu_on && !boot_overlay && cfg_valid;
     wire guest_run = guest_reset_n && !boot_overlay;
     reg  [2:0] timing_id;
+    reg  [2:0] paging_id_r;
+    reg  [3:0] rom_valid_mask_r;
+    reg        beta_enable_r;
     reg        is_plus3;
     reg        is_tk;
     always @(posedge clk_sys or negedge rst_n) begin
         if (!rst_n) begin
-            timing_id <= OVERLAY_TIMING_ID;
-            is_plus3  <= 1'b0;
-            is_tk     <= (OVERLAY_TIMING_ID == 3'd3 || OVERLAY_TIMING_ID == 3'd4);
+            timing_id        <= OVERLAY_TIMING_ID;
+            paging_id_r      <= 3'd0;
+            rom_valid_mask_r <= 4'd0;
+            beta_enable_r    <= 1'b0;
+            is_plus3         <= 1'b0;
+            is_tk            <= (OVERLAY_TIMING_ID == 3'd3 || OVERLAY_TIMING_ID == 3'd4);
         end else begin
-            timing_id <= cfg_valid && !boot_overlay ? cfg_timing_id : OVERLAY_TIMING_ID;
-            is_plus3  <= (cfg_paging_id == 3'd3);
-            is_tk     <= (timing_id == 3'd3 || timing_id == 3'd4);
+            timing_id        <= cfg_valid && !boot_overlay ? cfg_timing_id : OVERLAY_TIMING_ID;
+            paging_id_r      <= cfg_paging_id;
+            rom_valid_mask_r <= cfg_rom_valid_mask;
+            beta_enable_r    <= (cfg_disk_kind == 2'd2 && cfg_paging_id == 3'd4 &&
+                                 cfg_rom_valid_mask[2]);
+            is_plus3         <= (cfg_paging_id == 3'd3);
+            is_tk            <= (timing_id == 3'd3 || timing_id == 3'd4);
         end
     end
 
@@ -178,11 +188,10 @@ module core_subsystem #(
     end
 
     spectrum_mmu mmu (
-        .clk_sys(clk_sys), .rst_n(rst_n), .run(guest_run), .paging_id(cfg_paging_id),
-        .rom_valid_mask(cfg_rom_valid_mask), .addr(addr),
+        .clk_sys(clk_sys), .rst_n(rst_n), .run(guest_run), .paging_id(paging_id_r),
+        .rom_valid_mask(rom_valid_mask_r), .addr(addr),
         .port_write(io_write_done), .port_data(cpu_DO[5:0]),
-        .beta_enable(cfg_disk_kind == 2'd2 && cfg_paging_id == 3'd4 &&
-                     cfg_rom_valid_mask[2]),
+        .beta_enable(beta_enable_r),
         .opcode_read(guest_on && mem_read && !m1_n),
         .is_ram(ula_bus_is_ram), .ram_bank(ula_bus_ram_bank), .mapped(mapped),
         .physical_addr(physical_addr), .screen_bank7(screen_bank7),
