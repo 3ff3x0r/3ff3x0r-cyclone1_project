@@ -86,12 +86,16 @@ module boot_loader_regs_tb;
         end
     endtask
 
-    // Consecutive calls can present adjacent accesses without dropping req.
+    // Match core_subsystem's boot_req_r timing: boot_bus_addr is stable
+    // at least one clk_sys cycle before boot_bus_req asserts.
     task drive_bus;
         input io, we;
         input [15:0] address;
         input [7:0] data;
         begin
+            @(negedge clk_sys);
+            boot_bus_req = 0;
+            boot_bus_addr = address;
             @(negedge clk_sys);
             boot_bus_req = 1;
             boot_bus_io = io;

@@ -98,12 +98,10 @@ module boot_loader_regs #(
     // Z80 immediate and block I/O instructions vary the high address byte.
     wire [7:0] port_number = boot_bus_addr[7:0];
     wire unused_high_addr = &{1'b0, boot_bus_addr[15:8]};
-    wire selected = rst_n && boot_overlay && boot_bus_req && boot_bus_io &&
-                    ((port_number >= PORT_ADDR0 && port_number <= PORT_COMMIT) ||
-                     (port_number >= PORT_KEYS && port_number <= PORT_TOOLS) ||
-                     (port_number >= PORT_SNAP_7FFD && port_number <= PORT_SNAP_AY) ||
-                     (port_number >= PORT_VER_MAJ && port_number <= PORT_VER_HASH));
+    reg is_reg_port_r;
     reg is_dma_port_r;
+    wire selected = rst_n && boot_overlay && boot_bus_req && boot_bus_io &&
+                    is_reg_port_r;
     wire dma_selected = rst_n && boot_overlay && boot_bus_req && boot_bus_io &&
                         is_dma_port_r;
     wire dma_cpu_read = dma_selected && !boot_bus_we;
@@ -121,7 +119,7 @@ module boot_loader_regs #(
     assign ext_ld_mem_wdata = boot_bus_wdata;
     assign loader_regs_idle = !ext_ld_mem_req && dma_state == DMA_IDLE;
     assign boot_bus_ready = selected &&
-        (port_number != PORT_DATA || dma_write_take || dma_read_take || dma_skip);
+        (!is_dma_port_r || dma_write_take || dma_read_take || dma_skip);
 
     // Check all three bytes before narrowing to the 512 KiB media cache.
     assign pending_tap_mounted = tape_bytes != 0 && tape_bytes <= 24'h080000;
@@ -192,15 +190,25 @@ module boot_loader_regs #(
         endcase
     end
 
-    always @(posedge clk_sys) begin
-        reg_rdata_r   <= reg_rdata_c;
-        is_dma_port_r <= (port_number == PORT_DATA);
+    always @(posedge clk_sys or negedge rst_n) begin
+        if (!rst_n) begin
+            reg_rdata_r   <= 8'hff;
+            is_dma_port_r <= 1'b0;
+            is_reg_port_r <= 1'b0;
+        end else begin
+            reg_rdata_r   <= reg_rdata_c;
+            is_dma_port_r <= (port_number == PORT_DATA);
+            is_reg_port_r <= ((port_number >= PORT_ADDR0 && port_number <= PORT_COMMIT) ||
+                              (port_number >= PORT_KEYS && port_number <= PORT_TOOLS) ||
+                              (port_number >= PORT_SNAP_7FFD && port_number <= PORT_SNAP_AY) ||
+                              (port_number >= PORT_VER_MAJ && port_number <= PORT_VER_HASH));
+        end
     end
 
     always @* begin
         boot_bus_rdata = 8'hff;
         if (selected && !boot_bus_we) begin
-            if (port_number == PORT_DATA)
+            if (is_dma_port_r)
                 boot_bus_rdata = dma_read_take ? ext_ld_mem_rdata : 8'hff;
             else
                 boot_bus_rdata = reg_rdata_r;

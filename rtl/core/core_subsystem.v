@@ -201,6 +201,8 @@ module core_subsystem #(
             io_write_done <= guest_run && io_done && !wr_n;
     end
 
+    wire start_confirmed_read;
+
     spectrum_mmu mmu (
         .clk_sys(clk_sys), .rst_n(rst_n), .run(guest_run), .paging_id(paging_id_r),
         .rom_valid_mask(rom_valid_mask_r), .addr(addr),
@@ -209,7 +211,7 @@ module core_subsystem #(
         .divmmc_enable(divmmc_en_r),
         .divmmc_ctrl_we(decoded_divmmc_ctrl_we),
         .divmmc_ctrl_wdata(cpu_DO),
-        .opcode_read(guest_on && mem_read && !m1_n),
+        .opcode_read(guest_on && (mem_read || start_confirmed_read) && !m1_n),
         .is_ram(ula_bus_is_ram), .ram_bank(ula_bus_ram_bank), .mapped(mapped),
         .physical_addr(physical_addr), .screen_bank7(screen_bank7),
         .paging_locked(paging_locked), .disk_motor(disk_motor),
@@ -256,12 +258,14 @@ module core_subsystem #(
     wire guest_access = guest_on && (snap_read_ok || nmi_mem_ok ||
                         (mapped && (mem_read || (mem_write && ula_bus_is_ram))));
     wire boot_access = cpu_on && boot_overlay && (strobed_read || mem_write || io_cycle);
-    assign cpu_mem_req = guest_access && !access_taken && !read_pending;
-    assign cpu_mem_addr = snap_read_ok ? {14'h04a0, addr[7:0]} :
-                          nmi_mem_ok   ? {14'h04a1, addr[7:0]} :
-                                         physical_addr;
-    assign cpu_mem_we = cpu_mem_req && mem_write && !snap_read_ok && !nmi_read_ok;
-    assign cpu_mem_wdata = cpu_DO;
+    reg        cpu_mem_req_r;
+    reg [21:0] cpu_mem_addr_r;
+    reg        cpu_mem_we_r;
+    reg [7:0]  cpu_mem_wdata_r;
+    assign cpu_mem_req   = cpu_mem_req_r;
+    assign cpu_mem_addr  = cpu_mem_addr_r;
+    assign cpu_mem_we    = cpu_mem_we_r;
+    assign cpu_mem_wdata = cpu_mem_wdata_r;
     assign boot_bus_req = boot_req_r;
     assign boot_bus_io = boot_io_r;
     assign boot_bus_we = boot_we_r;
@@ -347,6 +351,37 @@ module core_subsystem #(
         end
     end
 
+    wire next_snap_read_ok = snap_overlay && overlay_page0;
+    wire next_nmi_read_ok  = nmi_overlay && overlay_page0;
+    wire read_issue_valid  = start_confirmed_read && !access_taken && !read_pending &&
+                             (next_snap_read_ok || next_nmi_read_ok || mapped);
+
+    always @(posedge clk_sys or negedge rst_n) begin
+        if (!rst_n) begin
+            cpu_mem_req_r   <= 1'b0;
+            cpu_mem_addr_r  <= 22'd0;
+            cpu_mem_we_r    <= 1'b0;
+            cpu_mem_wdata_r <= 8'd0;
+        end else if (read_issue_valid) begin
+            cpu_mem_req_r   <= 1'b1;
+            cpu_mem_addr_r  <= next_snap_read_ok ? {14'h04a0, addr[7:0]} :
+                               next_nmi_read_ok  ? {14'h04a1, addr[7:0]} :
+                                                   physical_addr;
+            cpu_mem_we_r    <= 1'b0;
+            cpu_mem_wdata_r <= 8'd0;
+        end else if (!guest_access || access_taken || read_pending || mem_take) begin
+            cpu_mem_req_r   <= 1'b0;
+            cpu_mem_we_r    <= 1'b0;
+        end else if (!cpu_mem_req_r) begin
+            cpu_mem_req_r   <= 1'b1;
+            cpu_mem_addr_r  <= snap_read_ok ? {14'h04a0, addr[7:0]} :
+                               nmi_mem_ok   ? {14'h04a1, addr[7:0]} :
+                                              physical_addr;
+            cpu_mem_we_r    <= mem_write && !snap_read_ok && !nmi_read_ok;
+            cpu_mem_wdata_r <= cpu_DO;
+        end
+    end
+
     always @(posedge clk_sys or negedge rst_n) begin
         if (!rst_n) begin
             boot_req_r <= 1'b0;
@@ -410,7 +445,7 @@ module core_subsystem #(
     wire hold_idle = !bus_busy && (cpu_quiesce || (!boot_overlay && (!cfg_valid || !mem_ready)));
     wire cpu_clock_run = phase_ready && !hold_idle;
     assign cpu_quiesced = cpu_quiesce && (!cpu_on || !bus_busy) &&
-                          !read_pending && !phase_pending;
+                          !read_pending && !cpu_mem_req_r && !phase_pending;
     // Complete the fabric handshake before releasing the CPU phase.
     wire boot_wait = boot_access && !access_taken;
 
@@ -437,12 +472,16 @@ module core_subsystem #(
     wire mem_write_due = mem_write && neg_phase && mem_age == 2'd1;
     wire mem_result_ready = read_done || response_available;
     wire late_read = guest_on && guest_mapped && mem_read_due && !mem_result_ready;
-    wire late_write = guest_access && mem_write_due && !access_taken &&
-                      (read_pending || !cpu_mem_accept);
+    wire late_write = guest_access && mem_write_due && !access_taken && !mem_take;
     // Only the positive phase has a read deadline. While guest I/O is
     // active the bus is busy and the boot bus cannot stall the CPU.
     wire neg_ready = phase_ready && neg_phase && !io_delay && !late_write;
     assign mem_ce_n = phase_ready && neg_phase && !late_write && !hold_idle && !boot_wait;
+    // Identical to mem_ce_n when !access_cycle (late_write is 0 when !mem_write),
+    // without a combinational dependency on late_write/guest_access/mapped.
+    assign start_confirmed_read = guest_on && !strobed_read &&
+                                  phase_ready && neg_phase && !hold_idle && !boot_wait &&
+                                  read_on_neg && rfsh_n && wr_n && !access_cycle;
     assign cpu_ce_p = cpu_clock_run && pos_phase && !mem_delay && !boot_wait && !late_read;
     assign cpu_ce_n = neg_ready && !hold_idle && !boot_wait;
     assign io_done = guest_on && io_cycle && neg_ready && io_age == 2'd2;
