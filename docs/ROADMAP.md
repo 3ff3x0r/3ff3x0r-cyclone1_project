@@ -58,10 +58,10 @@ To maximize room on the EP1C12 for high-value Phase 5 **Next-Lite** features, fo
   - When enabled and `tap_ear_valid` is asserted, mix a comfortable monitor level of `tap_ear_bit` into `audio_l`/`audio_r` in `rtl/audio/audio_subsystem.v` so real-time `LOAD ""` plays the classic tape loading song on J11.
 - **1.3 LE cleanup — Reuse single main ULA for `boot_overlay` (`-147 LEs`, `0 M4K`):** *(Implemented & timing-closed in `6506dbd`, reclaiming `-154 LEs` net across Phase 1+2)*
   - Eliminate the duplicate `spectrum_ula:gen_boot_raster.ula` (`147 LEs`) by muxing the main guest `ula` inputs during `boot_overlay`.
-- **1.4 Master audio volume control (`~20 LEs`, `0 M4K`) *(Implemented & timing-closed in `4416918`)*:**
-  - Pipelined output attenuator in `rtl/audio/audio_subsystem.v` (`Mute / 12% / 25% / 50% / 75% / 100%`) controllable both in `Settings and tools` (defaults to `50%` for dumb speakers) and live via `PgUp`/`PgDn` PS/2 hotkeys.
-- **1.5 Smart multi-load TAP pause/continue (`~10 LEs`, `0 M4K`) *(Implemented & timing-closed in `4416918`)*:**
-  - `F9` toggles Play/Pause without rewinding; configurable `TAP pause` (`Manual F9` / `Auto data`) in `tap_player.v` + `Settings and tools` plays straight through 19-byte `0x00` ROM headers and automatically pauses after data/stage blocks until `F9` is pressed.
+- **1.4 Master audio volume control (`~20 LEs`, `0 M4K`) *(Confirmed on hardware in `4416918`, carried into `8f5ab04`)*:**
+  - Pipelined output attenuator in `rtl/audio/audio_subsystem.v` (`Mute / 12% / 25% / 50% / 75% / 100%`) controllable both in `Settings and tools` (defaults to `50%` for dumb speakers) and live via `PgUp`/`PgDn` PS/2 hotkeys. Classic tape monitor audio stays always-on (controllable via `PgUp`/`PgDn`), and OCM-style reset shortcuts (`F12` = soft reboot, `Ctrl+F12` = menu) replace `F11`/`F12`.
+- **1.5 Bench-dropped TAP extras (`0 LEs`):**
+  - `TAP auto-pause` and turbo-scaled `TAP speed` were bench-tested and removed in `8f5ab04` to keep the menu and RTL lean (multi-block loaders error on forced pauses, and ~5.37 MHz turbo-TAP is too modest; manual `F9` Play/Pause remains, and optional ROM `0x0556` `LD-BYTES` flash-load is parked as a future enhancement).
 - **Exit criteria:** Bench log complete, tape sound toggle, volume control, and multi-load TAP pause verified on J11, all automated suites + Quartus 85.909 MHz timing pass.
 
 ---
@@ -84,9 +84,9 @@ To maximize room on the EP1C12 for high-value Phase 5 **Next-Lite** features, fo
 
 ---
 
-### Phase 3 — Shared Raw SPI, On-SD EPCS4 Core Flasher & Save/Load States
+### Phase 3 — Shared Raw SPI, On-SD EPCS4 Core Flasher & Save/Load States *(Timing-closed in `8f5ab04`!)*
 **Goal:** Reclaim ~500 LEs by unifying SD SPI, unlock PC-free core updates/OCM switching from the menu, and add emulator-style save/load states.
-**Estimated net FPGA delta:** **`-400 LEs` net savings**, `0 M4Ks` net.
+**Measured net FPGA delta (`8f5ab04` vs M2 `d3995e0`):** **`−616 LEs` (`6,599 / 12,060`, 55%) and `−1 M4K` (`37 / 52`, 71%), `+0.366 ns` WNS / `0.000 ns` TNS!**
 
 - **3.1 Shared raw 8-bit SPI byte shifter (`-500 LEs` net, `0 M4K` net):**
   - Replace the `596-LE` hardware SD-init FSM (`sd_spi_reader.v`) and `83-LE / 1-M4K` `boot_sd_bridge.v` with a single **~70 LE** hardware SPI byte shifter (DivMMC-compatible `E7h`/`EBh` style).

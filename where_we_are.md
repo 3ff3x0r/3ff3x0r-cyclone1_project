@@ -2,27 +2,20 @@
 
 As of 2026-12-30
 
-## Quick status — PHASE 1 + PHASE 2 TIMING-CLOSED ON `feature/phase1-2-audio-snap-turbo` (`main` stays on M2 `d3995e0`)
+## Quick status — COMPLETE PHASE 3 TIMING-CLOSED (`8f5ab04`, `feature/phase3-spi-flash-savestate` / `feature/phase3c-savestates`)
 
-Checkout: **/home/leon/Projects/cyclone1_project**, branch **feature/phase1-2-audio-snap-turbo** (Phase 1+2 ready to flash; `main` remains on M2 `d3995e0` while physical board testing finishes).
-
-1. **Timing-closed Phase 1 + Phase 2 + Volume/Auto-Pause EP1C12 `.pof` (`4416918`, Quartus II 11.0 SP1):**
-   - **File:** `../xp-quartus-reports/ep1c12-menu-4416918.pof` (524,489 bytes) — also in XP Shared Documents with full reports (`ep1c12-menu-4416918.*`) and matching `MENU.BIN`
-   - **SHA-256:** `d8d358fef1e97dbeaf915500e3f314ce78e9634e95cb7ceec6bf49394f3229ae`
-   - **Resources:** **7,141 / 12,060 LEs (59%, −74 LEs vs M2 `d3995e0`)**, 38 / 52 M4Ks (73%), 155,648 / 239,616 RAM bits (65%), 1 / 2 PLLs (50%)
-   - **TimeQuest:** 0 unconstrained clocks, fabric setup **+0.300 ns WNS / 0.000 ns TNS** (`clk[1]` +1.931 ns, `extclk[0]` +4.357 ns), hold **+0.861 ns**, recovery **+3.514 ns**, removal **+6.536 ns**, minimum pulse width **+4.002 ns**.
-   - **Hardware features added since M2:** Classic tape-loading audio mix (`Tape sound: On/Off`, default `On`), OCM-style **master speaker volume** (`PgUp`/`PgDn` live across `Mute/12%/25%/50%/75%/100%` + Settings preset defaulting to `50%`), **multi-load TAP auto-pause** (`TAP pause: Manual F9 / Auto data`, skips 19-byte `0x00` headers and pauses after data/stage blocks), single-ULA reuse, `snap_overlay` instant-load hook (`0x0000..0x00FF` → SDRAM `0x04A000..0x04A0FF`, clears on `0x00FD` and `F11`), selectable **Turbo Z80** (`~5.37 MHz` uncontended) + T-state-locked **Fast TAP**.
-2. **Stage-2 FAT16/32 startup menu (`firmware/menu/MENU.BIN`):**
-   - **Size:** 27,847 / 36,864 bytes (code `0x6000..0xccc4`, RAM `0xe200..0xea4d`, trailing CRC16 `0xd013`)
-   - **SHA-256:** `71689db755adab4b1256eb7d8b85b03ce76b12ba74ff47fd09c4c8365c6ddadf`
-   - Adds instant **`.SNA`** (48K & 128K `131,103`/`147,487` B) and **`.Z80`** (v1/v2/v3, raw + `ED ED` RLE) snapshot loading with auto-profile selection & AY/paging restore, `SNAP` browser filter, `Tape sound` / `CPU speed` / `TAP speed` / `TAP pause` / `Volume` settings, and modular `/APPS/*.BIN` on-SD Z80 app launcher (0 LEs).
-3. **Parallel Phase 3 foundation (`feature/phase3-spi-flash-savestate`, commit `b99c110`):**
-   - Implemented and verified in simulation: `rtl/storage/raw_spi_master.v` (40 LUT4s + 32 FFs), `rtl/storage/epcs_asmi_bridge.v` (19 LUT4s + 6 FFs + `cyclone_asmiblock`, gated strictly to `boot_overlay == 1`), standalone `/APPS/FLASH.BIN` (12,731 B, verified end-to-end against real `ep1c12-menu-6506dbd.pof` in Z80+EPCS4 simulation), and `docs/phase3-status.md` save-state blueprint. Ready to wire into `spectrum_top.v` once Phase 1+2 bench testing wraps up.
-4. **Automated verification (all passing on `6506dbd`):**
-   - `rtl/io/tb/run_checks.sh`, `rtl/core/tb/run_checks.sh`, `rtl/media/tb/run_checks.sh`, `rtl/top/tb/run_checks.sh` (Verilator lint, Yosys 0 loops / 0 latches, unit TBs, mixed-language `spectrum_top_tb`, `phase1_2_tb`, Verilator `sd_boot_tk90x_tb`), `rtl/storage/tb/boot_loader_regs_tb.v`
-   - `tests/beta/run.sh` (full-top T80 Pentagon Beta Disk)
-   - `tests/menu/boot/run.py` (25 stage-1 FAT16/32 bare/MBR/fragmentation/retry/error cases)
-   - `tests/menu/app/run.py` (8 end-to-end stage-1 → stage-2 scenarios covering TK90X `.TAP`, F12 restore + Phase 1/2 settings, oversized media rejection, Pentagon `.TRD`, Calculator/+2A, 48K `.SNA` stub execution, 128K v3 RLE `.Z80` + AY + `7FFDh` stub execution, and `/APPS/DEMO.BIN` trampoline launch)
+1. **Timing-closed Complete Phase 3 EP1C12 `.pof` (`8f5ab04`, Quartus II 11.0 SP1):**
+   - **File:** `../xp-quartus-reports/ep1c12-menu-8f5ab04.pof` (524,489 bytes) — also in XP Shared Documents with full reports (`ep1c12-menu-8f5ab04.*`) and matching `MENU.BIN`, `FLASH.BIN`, `SAVEMGR.BIN`
+   - **SHA-256:** `abe5480d7c2f8c04044356fef8d84a745ff118c3b9ac755661568181527e735a`
+   - **Resources:** **6,599 / 12,060 LEs (55%, −616 LEs vs M2 `d3995e0`)**, **37 / 52 M4Ks (71%, −1 M4K)**, **1 / 1 ASMI Block (`cyclone_asmiblock`)**, 151,552 / 239,616 RAM bits (63%), 1 / 2 PLLs (50%)
+   - **TimeQuest:** 0 unconstrained clocks, fabric setup **+0.366 ns WNS / 0.000 ns TNS** (`clk[1]` +2.168 ns, `extclk[0]` +4.357 ns), hold **+0.860 ns**, recovery **+2.546 ns**, removal **+6.928 ns**, minimum pulse width **+4.002 ns**.
+   - **Full feature set:** Shared `raw_spi_master` (`F2h`/`F3h`) with `CMD24` SD writes, `epcs_asmi_bridge` (`F1h` gated to `boot_overlay == 1`) + `/APPS/FLASH.BIN`, **`F8` NMI Save/Load States** (`nmi_overlay` + `F4h–F7h` readback + lossless Bank 5 screen backup + `/APPS/SAVEMGR.BIN` with 8 SDRAM slots & persistent SD `.SNA` saves), instant `.SNA`/`.Z80` loading (`snap_overlay`), Turbo Z80, always-on classic tape audio, `PgUp`/`PgDn` 6-level master volume, OCM-style `F12` soft reset / `Ctrl+F12` menu return, and MSX 2-button joystick menu navigation.
+2. **Matching SD binaries (all built & verified on `8f5ab04`):**
+   - `firmware/menu/MENU.BIN` (`28,982` B, CRC-16 `0xc388`, SHA-256 `3c78f50b60fefee1f99b0ad46c332039f4b60fa3137df5c40b0279ea04c248bd`)
+   - `firmware/apps/flash/FLASH.BIN` (`13,678` B, CRC-16 `0x4238`, SHA-256 `ec06c425ef2d830639fdb2bd575d396955c69df19a8e00fadb8c88f409c5d014`)
+   - `firmware/apps/savemgr/SAVEMGR.BIN` (`17,116` B, CRC-16 `0x4875`, SHA-256 `6f9621d5f151c7c0a8a21cefcf660d260a2c27de5fcb42c06c74a2714cd1c61d`)
+3. **All automated verification suites passing on `8f5ab04`:**
+   - `rtl/io/tb`, `rtl/media/tb`, `rtl/storage/tb/run_phase3_checks.sh`, `rtl/core/tb`, `rtl/top/tb` (Verilator lint, Yosys 0 loops/0 latches, `spectrum_top_tb`, `phase1_2_tb`, `phase3_epcs_tb`, `phase3_nmi_tb`, `sd_boot_tk90x_tb`), `tests/beta/run.sh`, `tests/menu/boot/run.py` (FAT16/32 + SDHC/SDSC/SDv1 + `CMD24`), `tests/menu/app/run.py` (11/11 incl. `F8` NMI freeze + SDRAM slot + SD `.SNA` cold-boot reload), and `firmware/apps/flash/test_flash.py` (4/4 E2E).
 
 ## How to test on physical TRHMSX
 
