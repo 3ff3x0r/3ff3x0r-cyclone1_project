@@ -369,7 +369,10 @@ module core_subsystem #(
     wire nmi_write_ok = nmi_overlay && mem_write && overlay_page0 && (addr[7:6] == 2'b11);
     wire nmi_mem_ok = nmi_read_ok || nmi_write_ok;
     wire mmu_mem_ok = cpu_mmu_ovr_hit && (mem_read || mem_write);
-    wire guest_mapped = mapped || snap_read_ok || nmi_read_ok || l2_rd_ok || cpu_mmu_ovr_hit;
+    wire next_snap_read_ok = snap_overlay && overlay_page0;
+    wire next_nmi_read_ok  = nmi_overlay && overlay_page0;
+    wire guest_mapped = mapped || next_snap_read_ok || next_nmi_read_ok ||
+                        next_l2_rd_ok || cpu_mmu_ovr_hit;
     wire guest_access = guest_on && (snap_read_ok || nmi_mem_ok || l2_mem_ok || mmu_mem_ok ||
                         (mapped && (mem_read || (mem_write && ula_bus_is_ram))));
     wire boot_access = cpu_on && boot_overlay && (strobed_read || mem_write || io_cycle);
@@ -470,11 +473,17 @@ module core_subsystem #(
     reg dma_rd_pending;
     wire dma_mem_accept = dma_mem_owner && mem_take;
     wire dma_mem_rvalid = dma_rd_pending && cpu_mem_rvalid;
-    wire next_snap_read_ok = snap_overlay && overlay_page0;
-    wire next_nmi_read_ok  = nmi_overlay && overlay_page0;
-    wire read_issue_valid  = start_confirmed_read && !access_taken && !read_pending &&
-                             (next_snap_read_ok || next_nmi_read_ok || next_l2_rd_ok ||
-                              cpu_mmu_ovr_hit || mapped);
+    wire read_issue_valid = start_confirmed_read && !access_taken && !read_pending &&
+                            guest_mapped;
+
+    // Early reads precede the strobes. Decode them as reads whenever the
+    // slot is idle and hold the address until the request retires. This
+    // keeps issue qualification off the address register enable.
+    wire cpu_l2_select = mem_write ? l2_wr_ok : next_l2_rd_ok;
+    wire [21:0] cpu_phys_addr = (!mem_write && next_snap_read_ok) ? {14'h04a0, addr[7:0]} :
+                                (mem_write ? nmi_write_ok : next_nmi_read_ok) ? {14'h04a1, addr[7:0]} :
+                                cpu_l2_select ? l2_phys_addr :
+                                cpu_mmu_ovr_hit ? mmu_phys_addr : physical_addr;
 
     always @(posedge clk_sys or negedge rst_n) begin
         if (!rst_n) begin
@@ -485,6 +494,9 @@ module core_subsystem #(
             dma_mem_owner   <= 1'b0;
             dma_rd_pending  <= 1'b0;
         end else begin
+            if (!cpu_mem_req_r)
+                cpu_mem_addr_r <= dma_bus_grant_r ? dma_phys_addr : cpu_phys_addr;
+
             if (dma_mem_owner && mem_take && !cpu_mem_we_r)
                 dma_rd_pending <= 1'b1;
             else if (cpu_mem_rvalid)
@@ -497,18 +509,12 @@ module core_subsystem #(
                     dma_mem_owner <= 1'b0;
                 end else if (!cpu_mem_req_r) begin
                     cpu_mem_req_r   <= 1'b1;
-                    cpu_mem_addr_r  <= dma_phys_addr;
                     cpu_mem_we_r    <= dma_mem_we;
                     cpu_mem_wdata_r <= dma_mem_wdata;
                     dma_mem_owner   <= 1'b1;
                 end
             end else if (read_issue_valid) begin
                 cpu_mem_req_r   <= 1'b1;
-                cpu_mem_addr_r  <= next_snap_read_ok ? {14'h04a0, addr[7:0]} :
-                                   next_nmi_read_ok  ? {14'h04a1, addr[7:0]} :
-                                   next_l2_rd_ok     ? l2_phys_addr :
-                                   cpu_mmu_ovr_hit   ? mmu_phys_addr :
-                                                       physical_addr;
                 cpu_mem_we_r    <= 1'b0;
                 cpu_mem_wdata_r <= 8'd0;
                 dma_mem_owner   <= 1'b0;
@@ -518,11 +524,6 @@ module core_subsystem #(
                 dma_mem_owner   <= 1'b0;
             end else if (!cpu_mem_req_r) begin
                 cpu_mem_req_r   <= 1'b1;
-                cpu_mem_addr_r  <= snap_read_ok    ? {14'h04a0, addr[7:0]} :
-                                   nmi_mem_ok      ? {14'h04a1, addr[7:0]} :
-                                   l2_mem_ok       ? l2_phys_addr :
-                                   cpu_mmu_ovr_hit ? mmu_phys_addr :
-                                                     physical_addr;
                 cpu_mem_we_r    <= mem_write && !snap_read_ok && !nmi_read_ok;
                 cpu_mem_wdata_r <= cpu_DO;
                 dma_mem_owner   <= 1'b0;
