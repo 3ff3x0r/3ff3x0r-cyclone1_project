@@ -250,6 +250,9 @@ module core_subsystem #(
         .divmmc_enable(divmmc_en_r),
         .divmmc_ctrl_we(decoded_divmmc_ctrl_we),
         .divmmc_ctrl_wdata(cpu_DO),
+        // Preview the M1 mapping while the address settles. Only a real
+        // read consumes the translation or commits an automap transition.
+        .opcode_decode(!dma_bus_grant_r && !m1_n && !mem_write),
         .opcode_read(guest_on && !dma_bus_grant_r && (mem_read || start_confirmed_read) && !m1_n),
         .is_ram(ula_bus_is_ram), .ram_bank(ula_bus_ram_bank), .mapped(mapped),
         .physical_addr(physical_addr), .screen_bank7(screen_bank7),
@@ -504,6 +507,10 @@ module core_subsystem #(
             else if (cpu_mem_rvalid)
                 dma_rd_pending <= 1'b0;
 
+            // Only a DMA grant can own a pending transaction.
+            if (!dma_bus_grant_r)
+                dma_mem_owner <= 1'b0;
+
             if (dma_bus_grant_r) begin
                 if (!dma_mem_req || (dma_mem_owner && mem_take)) begin
                     cpu_mem_req_r <= 1'b0;
@@ -517,15 +524,12 @@ module core_subsystem #(
             end else if (read_issue_valid) begin
                 cpu_mem_req_r   <= 1'b1;
                 cpu_mem_we_r    <= 1'b0;
-                dma_mem_owner   <= 1'b0;
             end else if (!guest_access || access_taken || read_pending || mem_take) begin
                 cpu_mem_req_r   <= 1'b0;
                 cpu_mem_we_r    <= 1'b0;
-                dma_mem_owner   <= 1'b0;
             end else if (!cpu_mem_req_r) begin
                 cpu_mem_req_r   <= 1'b1;
                 cpu_mem_we_r    <= mem_write && !snap_read_ok && !nmi_read_ok;
-                dma_mem_owner   <= 1'b0;
             end
         end
     end

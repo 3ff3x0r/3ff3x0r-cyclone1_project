@@ -106,46 +106,31 @@ module boot_bus_adapter #(
         end
     end
 
+    // These decodes are disjoint. Keep the UART FIFO output out of
+    // the priority chain and supply FF for unmapped reads and ROM writes.
+    wire rom_sel = is_rom && !boot_bus_we;
+    wire ram_sel = is_sdram && !boot_bus_we;
+    wire default_sel = !(is_loader_io || is_epcs_io || is_spi_io ||
+                         is_uart_io || rom_sel || ram_sel);
     always @* begin
-        boot_bus_ready = 1'b0;
-        boot_bus_rdata = 8'hff;
-        if (active) begin
-            if (is_io) begin
-                if (is_loader_io) begin
-                    boot_bus_ready = loader_regs_ready;
-                    boot_bus_rdata = loader_regs_rdata;
-                end else if (is_epcs_io) begin
-                    boot_bus_ready = epcs_ready;
-                    boot_bus_rdata = epcs_rdata;
-                end else if (is_spi_io) begin
-                    boot_bus_ready = spi_bridge_ready;
-                    boot_bus_rdata = spi_bridge_rdata;
-                end else if (is_uart_io) begin
-                    boot_bus_ready = 1'b1;
-                    boot_bus_rdata = uart_rdata;
-                end else begin
-                    boot_bus_ready = 1'b1;
-                    boot_bus_rdata = 8'hff;
-                end
-            end else if (is_rom) begin
-                if (boot_bus_we) begin
-                    boot_bus_ready = 1'b1;
-                end else begin
-                    boot_bus_ready = rom_read_done;
-                    boot_bus_rdata = rom_q;
-                end
-            end else if (is_sdram) begin
-                if (boot_bus_we) begin
-                    boot_bus_ready = boot_mem_req && boot_mem_accept;
-                end else begin
-                    boot_bus_ready = mem_read_wait && boot_mem_rvalid;
-                    boot_bus_rdata = boot_mem_rdata;
-                end
-            end else begin
-                // Unmapped 1000-3FFF
-                boot_bus_ready = 1'b1;
-                boot_bus_rdata = 8'hff;
-            end
-        end
+        boot_bus_rdata = ({8{is_loader_io}} & loader_regs_rdata) |
+                         ({8{is_epcs_io}} & epcs_rdata) |
+                         ({8{is_spi_io}} & spi_bridge_rdata) |
+                         ({8{is_uart_io}} & uart_rdata) |
+                         ({8{rom_sel}} & rom_q) |
+                         ({8{ram_sel}} & boot_mem_rdata) |
+                         {8{default_sel}};
+        boot_bus_ready = active;
+        if (is_loader_io)
+            boot_bus_ready = loader_regs_ready;
+        else if (is_epcs_io)
+            boot_bus_ready = epcs_ready;
+        else if (is_spi_io)
+            boot_bus_ready = spi_bridge_ready;
+        else if (rom_sel)
+            boot_bus_ready = rom_read_done;
+        else if (is_sdram)
+            boot_bus_ready = boot_bus_we ? (boot_mem_req && boot_mem_accept) :
+                                           (mem_read_wait && boot_mem_rvalid);
     end
 endmodule

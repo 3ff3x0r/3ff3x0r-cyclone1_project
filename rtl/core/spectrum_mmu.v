@@ -11,6 +11,7 @@ module spectrum_mmu (
     input  wire        divmmc_enable,
     input  wire        divmmc_ctrl_we,
     input  wire [7:0]  divmmc_ctrl_wdata,
+    input  wire        opcode_decode,
     input  wire        opcode_read,
     output reg         is_ram,
     output reg  [2:0]  ram_bank,
@@ -61,7 +62,7 @@ module spectrum_mmu (
                               addr == 16'h0038 || addr == 16'h0066 ||
                               addr == 16'h04c6 || addr == 16'h0562);
     wire divmmc_delayed_off = divmmc_enable && (addr[15:3] == 13'h03ff);
-    wire divmmc_automap_now = divmmc_automap || (opcode_read && divmmc_instant_on);
+    wire divmmc_automap_now = divmmc_automap || (opcode_decode && divmmc_instant_on);
     wire divmmc_paged_reg = divmmc_enable && !all_ram && (divmmc_conmem || divmmc_automap);
     wire divmmc_paged = divmmc_enable && !all_ram && (divmmc_conmem || divmmc_automap_now);
     wire divmmc_low_win = divmmc_paged && (addr[15:14] == 2'b00);
@@ -77,7 +78,7 @@ module spectrum_mmu (
                                    {5'b10101, divmmc_bank, addr[12:0]};
 
     assign beta_active = beta_enable && !divmmc_enable &&
-                         (opcode_read ? (!beta_exit && (beta_rom || beta_entry)) : beta_rom);
+                         (opcode_decode ? (!beta_exit && (beta_rom || beta_entry)) : beta_rom);
     assign beta_io_active = beta_enable && !divmmc_enable && beta_rom;
     assign divmmc_active = divmmc_paged;
     assign screen_bank7 = paged && page_7ffd[3];

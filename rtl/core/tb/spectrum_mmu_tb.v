@@ -6,6 +6,7 @@ module spectrum_mmu_tb;
 
     reg rst_n = 0, run = 0;
     reg [15:0] addr = 0;
+    reg preview = 0;
     reg port_write = 0, opcode_read = 0;
     reg [5:0] port_data = 0;
     wire is_ram, mapped, screen_bank7, paging_locked, beta_active;
@@ -18,7 +19,7 @@ module spectrum_mmu_tb;
         .port_write(port_write), .port_data(port_data),
         .beta_enable(1'b1), .divmmc_enable(1'b0),
         .divmmc_ctrl_we(1'b0), .divmmc_ctrl_wdata(8'd0),
-        .opcode_read(opcode_read),
+        .opcode_decode(opcode_read || preview), .opcode_read(opcode_read),
         .is_ram(is_ram), .ram_bank(ram_bank), .mapped(mapped),
         .physical_addr(physical_addr), .screen_bank7(screen_bank7),
         .paging_locked(paging_locked), .disk_motor(),
@@ -90,6 +91,17 @@ module spectrum_mmu_tb;
         run = 1;
         write_port(16'h7ffd, 6'h10);
         check_paging("before TR-DOS entry", 6'h10, 2'd1);
+        // A candidate M1 may be stalled or abandoned before issue.
+        @(negedge clk_sys);
+        addr = 16'h3d00;
+        preview = 1;
+        @(negedge clk_sys);
+        preview = 0;
+        #1;
+        if (beta_active) begin
+            $display("FAIL preview paged Beta ROM without an opcode read");
+            $finish(1);
+        end
         fetch_opcode(16'h3d00);
         check_paging("after TR-DOS entry", 6'h10, 2'd2);
 
