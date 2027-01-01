@@ -1,8 +1,8 @@
 # ZX Spectrum for TRHMSX (Altera Cyclone I EP1C12)
 
-A standalone, timing-closed **ZX Spectrum / TK90X / Pentagon 128** FPGA implementation for the **TRHMSX v1.51** (`EP1C12Q240C8N`, `EPCS4`, 16-bit SDR SDRAM). It boots directly from a FAT16 or FAT32 microSD card into a full-speed Z80 startup menu (`MENU.BIN`) supporting 9 classic machine profiles, **Next-Lite extensions** (**Layer 2** `256×192×8bpp` 1-M4K SDRAM scanline engine via `123Bh` + NextREG `0x12–0x17` with 96 KiB double-buffering & hardware X/Y scroll, **DivMMC + esxDOS** `E3h`/`E7h`/`EBh` with 128 KiB SDRAM RAM + 8 KiB EEPROM + **`Ctrl+F8` DivMMC NMI** into `NMI.SYS`, **18 Z80N hardware opcodes**, **NextREG** `243Bh`/`253Bh`, **ULAplus** 64-color 18-bit VGA palette `BF3Bh`/`FF3Bh`, **TurboSound** dual AY-3-8912 stereo, and **SpecDrum/Covox** 8-bit DAC `DFh`/`FBh`), **7.16 MHz 2× Turbo** (`F11` live toggle + faster SD menu boot), onboard **ESP8266 Wi-Fi UART** (Spectrum Next `133Bh–153Bh` + `/APPS/WIFICFG.BIN`), instant `.SNA`/`.Z80` snapshots, `F8` NMI save/load states (SDRAM slots + SD `.SNA` via `CMD24`), in-system fast EPCS4 core flashing (`.POF`/`.PLD`/`.RPD`), real-time `.TAP` cassette loading with audible tape monitor + live `PgUp`/`PgDn` volume, read-only Pentagon 128 Beta Disk (`.TRD` / TR-DOS), and full 6-input custom joystick remapping—all fitting in **72% of the EP1C12's logic elements (`3,389` LEs free)** and **40 / 52 M4Ks (`12` M4Ks free)** with zero TimeQuest timing violations across every clock domain (`+0.071 ns` `clk[0]` WNS, `+0.711 ns` `clk[1]` WNS).
+A standalone, timing-closed **ZX Spectrum / TK90X / Pentagon 128** FPGA implementation for the **TRHMSX v1.51** (`EP1C12Q240C8N`, `EPCS4`, 16-bit SDR SDRAM). It boots directly from a FAT16 or FAT32 microSD card into a full-speed Z80 startup menu (`MENU.BIN`) supporting 9 classic machine profiles, **Next-Lite extensions** (**Layer 2** `256×192×8bpp` 1-M4K SDRAM scanline engine via `123Bh` + NextREG `0x12–0x17` with 96 KiB double-buffering & hardware X/Y scroll, **DivMMC + esxDOS** `E3h`/`E7h`/`EBh` with 128 KiB SDRAM RAM + 8 KiB EEPROM + **`Ctrl+F8` DivMMC NMI** into `NMI.SYS`, **18 Z80N hardware opcodes**, **NextREG** `243Bh`/`253Bh`, **ULAplus** 64-color 18-bit VGA palette `BF3Bh`/`FF3Bh`, **TurboSound** dual AY-3-8912 stereo, and **SpecDrum/Covox** 8-bit DAC `DFh`/`FBh`), **7.16 MHz 2× Turbo** (`F11` live toggle + faster SD menu boot), onboard **ESP8266 Wi-Fi UART** (Spectrum Next `133Bh–153Bh` + `/APPS/WIFICFG.BIN`), instant `.SNA`/`.Z80` snapshots, `F8` NMI save/load states (SDRAM slots + SD `.SNA` via `CMD24`), in-system fast EPCS4 core flashing (`.POF`/`.PLD`/`.RPD`), real-time `.TAP` cassette loading with audible tape monitor + live `PgUp`/`PgDn` volume, read-only Pentagon 128 Beta Disk (`.TRD` / TR-DOS), and full 6-input custom joystick remapping—all fitting in **72% of the EP1C12's logic elements (`3,390` LEs free)** and **40 / 52 M4Ks (`12` M4Ks free)** with zero TimeQuest timing violations across every clock domain (`+0.478 ns` `clk[0]` WNS, `+1.632 ns` `clk[1]` WNS).
 
-> **Latest Pre-Release:** [Phase 5.6 `v0.9.0` · `spectrum-v0.9.0-05344cd`](https://github.com/3ff3x0r/3ff3x0r-cyclone1_project/releases/tag/spectrum-v0.9.0-05344cd) — downloadable `.pof`, OCM-compatible `.pld`, `MENU.BIN`, `FLASH.BIN`, `SAVEMGR.BIN`, `WIFICFG.BIN`, `LAYER2.SNA`, SHA-256 checksums, and third-party notices.
+> **Latest Pre-Release:** [Phase 5.6 `v0.9.0` · `spectrum-v0.9.0-d514b1c`](https://github.com/3ff3x0r/3ff3x0r-cyclone1_project/releases/tag/spectrum-v0.9.0-d514b1c) — downloadable `.pof`, OCM-compatible `.pld`, `MENU.BIN`, `FLASH.BIN`, `SAVEMGR.BIN`, `WIFICFG.BIN`, `LAYER2.SNA`, SHA-256 checksums, and third-party notices.
 >
 > **Project Plan:** [docs/ROADMAP.md](docs/ROADMAP.md) — phased roadmap, LE/M4K optimization budget, and guide for contributors/forks.
 
@@ -13,7 +13,7 @@ A standalone, timing-closed **ZX Spectrum / TK90X / Pentagon 128** FPGA implemen
 - [Current Status, Blockers & Next Steps](#current-status-blockers--next-steps)
 - [Supported Machine Profiles & Menu Features](#supported-machine-profiles--menu-features)
 - [Technical Architecture & Implementation Details](#technical-architecture--implementation-details)
-- [EP1C12 Resource & Timing Report (`05344cd`, `v0.9.0`)](#ep1c12-resource--timing-report-05344cd-v090)
+- [EP1C12 Resource & Timing Report (`d514b1c`, `v0.9.0`)](#ep1c12-resource--timing-report-d514b1c-v090)
 - [Repository Layout](#repository-layout)
 - [Quick Start: Flash & Prepare SD Card](#quick-start-flash--prepare-sd-card)
 - [Building & Automated Verification](#building--automated-verification)
@@ -34,11 +34,11 @@ A standalone, timing-closed **ZX Spectrum / TK90X / Pentagon 128** FPGA implemen
 | **Phase 5.2 + 5.3 · `v0.6.0` Z80N, NextREG, TurboSound (2×AY) & SpecDrum/Covox DAC** | [`spectrum-v0.6.0-c3e5cf2`](https://github.com/3ff3x0r/3ff3x0r-cyclone1_project/releases/tag/spectrum-v0.6.0-c3e5cf2) (`c3e5cf2`) | All pass (RTL incl. `phase5_nextlite_tb` + GHDL donor-equivalence + 29/29 Boot + 12/12 Menu + 5/5 Flash) | **8,181 LEs (68%, `3,879` free LEs)**, **39 M4Ks (75%, `0` extra M4Ks)**, **1/1 ASMI**, **`+0.280 ns` WNS / `0.000 ns` TNS**, 0 unconstrained clocks | **Confirmed on TRHMSX (31 Dec 2026):** `NEXTTEST.SNA` (all 7 tests + 2×AY + DAC) and `ULAPLUS.SNA` passed on silicon |
 | **Phase 5.4 · `v0.7.0` DivMMC + esxDOS (`E3h`/`E7h`/`EBh`)** | [`spectrum-v0.7.0-cb15290`](https://github.com/3ff3x0r/3ff3x0r-cyclone1_project/releases/tag/spectrum-v0.7.0-cb15290) (`cb15290`) | All pass (RTL incl. `phase5_divmmc_tb` + 12/12 Menu/SaveMgr) | **8,264 LEs (69%, `+83` LEs vs v0.6.0, `3,796` free LEs)**, **39 M4Ks (75%, `0` extra M4Ks)**, **1/1 ASMI**, **`0.000 ns` WNS / `0.000 ns` TNS**, 0 unconstrained clocks | **Confirmed on TRHMSX (31 Dec 2026):** esxDOS 0.8.9 boots & mounts `MSXTR` FAT16 cleanly (`ESXDOS.SYS [OK]`, `NMI.SYS [OK]`, `BETADISK.SYS [OK]`) |
 | **Phase 5.5 · `v0.8.0` 7.16 MHz Turbo, 18 Z80N Opcodes, `Ctrl+F8` DivMMC NMI & Major Timing Pipeline Overhaul** | [`spectrum-v0.8.0-656e1d4`](https://github.com/3ff3x0r/3ff3x0r-cyclone1_project/releases/tag/spectrum-v0.8.0-656e1d4) (`656e1d4`) | All pass (RTL incl. 7.16 MHz Turbo, 18 Z80N opcodes, `phase5_divmmc_tb`, `core_sdram_tb` 0 late reads/writes + 12/12 Menu/SaveMgr) | **8,437 LEs (70%, `3,623` free LEs)**, **39 M4Ks (75%, `0` extra M4Ks)**, **1/1 ASMI**, **`+0.114 ns` `clk[0]` WNS / `+0.875 ns` `clk[1]` WNS / `0.000 ns` TNS**, 0 unconstrained clocks | **Confirmed on TRHMSX (31 Dec 2026):** 7.16 MHz Turbo, `Ctrl+F8` DivMMC NMI, 18 Z80N opcodes & pipelined fabric working cleanly |
-| **Phase 5.6 · `v0.9.0` Layer 2 (`256×192×8bpp`, 1-M4K 16-bit SDRAM Scanline Engine)** | [`spectrum-v0.9.0-05344cd`](https://github.com/3ff3x0r/3ff3x0r-cyclone1_project/releases/tag/spectrum-v0.9.0-05344cd) (`05344cd`) | All pass (RTL incl. `phase5_layer2_tb` 0 deadline misses + 12/12 Menu/SaveMgr) | **8,671 LEs (72%, `+234` LEs vs v0.8.0, `3,389` free LEs)**, **40 M4Ks (77%, `+1` M4K, `12` free M4Ks)**, **1/1 ASMI**, **`+0.071 ns` `clk[0]` WNS / `+0.711 ns` `clk[1]` WNS / `0.000 ns` TNS**, 0 unconstrained clocks | **Flashed & SD-synced on TRHMSX (31 Dec 2026):** `123Bh` paging, 96 KiB double-buffered SDRAM (`0x2C0000`), NextREG `0x12–0x17`, `LAYER2.SNA` demo staged |
+| **Phase 5.6 · `v0.9.0` Layer 2 (`256×192×8bpp`, 1-M4K 16-bit SDRAM Scanline Engine)** | [`spectrum-v0.9.0-d514b1c`](https://github.com/3ff3x0r/3ff3x0r-cyclone1_project/releases/tag/spectrum-v0.9.0-d514b1c) (`d514b1c`) | All pass (RTL incl. `phase5_layer2_tb` 0 deadline misses + 12/12 Menu/SaveMgr) | **8,670 LEs (72%, `+233` LEs vs v0.8.0, `3,390` free LEs)**, **40 M4Ks (77%, `+1` M4K, `12` free M4Ks)**, **1/1 ASMI**, **`+0.478 ns` `clk[0]` WNS / `+1.632 ns` `clk[1]` WNS / `0.000 ns` TNS**, 0 unconstrained clocks | **Confirmed on TRHMSX (31 Dec 2026):** `LAYER2.SNA` 256×192×8bpp RGB332 gradient, smooth diagonal hardware scroll & `0xE3` transparent window over ULA confirmed on silicon |
 
 ### Current Status & Immediate Next Steps
 
-All **Phase 1–4** and **Phase 5.1–5.6 (`ULAplus`, `TurboSound`, `SpecDrum/Covox`, `18 Z80N opcodes`, `NextREG`, `DivMMC + esxDOS + Ctrl+F8 NMI`, `7.16 MHz 2× Turbo`, and `Layer 2 256×192×8bpp`)** milestones are complete and timing-closed on EP1C12 (`8,671 / 12,060` LEs, **`3,389` free LEs**, **`12` free M4Ks**, **`+0.071 ns` `clk[0]` WNS / `+0.711 ns` `clk[1]` WNS**).
+All **Phase 1–4** and **Phase 5.1–5.6 (`ULAplus`, `TurboSound`, `SpecDrum/Covox`, `18 Z80N opcodes`, `NextREG`, `DivMMC + esxDOS + Ctrl+F8 NMI`, `7.16 MHz 2× Turbo`, and `Layer 2 256×192×8bpp`)** milestones are complete, hardware-verified on TRHMSX, and timing-closed on EP1C12 (`8,670 / 12,060` LEs, **`3,390` free LEs**, **`12` free M4Ks**, **`+0.478 ns` `clk[0]` WNS / `+1.632 ns` `clk[1]` WNS**).
 
 1. **Next — Climbing the Next-Lite Ladder:** Optional **27→2 M4K `screen_mirror` scanline refactor** (reclaiming 25 M4Ks → 37 free M4Ks!) → **Hardware Sprites** → **Tilemaps**. See [`docs/ROADMAP.md`](docs/ROADMAP.md).
 2. **Toolchain note:** Cyclone I (`EP1C12`) synthesis/P&R/TimeQuest uses Quartus II 11.0 SP1 Web Edition; all RTL linting, Yosys checks, mixed-language simulations, and Z80 firmware builds run natively on modern Linux.
@@ -120,19 +120,19 @@ Full frozen hardware contracts are documented in [`docs/contracts/interfaces.md`
 
 ---
 
-## EP1C12 Resource & Timing Report (`05344cd`, `v0.9.0`)
+## EP1C12 Resource & Timing Report (`d514b1c`, `v0.9.0`)
 
 Fitted in **Quartus II 11.0 SP1 Web Edition** for **EP1C12Q240C8**:
 
-- **Total Logic Elements:** `8,671 / 12,060` (**72%**, `3,389` LEs free — only `+234` LEs over `v0.8.0` for full 256×192×8bpp Layer 2!)
+- **Total Logic Elements:** `8,670 / 12,060` (**72%**, `3,390` LEs free — only `+233` LEs over `v0.8.0` for full 256×192×8bpp Layer 2!)
 - **Total M4K Blocks:** `40 / 52` (**77%**, `12` M4Ks / `78,336` bits free — only `+1` M4K for Layer 2's 256×16 ping-pong line buffer!)
 - **ASMI Blocks:** `1 / 1` (**100%**, `cyclone_asmiblock` gated strictly to `boot_overlay == 1`)
 - **PLLs:** `1 / 2` (**50%**)
 - **TimeQuest Static Timing (`0` unconstrained clocks):**
-  - `clk[0]` (`85.909 MHz` fabric): Setup **`+0.071 ns` WNS / `0.000 ns` TNS** (0 violations)
-  - `clk[1]` (`42.955 MHz` CPU): Setup **`+0.711 ns` WNS**
-  - `extclk[0]` (`85.909 MHz` SDRAM): Setup **`+4.346 ns` WNS**
-  - Hold: **`+0.822 ns`** · Recovery: **`+2.831 ns`** · Removal: **`+6.553 ns`** · Min Pulse Width: **`+4.002 ns`**
+  - `clk[0]` (`85.909 MHz` fabric): Setup **`+0.478 ns` WNS / `0.000 ns` TNS** (0 violations)
+  - `clk[1]` (`42.955 MHz` CPU): Setup **`+1.632 ns` WNS**
+  - `extclk[0]` (`85.909 MHz` SDRAM): Setup **`+4.357 ns` WNS**
+  - Hold: **`+0.822 ns`** · Recovery: **`+2.362 ns`** · Removal: **`+5.502 ns`** · Min Pulse Width: **`+4.002 ns`**
 
 Full fit history across all revisions is archived in [`results/ep1c12-timing.md`](results/ep1c12-timing.md).
 
@@ -161,7 +161,7 @@ vendor/                 (gitignored) Local pinned upstream checkouts per docs/VE
 ## Quick Start: Flash & Prepare SD Card
 
 1. **Back up OCM first:** Keep your known-good OCM `.pof` / `.pld` (including EPBIOS) safe.
-2. **Flash EPCS4:** Download `ep1c12-menu-05344cd.pof` (or `ep1c12-menu-05344cd.pld` for MSX `PLDFLASH.COM` / `/APPS/FLASH.BIN`) from the [v0.9.0 pre-release](https://github.com/3ff3x0r/3ff3x0r-cyclone1_project/releases/tag/spectrum-v0.9.0-05344cd) and program EPCS4 via the TRHMSX **J8 Active Serial** header or in-system flasher.
+2. **Flash EPCS4:** Download `ep1c12-menu-d514b1c.pof` (or `ep1c12-menu-d514b1c.pld` for MSX `PLDFLASH.COM` / `/APPS/FLASH.BIN`) from the [v0.9.0 pre-release](https://github.com/3ff3x0r/3ff3x0r-cyclone1_project/releases/tag/spectrum-v0.9.0-d514b1c) and program EPCS4 via the TRHMSX **J8 Active Serial** header or in-system flasher.
 3. **Prepare a FAT16 or FAT32 SD card:**
    - Copy `MENU.BIN` to the root directory (`/MENU.BIN`).
    - Copy `FLASH.BIN`, `SAVEMGR.BIN`, and `WIFICFG.BIN` into `/APPS/`.

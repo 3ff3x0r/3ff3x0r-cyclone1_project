@@ -2,13 +2,13 @@
 
 As of 2026-12-31
 
-## Quick status — PHASE 5.6 `v0.9.0` TIMING-CLOSED, FLASHED & SD-SYNCED (`05344cd`, `main` / `feature/phase5-layer2`)
+## Quick status — PHASE 5.6 `v0.9.0` HARDWARE-CONFIRMED ON TRHMSX (`d514b1c`, `main`)
 
-1. **Timing-closed Phase 5.6 `v0.9.0` EP1C12 `.pof` & `.pld` (`05344cd`, Quartus II 11.0 SP1):**
-   - **Files:** `../xp-quartus-reports/ep1c12-menu-05344cd.pof` (524,489 bytes, checksum `0x06304252`) & `ep1c12-menu-05344cd.pld` (524,288 bytes, OCM `PLDFLASH.COM`-compatible via `scripts/pof2pld.py`) — flashed & verified on EPCS4 via USB-Blaster, and synced to SD card `F:\` (`MENU.BIN`, `CORES/SPEC090.POF`, `CORES/SPEC090.PLD`, `SPECTRUM/LAYER2.SNA`).
-   - **SHA-256:** `.pof` `64417e86a863f00de3d81c8c1702fb30d1a8addc76c528e87b913af60ec2d197` | `.pld` `a5297eb2c6f54b9ba20433c2360f41fe615edbb101bc29088d2b19c83be5508c`
-   - **Resources:** **8,671 / 12,060 LEs (72%, only `+234` LEs vs `v0.8.0`, `3,389` free LEs)**, **40 / 52 M4Ks (77%, `+1` M4K, `12` free M4Ks)**, **1 / 1 ASMI Block**, 161,280 / 239,616 RAM bits (67%), 1 / 2 PLLs (50%).
-   - **TimeQuest:** 0 unconstrained clocks, fabric setup **`+0.071 ns` WNS / `0.000 ns` TNS** (`clk[1]` **`+0.711 ns`**, `extclk[0]` **`+4.346 ns`**), hold **`+0.822 ns`**, recovery **`+2.831 ns`**, removal **`+6.553 ns`**, minimum pulse width **`+4.002 ns`**.
+1. **Timing-closed Phase 5.6 `v0.9.0` EP1C12 `.pof` & `.pld` (`d514b1c`, Quartus II 11.0 SP1):**
+   - **Files:** `../xp-quartus-reports/ep1c12-menu-d514b1c.pof` (524,489 bytes, checksum `0x06316C2D`) & `ep1c12-menu-d514b1c.pld` (524,288 bytes, OCM `PLDFLASH.COM`-compatible via `scripts/pof2pld.py`) — flashed & verified on EPCS4 via USB-Blaster, hardware-confirmed on TRHMSX via `LAYER2.SNA`!
+   - **SHA-256:** `.pof` `3437119883f7151c05fc4bae456c0c60099e395b080029915cc7bc502e902490` | `.pld` `c1558b6f18c3c0d8b23f32ea957201ca0be9f35a73f38042c367ae18f94637e9`
+   - **Resources:** **8,670 / 12,060 LEs (72%, only `+233` LEs vs `v0.8.0`, `3,390` free LEs)**, **40 / 52 M4Ks (77%, `+1` M4K, `12` free M4Ks)**, **1 / 1 ASMI Block**, 161,280 / 239,616 RAM bits (67%), 1 / 2 PLLs (50%).
+   - **TimeQuest:** 0 unconstrained clocks, fabric setup **`+0.478 ns` WNS / `0.000 ns` TNS** (`clk[1]` **`+1.632 ns`**, `extclk[0]` **`+4.357 ns`**), hold **`+0.822 ns`**, recovery **`+2.362 ns`**, removal **`+5.502 ns`**, minimum pulse width **`+4.002 ns`**.
    - **New in `v0.9.0` (Phase 5.6 — Layer 2 `256×192×8bpp`):**
      - **1-M4K Ping-Pong Scanline Prefetcher (`rtl/video/layer2_engine.v`):** Uses a single `256×16` M4K and 16-bit SDRAM word reads (`rdata16` in `sdram_x16.v`) to prefetch 256 pixels per scanline at ~31% SDRAM bandwidth, leaving full headroom for 7.16 MHz Turbo and refresh.
      - **96 KiB Double-Buffered SDRAM (`0x2C0000–0x2D7FFF`):** Two complete 48 KiB Layer 2 buffers (Active bank NextREG `0x12` default 8, Shadow bank NextREG `0x13` default 11).
