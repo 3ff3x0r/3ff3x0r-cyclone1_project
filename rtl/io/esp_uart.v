@@ -138,7 +138,6 @@ module esp_uart #(
                             tx_out      <= 1'b0; // Start bit
                             tx_shift    <= {1'b1, wdata};
                             tx_bits_rem <= 4'd9; // 8 data + 1 stop
-                            tx_timer    <= bit_period;
                         end
                     end
                     2'd1: begin
@@ -152,7 +151,11 @@ module esp_uart #(
             end
 
             // TX bit shifter (runs on ce_28m)
-            if (ce_28m && tx_busy) begin
+            // Load the current divider on every idle edge, including the
+            // start bit. The CPU port decode only has to start the shifter.
+            if (!tx_busy)
+                tx_timer <= bit_period;
+            else if (ce_28m) begin
                 if (tx_timer != 14'd0) begin
                     tx_timer <= tx_timer - 14'd1;
                 end else if (tx_bits_rem != 4'd0) begin

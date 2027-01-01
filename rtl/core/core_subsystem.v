@@ -865,14 +865,24 @@ module core_subsystem #(
     reg  [7:0] nr_write_reg_r;
     reg  [7:0] nr_write_val_r;
 
+    // Sample the next-row metadata together. One fabric tick of latency
+    // keeps the profile decode out of the renderer's state and bank enables.
+    reg sprite_line_start, sprite_next_picture;
+    reg [7:0] sprite_next_row;
+    always @(posedge clk_sys) begin
+        sprite_line_start <= guest_run && ula_px_ce && ula_x == 0;
+        sprite_next_picture <= ula_next_pic_line;
+        sprite_next_row <= ula_next_row;
+    end
+
     next_sprites sprites (
         .clk(clk_sys), .run(rst_n && guest_run),
         .io_we(io_write_done || dma_io_we),
         .port_addr(dma_io_we ? dma_io_addr : addr),
         .data(dma_io_we ? dma_io_wdata : cpu_DO),
         .nr_we(nr_write_en_r), .nr_addr(nr_write_reg_r), .nr_data(nr_write_val_r),
-        .line_start(ula_px_ce && ula_x == 0), .next_picture(ula_next_pic_line),
-        .next_row(ula_next_row), .draw_x(ula_draw_x), .in_picture(ula_in_picture),
+        .line_start(sprite_line_start), .next_picture(sprite_next_picture),
+        .next_row(sprite_next_row), .draw_x(ula_draw_x), .in_picture(ula_in_picture),
         .opaque(sprite_opaque), .rgb(sprite_pixel),
         .control(sprite_ctrl), .transparent(sprite_trans)
     );
