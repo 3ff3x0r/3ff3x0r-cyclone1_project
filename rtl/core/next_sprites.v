@@ -65,7 +65,6 @@ module next_sprites (
     end
 
     (* ramstyle = "M4K, no_rw_check" *) reg [33:0] attributes [0:127];
-    (* ramstyle = "M4K, no_rw_check" *) reg [7:0] patterns [0:16383];
     (* ramstyle = "M4K, no_rw_check" *) reg [8:0] lines [0:511];
     reg [6:0] index;
     reg [33:0] attr;
@@ -90,28 +89,52 @@ module next_sprites (
         if (clearing || commit)
             attributes[clearing ? clear_slot : slot] <= clearing ? 34'd0 : descriptor;
         attr <= attributes[index];
-        if (pattern_we) patterns[upload] <= data;
-        texel <= patterns[address];
         pixel <= lines[{bank,draw_x}];
     end
 
-    // Reverse painter's order. A synchronous pattern read trails DRAW by
-    // one clock, including the final pixel of the last sprite.
-    reg valid, low, narrow;
-    reg [3:0] palette;
-    reg [7:0] dest;
-    wire [3:0] nibble = (low || !narrow) ? texel[3:0] : texel[7:4];
-    wire [3:0] high = palette + (narrow ? 4'd0 : texel[7:4]);
-    wire ink = narrow ? nibble != transparent[3:0] : texel != transparent;
+    // Split the 16 KiB store so each registered output covers only four
+    // M4Ks. Keep the final bank mux off the transparency and colour path.
+    reg [13:0] read_addr;
+    reg [2:0] read_bank;
+    wire [63:0] bank_data;
+    genvar k;
+    generate
+        for (k = 0; k < 8; k = k + 1) begin : pattern_bank
+            (* ramstyle = "M4K, no_rw_check" *) reg [7:0] bytes [0:2047];
+            (* preserve *) reg [7:0] q;
+            always @(posedge clk) begin
+                if (pattern_we && upload[13:11] == k)
+                    bytes[upload[10:0]] <= data;
+                q <= bytes[read_addr[10:0]];
+            end
+            assign bank_data[8*k +: 8] = q;
+        end
+    endgenerate
+
+    // Each request carries its coordinates and format through the address,
+    // synchronous RAM and bank-select stages. Drain before swapping banks.
+    reg [2:0] valid, low, narrow;
+    reg [3:0] palette0, palette1, palette;
+    reg [7:0] dest0, dest1, dest;
+    wire [3:0] nibble = (low[2] || !narrow[2]) ? texel[3:0] : texel[7:4];
+    wire [3:0] high = palette + (narrow[2] ? 4'd0 : texel[7:4]);
+    wire ink = narrow[2] ? nibble != transparent[3:0] : texel != transparent;
     wire erase = state == ERASE;
     wire [8:0] write_addr = {~bank,erase ? erase_x : dest};
     always @(posedge clk) begin
-        valid <= state == DRAW && !x[8] && run;
-        dest <= x[7:0];
-        low <= offset[0];
-        narrow <= attr[32];
-        palette <= attr[23:20];
-        if (erase || (valid && ink))
+        read_addr <= address;
+        read_bank <= read_addr[13:11];
+        texel <= bank_data[{read_bank,3'b000} +: 8];
+        valid <= (!run || line_start) ? 3'b000 : {valid[1:0],state == DRAW && !x[8]};
+        low <= {low[1:0],offset[0]};
+        narrow <= {narrow[1:0],attr[32]};
+        dest0 <= x[7:0];
+        dest1 <= dest0;
+        dest <= dest1;
+        palette0 <= attr[23:20];
+        palette1 <= palette0;
+        palette <= palette1;
+        if (erase || (valid[2] && ink))
             lines[write_addr] <= erase ? 9'd0 : {1'b1,high,nibble};
     end
 
@@ -123,7 +146,7 @@ module next_sprites (
             prepared <= 0;
         end else if (line_start) begin
             bank <= ~bank;
-            ready <= state == IDLE && prepared;
+            ready <= state == IDLE && prepared && !(|valid);
             prepared <= next_picture && control[0] && !clearing;
             state <= next_picture && control[0] && !clearing ? ERASE : IDLE;
             row <= next_row;

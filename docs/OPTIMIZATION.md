@@ -32,7 +32,7 @@ The 630-LE CPU instruction decoder and 301-LE ALU are larger review projects. St
 
 ## Graphics planning estimates
 
-For a 256 × 192 target with 4-bit indexed pixels, these are initial estimates from the earlier discussion. No sprite or tilemap fit has been run.
+For a 256 × 192 target with 4-bit indexed pixels, these are initial estimates from the earlier discussion. The table keeps the original estimates for comparison with the independent sprite fit below.
 
 | Proposal | LEs | M4Ks |
 | --- | ---: | ---: |
@@ -43,6 +43,15 @@ For a 256 × 192 target with 4-bit indexed pixels, these are initial estimates f
 | Remaining from this fit | 995–1,645 | 5–7 |
 
 64 patterns at four bits require 8 KiB or 16 M4Ks. Eight bits doubles that to 32 blocks. Compare line-buffered SDRAM patterns if more space is needed. Test worst-case row fetches alongside ULA, Layer 2, refresh, DMA and media. Decide on the visible area and clipping before committing to registers. A 40 × 32 tilemap over 320 × 256 changes that decision. Treat this compact proposal as a board-specific design.
+
+### Independent sprite trial
+
+`63d8ef5` consumes 34 M4Ks for sprites. Quartus packed all descriptors into
+one 128 × 34 block and both lines into one 512 × 9 block. Patterns use 32
+blocks. The first fit missed setup on a pattern read feeding the line RAM.
+With four spare blocks, the original 11-block tilemap estimate requires a
+different storage plan. Measure SDRAM tile fetches against existing video
+deadlines before deciding whether to shorten pattern memory.
 
 ## Measurement procedure
 

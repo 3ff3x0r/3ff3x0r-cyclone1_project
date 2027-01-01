@@ -107,11 +107,11 @@ memory_collect
 check -assert
 scc -expect 0
 select -assert-none t:\$dlatch t:\$adlatch t:\$dlatchsr t:\$_DLATCH*
-select -assert-count 4 t:\$mem*
+select -assert-count 11 t:\$mem*
 stat
 YOSYS
 yosys -Q -T -s "$build/core.ys" > "$build/yosys.log"
-printf 'PASS integrated Yosys check, zero combinational loops, latches, four expected memories\n'
+printf 'PASS integrated Yosys check, zero combinational loops, latches, eleven expected memories\n'
 
 run_iverilog core_subsystem_tb -g2001 rtl/core/tb/cpu_clock_model.v "${rtl[@]}" "$build/cpu_netlist.v"
 run_iverilog next_sprites_tb -g2012 rtl/core/next_sprites.v

@@ -152,7 +152,7 @@ The first implementation uses the [Next sprite port protocol](https://wiki.specn
 Select a slot with `$303B`, stream patterns via `$xx5B` and four- or five-byte
 descriptors via `$xx57`. CPU and DMA use the same ports. The 16 KiB store
 holds 64 byte-indexed or 128 packed 4-bit patterns. All 128 slots can
-overlap a row at 1×. The engine draws the next line in up to 2,561 fabric
+overlap a row at 1×. The engine draws the next line in up to 2,563 fabric
 cycles, including clear and pipeline drain. The two line banks share one M4K.
 
 Use NextReg `$15` bit 0 for visibility, bit 6 for reversed order and bits

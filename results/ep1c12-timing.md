@@ -46,6 +46,7 @@ Target EP1C12Q240C8. Fits use Quartus II 11.0 SP1 Web Edition and the 85.909 MHz
 | `0b2b1d5` idle-slot address capture | Linux passed | 9,381 LEs, 14 M4Ks. Setup +0.012 ns, TNS 0.000 ns | Superseded |
 | `89fcdea` early read and idle write data | Linux passed | 9,351 LEs, 14 M4Ks. Setup −0.351 ns, TNS −1.623 ns | Failed timing |
 | `2df1998` M1 preview and boot read mux | All three suites passed | 9,315 LEs, 14 M4Ks. Setup +0.557 ns, TNS 0.000 ns | Programmed, verified and extended board regression passed on TRHMSX |
+| `63d8ef5` independent sprites, first fit | All three suites passed, including 128 overlapping descriptors | 9,668 LEs, 48 M4Ks. Setup −1.930 ns, TNS −150.120 ns | Failed setup from pattern memory to sprite line writes. Exclude from programming. |
 
 ## Scanline fit
 
