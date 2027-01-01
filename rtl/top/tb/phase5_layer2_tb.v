@@ -123,6 +123,26 @@ module phase5_layer2_tb;
         end
     endtask
 
+    integer ula_reads = 0;
+    reg [7:0] expected;
+    reg check_byte = 0, check_reply = 0;
+    always @(posedge clk_sys) begin
+        if (rst_n && !boot_overlay) begin
+            if (dut.memory.write_commit && (dut.scan_valid || dut.memory.raster.cache.high_pending))
+                $fatal(1, "SDRAM commit collided with scan fill");
+            if (dut.core_ula_px_ce && dut.core_ula_x == 0 && (!dut.scan_idle || !dut.l2_idle))
+                $fatal(1, "Video prefetch missed scanline deadline");
+            if (dut.screen_rd_req) begin
+                expected <= read_sdram_byte(22'h014000 + dut.screen_rd_offset);
+                ula_reads <= ula_reads + 1;
+            end
+            check_byte <= dut.screen_rd_req;
+            check_reply <= check_byte;
+            if (check_reply && (!dut.screen_rd_valid || dut.screen_rd_data !== expected))
+                $fatal(1, "ULA got %h, expected %h during Layer 2", dut.screen_rd_data, expected);
+        end
+    end
+
     reg saw_l2_red = 1'b0;
     reg saw_l2_trans = 1'b0;
     reg saw_l2_prefetch = 1'b0;
@@ -152,6 +172,9 @@ module phase5_layer2_tb;
         emit(8'h3e); emit(8'h00); emit(8'hd3); emit(8'hdc); // options
         emit(8'h3e); emit(8'h07); emit(8'hd3); emit(8'hde); // commit
         emit(8'h18); emit(8'hfe);
+
+        for (cyc = 0; cyc < 6912; cyc = cyc + 1)
+            write_sdram_byte(22'h014000 + cyc, cyc ^ (cyc >> 5));
 
         // Pre-fill Layer 2 row 0 in SDRAM (0x2C0000..0x2C00FF) with 0xE3 (transparent),
         // except pixels 0..3 will be written by the guest Z80 via port 123Bh!
@@ -205,10 +228,12 @@ module phase5_layer2_tb;
         // Continue running until ULA scans past picture row 0 (~65 lines * 5376 clocks max)
         for (cyc = 0; cyc < 450000; cyc = cyc + 1) begin
             @(posedge clk_sys);
-            if (saw_l2_prefetch && saw_l2_red && saw_l2_trans)
+            if (saw_l2_prefetch && saw_l2_red && saw_l2_trans && ula_reads >= 64 && !check_reply && !check_byte)
                 cyc = 450000;
         end
 
+        if (ula_reads < 64)
+            $fatal(1, "Incomplete ULA scanline under Layer 2 load");
         check_ram(16'h4000, 8'hf3, "L2 wr-only ROM read");
         check_ram(16'h4001, 8'he3, "NextREG 14h trans");
         check_ram(16'h4002, 8'h5a, "Guest done marker");

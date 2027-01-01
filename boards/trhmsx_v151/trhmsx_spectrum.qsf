@@ -11,6 +11,9 @@ set_global_assignment -name RESERVE_ASDO_AFTER_CONFIGURATION "AS INPUT TRI-STATE
 set_global_assignment -name STRATIX_DEVICE_IO_STANDARD "3.3-V LVTTL"
 set_global_assignment -name RESERVE_ALL_UNUSED_PINS "AS INPUT TRI-STATED"
 
+# Keep full placement and routing effort even after the first passing fit.
+set_global_assignment -name FITTER_EFFORT "STANDARD FIT"
+
 # Match the standalone SDRAM fit's c0/e0 clock names and U5 port names.
 set_global_assignment -name SDC_FILE trhmsx_mem_fit.sdc
 set_global_assignment -name SDC_FILE trhmsx_spectrum_cpu.sdc
@@ -24,6 +27,7 @@ set_global_assignment -name VERILOG_FILE ../../rtl/memory/mem_subsystem.v
 set_global_assignment -name VERILOG_FILE ../../rtl/memory/mem_arbiter.v
 set_global_assignment -name VERILOG_FILE ../../rtl/memory/sdram_x16.v
 set_global_assignment -name VERILOG_FILE ../../rtl/memory/screen_mirror.v
+set_global_assignment -name VERILOG_FILE ../../rtl/memory/screen_scanline.v
 set_global_assignment -name VERILOG_FILE ../../rtl/core/core_subsystem.v
 set_global_assignment -name VERILOG_FILE ../../rtl/core/cpu_clock_bridge.v
 set_global_assignment -name VERILOG_FILE ../../rtl/core/spectrum_mmu.v

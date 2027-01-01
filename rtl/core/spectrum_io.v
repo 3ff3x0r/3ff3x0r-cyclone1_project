@@ -163,11 +163,18 @@ module spectrum_io (
     assign dma_port_we = write_done && dma_port_sel;
     assign dma_port_re = cycle_done && !write_cycle && dma_port_sel;
 
+    // Extended ports have distinct addresses, all ending in 11 and none
+    // aliasing Kempston/Beta. Predecode the group once so the registered
+    // read path does not traverse a chain of eight priority muxes.
+    wire extended = uart_selected || ulaplus_data_sel || nextreg_sel_hit ||
+                    nextreg_data_hit || divmmc_spi_sel || dma_port_sel;
+    reg sel_extended_r;
     reg [4:0] selected_keys_r;
     reg sel_asic_r, sel_fe_r, sel_kempston_r, sel_ay_read_r;
     reg sel_disk_r, sel_uart_r, sel_ulaplus_r, sel_nextreg_r, sel_divmmc_r, sel_dma_r;
     always @(posedge clk_sys or negedge rst_n) begin
         if (!rst_n) begin
+            sel_extended_r  <= 1'b0;
             selected_keys_r <= 5'h1f;
             sel_asic_r      <= 1'b0;
             sel_fe_r        <= 1'b0;
@@ -180,6 +187,7 @@ module spectrum_io (
             sel_divmmc_r    <= 1'b0;
             sel_dma_r       <= 1'b0;
         end else begin
+            sel_extended_r  <= extended;
             selected_keys_r <= selected_keys;
             sel_asic_r      <= is_plus3 && !paging_locked && (addr & 16'hf003) == 16'h0001;
             sel_fe_r        <= fe_select;
@@ -208,16 +216,12 @@ module spectrum_io (
             rdata = ay_rdata;
         if (sel_disk_r)
             rdata = disk_rdata;
-        if (sel_uart_r)
-            rdata = uart_rdata;
-        if (sel_ulaplus_r)
-            rdata = ulaplus_rdata;
-        if (sel_nextreg_r)
-            rdata = nextreg_rdata;
-        if (sel_divmmc_r)
-            rdata = divmmc_spi_rdata;
-        if (sel_dma_r)
-            rdata = dma_port_rdata;
+        if (sel_extended_r)
+            rdata = ({8{sel_uart_r}}    & uart_rdata) |
+                    ({8{sel_ulaplus_r}} & ulaplus_rdata) |
+                    ({8{sel_nextreg_r}} & nextreg_rdata) |
+                    ({8{sel_divmmc_r}}  & divmmc_spi_rdata) |
+                    ({8{sel_dma_r}}     & dma_port_rdata);
     end
 
     always @(posedge clk_sys or negedge rst_n) begin

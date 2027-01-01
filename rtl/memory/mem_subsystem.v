@@ -1,4 +1,5 @@
 module mem_subsystem #(
+    parameter RASTER_CACHE = 0,
     parameter ROW_BITS = 13,
     parameter COL_BITS = 9,
     parameter BANK_BITS = 2,
@@ -33,6 +34,13 @@ module mem_subsystem #(
     output wire        ld_mem_rvalid,
     output wire [7:0]  ld_mem_rdata,
     output wire [15:0] ld_mem_rdata16,
+
+    input  wire        scan_enable, scan_start, scan_picture,
+    input  wire [7:0]  scan_row,
+    output wire        scan_req,
+    output wire [21:0] scan_addr,
+    input  wire        scan_accept, scan_valid,
+    output wire        scan_idle,
 
     input  wire        screen_rd_req,
     input  wire        screen_rd_bank7,
@@ -134,16 +142,37 @@ module mem_subsystem #(
         .sdram_dq(sdram_dq)
     );
 
-    screen_mirror mirror (
-        .clk_sys(clk_sys),
-        .rst_n(rst_n),
-        .write_commit(write_commit),
-        .write_addr(write_addr),
-        .write_data(write_data),
-        .screen_rd_req(screen_rd_req),
-        .screen_rd_bank7(screen_rd_bank7),
-        .screen_rd_offset(screen_rd_offset),
-        .screen_rd_valid(screen_rd_valid),
-        .screen_rd_data(screen_rd_data)
-    );
+    generate
+        if (RASTER_CACHE) begin : raster
+            screen_scanline cache (
+                .clk_sys(clk_sys), .rst_n(rst_n),
+                .enable(scan_enable), .line_start(scan_start),
+                .next_picture(scan_picture), .next_row(scan_row),
+                .fetch_req(scan_req), .fetch_addr(scan_addr),
+                .fetch_accept(scan_accept), .fetch_valid(scan_valid),
+                .fetch_data(ld_mem_rdata16), .idle(scan_idle),
+                .write_commit(write_commit), .write_addr(write_addr), .write_data(write_data),
+                .screen_rd_req(screen_rd_req), .screen_rd_bank7(screen_rd_bank7),
+                .screen_rd_offset(screen_rd_offset),
+                .screen_rd_valid(screen_rd_valid), .screen_rd_data(screen_rd_data)
+            );
+        end else begin : diagnostic
+            // The standalone memory exerciser walks arbitrary offsets with no raster.
+            assign scan_req = 1'b0;
+            assign scan_addr = 22'd0;
+            assign scan_idle = 1'b1;
+            screen_mirror mirror (
+                .clk_sys(clk_sys),
+                .rst_n(rst_n),
+                .write_commit(write_commit),
+                .write_addr(write_addr),
+                .write_data(write_data),
+                .screen_rd_req(screen_rd_req),
+                .screen_rd_bank7(screen_rd_bank7),
+                .screen_rd_offset(screen_rd_offset),
+                .screen_rd_valid(screen_rd_valid),
+                .screen_rd_data(screen_rd_data)
+            );
+        end
+    endgenerate
 endmodule

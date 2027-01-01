@@ -109,23 +109,30 @@ guest decoder or boot bus adapter according to the boot overlay ownership.
   mask both lanes while held in reset. Pad timing and the SDRAM phase
   clock are internal to B.
 
-### Screen mirror and contention
+### Screen scanlines and contention
 
 | Ports | Width | Direction | Meaning |
 |---|---:|---|---|
-| `screen_rd_req`, `screen_rd_bank7`, `screen_rd_offset` | 1, 1, 13 | C → B | One synchronous read per edge. 0 selects physical bank 5, 1 selects bank 7. Offset 0–6911. |
+| `screen_rd_req`, `screen_rd_bank7`, `screen_rd_offset` | 1, 1, 13 | C → B | One synchronous read per edge for the displayed bitmap or its attributes. Bank 5 or 7 selected per request, offset 0–6911. |
 | `screen_rd_valid`, `screen_rd_data` | 1, 8 | B → C | Registered after the edge following request capture, for consumption two `clk_sys` edges after capture. No backpressure. |
 | `ula_bus_valid`, `ula_bus_is_ram`, `ula_bus_ram_bank`, `ula_contend_id` | 1, 1, 3, 3 | C MMU → C ULA | Qualify the resolved physical RAM bank for the current bus cycle. Profile IDs below. |
 
-Every committed write from either client to RAM bank 5 or 7 at offsets
-0–6911 updates its mirror on the same commit edge. Other writes leave the
-mirror alone. A simultaneous mirror read and same-byte commit returns
-the new byte with explicit forwarding. Both mirror ports are synchronous.
-The loader clears bank 5 before its first screen use. In boot mode, C
-renders from its mirror using `screen_rd_bank7=0`, with the boot raster
-enabled while guest peripherals are held in reset. CPU writes at
-`4000–5AFF` update that mirror through the same commit path. Initialize
-the mirror bytes for both banks before the first guest read.
+At X=0, prefetch the following visible raster for **both** banks. Each
+screen contributes 16 aligned x16 bitmap reads and another 16 attribute
+reads every eighth line. The cache holds two 32-byte rows per bank and
+type. Bitmap slots alternate on Y bit 0, attribute slots on Y bit 3.
+The loader arbiter serves promotion exclusively, then mounted media,
+ULA, Layer 2 and the loader. ULA can fetch during boot. Both video
+engines must finish before the next line and drain accepted reads at
+quiesce. The CPU retains its existing priority and pending slot.
+
+SDRAM is authoritative. Writes from either client patch matching resident
+bytes at commit, forwarding the new byte on an exact read collision. The
+controller leaves at least two cycles clear of write commits for each x16
+return, allowing both lanes to share one byte-wide M4K write port. Boot
+writes at `4000–5AFF` map to bank 5 through this same path. The standalone
+memory exerciser retains a full mirror for arbitrary non-raster probes.
+
 ULA contention IDs are 0 none, 1 Sinclair 16/48, 2 128/+2,
 3 +2A/+3, 4 TK 50 Hz and 5 TK 60 Hz. Sinclair 16/48 contends with
 physical bank 5, 128/+2 with odd banks and +2A/+3 with banks 4–7.

@@ -45,6 +45,7 @@ rtl=(
     rtl/memory/mem_arbiter.v
     rtl/memory/sdram_x16.v
     rtl/memory/screen_mirror.v
+    rtl/memory/screen_scanline.v
     rtl/core/core_subsystem.v
     rtl/core/cpu_clock_bridge.v
     rtl/core/spectrum_mmu.v
@@ -104,6 +105,10 @@ yosys -q -p "
 printf 'PASS spectrum_top Yosys check (0 loops, 0 latches)\n'
 
 # 5. Unit testbenches
+iverilog -g2012 -s screen_scanline_tb -o "$build/scan.vvp" \
+    rtl/memory/{screen_mirror,screen_scanline}.v rtl/memory/tb/screen_scanline_tb.v
+vvp -N "$build/scan.vvp"
+
 iverilog -g2012 -s beta_disk_tb -o "$build/beta_disk.vvp" \
     rtl/media/beta_disk.v rtl/media/tb/beta_disk_tb.v
 vvp -N "$build/beta_disk.vvp"
