@@ -1,10 +1,25 @@
-# Independent sprites on the scanline branch
+# Tilemap timing and LE handoff
 
 As of 2027-01-01
 
 ## Resume on `feature/screen-mirror-scanline`
 
 **Stay on this branch.** The board is running the verified sprite build `f7b4ad7`. Keep `2df1998` for rollback. Later documentation commits are expected. Main stayed at `c8f7cf1`. Keep v0.10.0 available for comparison. No merge, tag or release until Leon is satisfied.
+
+### Latest handoff · 2027-01-01
+
+**Resume with the XP build of `5f4759f`**. It was running at handoff. Look in XP SharedDocs for `ep1c12-menu-5f4759f.build.log` and the reports before restarting. The build directory is `C:\Documents and Settings\All Users\Documents\ep1c12-menu-5f4759f\boards\trhmsx_v151`. All three suites passed before this fit. Local logs are in `/tmp/mix3-{core,top,menu}.log` and `../xp-quartus-reports/5f4759f/`. Fetch fit, STA and paths. Require positive setup and hold, zero TNS and zero unconstrained clocks. Ask for new USB-Blaster confirmation before flashing. The physical board still runs `f7b4ad7`.
+
+| RTL | LEs | Setup | Outcome |
+| --- | ---: | ---: | --- |
+| `489097e` | 10,208 | −0.433 ns | Original tilemap. Failed. |
+| `5d31cac` | 10,060 | +0.325 ns | Timing closed. Hold +0.822 ns, zero TNS, 0 unconstrained clocks. **Fallback for the board.** |
+| `fe80a13` | 9,978 | −0.527 ns | DMA optimization. Failed CPU address bits 15/14 to SDRAM ACTIVATE. |
+| `5f4759f` | pending | pending | Registered boot address on same request edge. |
+
+All tilemap fits so far use 51/52 M4Ks. The video change isolates ULA priority from RGB, and six Z80N additions share one adder. The 512 mixer tests passed. DMA passed 128 masks and 16 address combinations. Yosys proved all 241 points against `5d31cac`. Keep the timing-positive image with the best area. All reports are local in `../xp-quartus-reports/<rev>/`. The `5d31cac` archive includes verified POF, PLD and `TILEMAP.SNA`. Test the scrolling checker and stationary cross at both CPU speeds. The board has yet to test tilemaps.
+
+GitHub was updated through `8cf76cf` on this branch. Tilemap work is local. Update the timing history and optimization notes after reviewing the final fit. Keep unrelated local files untouched.
 
 1. Start Linux and XP when needed. Run `git status -sb`, `git branch -vv` and `git log -5 --oneline`. Preserve local Codex preferences, the conversion helper and emulator index. Check that the temporary compiler and Z80 checkout still exist after reboot. If the temporary tools are gone, restore them with `tar -xzf ../xp-quartus-reports/2df1998/linux-tools.tar.gz -C /tmp` into an empty toolchain location. See [toolchain](AGENTS.md) and [menu test setup](tests/menu/app/README.md).
 2. **Programmed and verified** — Quartus programmed EPCS4 with `f7b4ad7` via USB-Blaster and verified it on 2027-01-01 (ID `0x12`, checksum `0x062D0B11`, zero errors and warnings). The POF on XP matched the Linux archive byte for byte. See `../xp-quartus-reports/f7b4ad7/program.log`. The SD card now contains `F:\SPECTRUM\SPRITES.SNA` (49,179 bytes, verified by binary comparison).
