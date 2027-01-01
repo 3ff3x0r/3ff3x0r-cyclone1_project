@@ -116,6 +116,7 @@ printf 'PASS integrated Yosys check, zero combinational loops, latches, fourteen
 run_iverilog core_subsystem_tb -g2001 rtl/core/tb/cpu_clock_model.v "${rtl[@]}" "$build/cpu_netlist.v"
 run_iverilog next_sprites_tb -g2012 rtl/core/next_sprites.v
 run_iverilog next_tilemap_tb -g2012 rtl/core/next_tilemap.v
+run_iverilog z80_dma_readback_tb -g2012 rtl/core/z80_dma.v
 run_iverilog spectrum_ula_tb -g2001 rtl/core/spectrum_ula.v
 # Ticket B's existing SDRAM verification model uses SystemVerilog casts.
 run_iverilog core_sdram_tb -g2012 -DREGISTERED_CPU_CLOCK rtl/core/tb/cpu_clock_model.v "${rtl[@]}" "$build/cpu_netlist.v" \

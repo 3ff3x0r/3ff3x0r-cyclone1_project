@@ -74,25 +74,39 @@ module z80_dma (
         endcase
     end
 
-    // Find next set bit in read_mask after current read_ptr (wraps around).
-    function [2:0] next_read_ptr;
-        input [2:0] ptr;
+    // Priority encoder for the seven readback fields. The existing engine
+    // defaults to status (slot zero) if no other field is enabled.
+    function [2:0] first_field;
         input [6:0] mask;
-        integer k;
-        reg [2:0] cand;
-        reg       found;
         begin
-            next_read_ptr = 3'd0;
-            found = 1'b0;
-            for (k = 1; k <= 7; k = k + 1) begin
-                cand = (ptr + k[2:0] >= 3'd7) ? (ptr + k[2:0] - 3'd7) : (ptr + k[2:0]);
-                if (!found && mask[cand]) begin
-                    next_read_ptr = cand;
-                    found = 1'b1;
-                end
-            end
+            casez (mask)
+                7'b??????1: first_field = 3'd0;
+                7'b?????10: first_field = 3'd1;
+                7'b????100: first_field = 3'd2;
+                7'b???1000: first_field = 3'd3;
+                7'b??10000: first_field = 3'd4;
+                7'b?100000: first_field = 3'd5;
+                7'b1000000: first_field = 3'd6;
+                default:    first_field = 3'd0;
+            endcase
         end
     endfunction
+    // Check fields above the current slot, then wrap to lower slots. Exclude
+    // the current slot even on wrap to retain the original sparse-mask
+    // behaviour. Both mask load and A7 restart begin after slot six.
+    // Share one encoder across all three operations.
+    wire mask_load = port_we && follow == 12'h800;
+    wire mask_restart = port_we && follow == 12'd0 && port_wdata == 8'ha7;
+    wire [6:0] higher = read_mask & (7'h7e << read_ptr);
+    wire [6:0] lower = read_mask & ~(7'h7f << read_ptr);
+    wire [6:0] eligible = mask_load    ? {1'b0,port_wdata[5:0]} :
+                          mask_restart ? {1'b0,read_mask[5:0]} :
+                          (|higher)    ? higher : lower;
+    wire [2:0] next_field = first_field(eligible);
+
+    // Bit 1 freezes a port. Otherwise bit 0 selects +1 or -1 modulo 65536.
+    wire [15:0] step_a = port_a_mode[0] ? 16'd1 : 16'hffff;
+    wire [15:0] step_b = port_b_mode[0] ? 16'd1 : 16'hffff;
 
     always @(posedge clk_sys or negedge rst_n) begin
         if (!rst_n) begin
@@ -149,7 +163,7 @@ module z80_dma (
             dma_io_we <= 1'b0;
 
             if (port_re)
-                read_ptr <= next_read_ptr(read_ptr, read_mask);
+                read_ptr <= next_field;
 
             // CPU register programming (WR0-WR6)
             if (port_we) begin
@@ -186,7 +200,7 @@ module z80_dma (
                         follow[10] <= 1'b0;
                     end else if (follow[11]) begin
                         read_mask  <= port_wdata[6:0];
-                        read_ptr   <= next_read_ptr(3'd6, port_wdata[6:0]);
+                        read_ptr   <= next_field;
                         follow[11] <= 1'b0;
                     end
                 end else if (!port_wdata[7]) begin
@@ -258,7 +272,7 @@ module z80_dma (
                                     follow[11] <= 1'b1;
                                 end
                                 8'ha7: begin // Initialize Read Sequence
-                                    read_ptr <= next_read_ptr(3'd6, read_mask);
+                                    read_ptr <= next_field;
                                 end
                                 default: ;
                             endcase
@@ -320,11 +334,10 @@ module z80_dma (
                     end
                 end
                 XFER_STEP: begin
-                    if (port_a_mode == 2'b01)      cur_a <= cur_a + 16'd1;
-                    else if (port_a_mode == 2'b00) cur_a <= cur_a - 16'd1;
-                    if (port_b_mode == 2'b01)      cur_b <= cur_b + 16'd1;
-                    else if (port_b_mode == 2'b00) cur_b <= cur_b - 16'd1;
-
+                    if (!port_a_mode[1])
+                        cur_a <= cur_a + step_a;
+                    if (!port_b_mode[1])
+                        cur_b <= cur_b + step_b;
                     counter <= counter + 16'd1;
                     if (counter + 16'd1 == block_len) begin
                         if (auto_restart) begin
