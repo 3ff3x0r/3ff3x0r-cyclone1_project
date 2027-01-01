@@ -239,11 +239,12 @@ module core_subsystem #(
     reg  [7:0]  dma_port_wdata_r;
     wire        nextreg_z80n_we;
     wire [7:0]  nextreg_z80n_reg, nextreg_z80n_val;
-    wire [15:0] eff_addr = dma_bus_grant_r ? dma_mem_addr : addr;
+    wire [2:0]  eff_addr_hi = dma_bus_grant_r ? dma_mem_addr[15:13] : addr[15:13];
+    wire [15:0] eff_addr    = dma_bus_grant_r ? dma_mem_addr : addr;
 
     spectrum_mmu mmu (
         .clk_sys(clk_sys), .rst_n(rst_n), .run(guest_run), .paging_id(paging_id_r),
-        .rom_valid_mask(rom_valid_mask_r), .addr(eff_addr),
+        .rom_valid_mask(rom_valid_mask_r), .addr({eff_addr_hi, addr[12:0]}),
         .port_write(io_write_done), .port_data(cpu_DO[5:0]),
         .beta_enable(beta_enable_r),
         .divmmc_enable(divmmc_en_r),
@@ -351,9 +352,10 @@ module core_subsystem #(
     end
     wire [21:0] mmu_phys_addr = {mmu_cur_base, eff_addr[12:0]};
     wire       dma_l2_ok = l2_in_win && (dma_mem_we ? l2_wr_en : l2_rd_en);
-    wire [21:0] dma_phys_addr = dma_l2_ok   ? l2_phys_addr :
-                                mmu_ovr_hit ? mmu_phys_addr :
-                                              physical_addr;
+    wire [21:0] dma_phys_addr = {dma_l2_ok   ? l2_phys_addr[21:13] :
+                                 mmu_ovr_hit ? mmu_cur_base :
+                                               physical_addr[21:13],
+                                 dma_mem_addr[12:0]};
 
     assign l2_enable      = l2_visible && guest_run;
     assign l2_active_bank = l2_active_bank_idx;
@@ -847,6 +849,9 @@ module core_subsystem #(
     wire [7:0] nr_write_reg = nextreg_z80n_we ? nextreg_z80n_reg : nextreg_sel;
     wire [7:0] nr_write_val = nextreg_z80n_we ? nextreg_z80n_val :
                               dma_nr_we       ? dma_io_wdata     : cpu_DO;
+    reg        nr_write_en_r;
+    reg  [7:0] nr_write_reg_r;
+    reg  [7:0] nr_write_val_r;
 
     always @(posedge clk_sys) begin
         if (ulaplus_pal_we)
@@ -857,6 +862,8 @@ module core_subsystem #(
         nextreg_rdata <= nextreg_rdata_c;
         dac_wdata     <= dma_dac_we ? dma_io_wdata : cpu_DO;
         divmmc_spi_rdata_r <= divmmc_spi_rdata;
+        nr_write_reg_r <= nr_write_reg;
+        nr_write_val_r <= nr_write_val;
     end
 
     always @(posedge clk_sys or negedge rst_n) begin
@@ -899,12 +906,14 @@ module core_subsystem #(
             mmu_base5              <= 9'd5;
             mmu_base6              <= 9'd0;
             mmu_base7              <= 9'd1;
+            nr_write_en_r          <= 1'b0;
             dac_we                 <= 1'b0;
         end else begin
             ulaplus_rd_was_ula <= ula_px_ce;
             if (!ulaplus_rd_was_ula)
                 ulaplus_cpu_q <= ulaplus_ram_q;
             dac_we <= guest_run && (decoded_dac_we || dma_dac_we);
+            nr_write_en_r <= guest_run && nr_write_en;
             if (!guest_run) begin
                 ulaplus_reg            <= 8'd0;
                 ulaplus_en             <= 1'b0;
@@ -964,40 +973,40 @@ module core_subsystem #(
                 end
                 if (nextreg_sel_we)
                     nextreg_sel <= cpu_DO;
-                if (nr_write_en) begin
-                    case (nr_write_reg)
+                if (nr_write_en_r) begin
+                    case (nr_write_reg_r)
                         8'h07: begin
                             nextreg_turbo_ovr <= 1'b1;
-                            nextreg_turbo_val <= (nr_write_val[1:0] != 2'b00);
+                            nextreg_turbo_val <= (nr_write_val_r[1:0] != 2'b00);
                         end
                         8'h08: begin
-                            nextreg_turbosound_en <= nr_write_val[1];
-                            nextreg_dac_en        <= nr_write_val[3];
-                            nextreg_ay_acb        <= nr_write_val[5];
+                            nextreg_turbosound_en <= nr_write_val_r[1];
+                            nextreg_dac_en        <= nr_write_val_r[3];
+                            nextreg_ay_acb        <= nr_write_val_r[5];
                         end
-                        8'h12: nextreg_l2_active_bank <= nr_write_val;
-                        8'h13: nextreg_l2_shadow_bank <= nr_write_val;
-                        8'h14: nextreg_l2_trans_color <= nr_write_val;
-                        8'h15: nextreg_l2_priority    <= nr_write_val[4:2];
-                        8'h16: nextreg_l2_scroll_x    <= nr_write_val;
-                        8'h17: nextreg_l2_scroll_y    <= nr_write_val;
-                        8'h43: ulaplus_en             <= nr_write_val[0];
+                        8'h12: nextreg_l2_active_bank <= nr_write_val_r;
+                        8'h13: nextreg_l2_shadow_bank <= nr_write_val_r;
+                        8'h14: nextreg_l2_trans_color <= nr_write_val_r;
+                        8'h15: nextreg_l2_priority    <= nr_write_val_r[4:2];
+                        8'h16: nextreg_l2_scroll_x    <= nr_write_val_r;
+                        8'h17: nextreg_l2_scroll_y    <= nr_write_val_r;
+                        8'h43: ulaplus_en             <= nr_write_val_r[0];
                         8'h50: begin
-                            mmu_override[0] <= (nr_write_val != 8'hff);
-                            mmu_page0       <= nr_write_val[6:0];
-                            mmu_base0       <= mmu_page_to_base(nr_write_val[6:0]);
+                            mmu_override[0] <= (nr_write_val_r != 8'hff);
+                            mmu_page0       <= nr_write_val_r[6:0];
+                            mmu_base0       <= mmu_page_to_base(nr_write_val_r[6:0]);
                         end
                         8'h51: begin
-                            mmu_override[1] <= (nr_write_val != 8'hff);
-                            mmu_page1       <= nr_write_val[6:0];
-                            mmu_base1       <= mmu_page_to_base(nr_write_val[6:0]);
+                            mmu_override[1] <= (nr_write_val_r != 8'hff);
+                            mmu_page1       <= nr_write_val_r[6:0];
+                            mmu_base1       <= mmu_page_to_base(nr_write_val_r[6:0]);
                         end
-                        8'h52: begin mmu_override[2] <= 1'b1; mmu_page2 <= nr_write_val[6:0]; mmu_base2 <= mmu_page_to_base(nr_write_val[6:0]); end
-                        8'h53: begin mmu_override[3] <= 1'b1; mmu_page3 <= nr_write_val[6:0]; mmu_base3 <= mmu_page_to_base(nr_write_val[6:0]); end
-                        8'h54: begin mmu_override[4] <= 1'b1; mmu_page4 <= nr_write_val[6:0]; mmu_base4 <= mmu_page_to_base(nr_write_val[6:0]); end
-                        8'h55: begin mmu_override[5] <= 1'b1; mmu_page5 <= nr_write_val[6:0]; mmu_base5 <= mmu_page_to_base(nr_write_val[6:0]); end
-                        8'h56: begin mmu_override[6] <= 1'b1; mmu_page6 <= nr_write_val[6:0]; mmu_base6 <= mmu_page_to_base(nr_write_val[6:0]); end
-                        8'h57: begin mmu_override[7] <= 1'b1; mmu_page7 <= nr_write_val[6:0]; mmu_base7 <= mmu_page_to_base(nr_write_val[6:0]); end
+                        8'h52: begin mmu_override[2] <= 1'b1; mmu_page2 <= nr_write_val_r[6:0]; mmu_base2 <= mmu_page_to_base(nr_write_val_r[6:0]); end
+                        8'h53: begin mmu_override[3] <= 1'b1; mmu_page3 <= nr_write_val_r[6:0]; mmu_base3 <= mmu_page_to_base(nr_write_val_r[6:0]); end
+                        8'h54: begin mmu_override[4] <= 1'b1; mmu_page4 <= nr_write_val_r[6:0]; mmu_base4 <= mmu_page_to_base(nr_write_val_r[6:0]); end
+                        8'h55: begin mmu_override[5] <= 1'b1; mmu_page5 <= nr_write_val_r[6:0]; mmu_base5 <= mmu_page_to_base(nr_write_val_r[6:0]); end
+                        8'h56: begin mmu_override[6] <= 1'b1; mmu_page6 <= nr_write_val_r[6:0]; mmu_base6 <= mmu_page_to_base(nr_write_val_r[6:0]); end
+                        8'h57: begin mmu_override[7] <= 1'b1; mmu_page7 <= nr_write_val_r[6:0]; mmu_base7 <= mmu_page_to_base(nr_write_val_r[6:0]); end
                         default: ;
                     endcase
                 end
