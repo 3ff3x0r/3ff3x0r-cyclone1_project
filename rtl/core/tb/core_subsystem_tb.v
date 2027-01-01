@@ -220,6 +220,10 @@ module core_subsystem_tb;
             $display("FAIL Guest request changed under backpressure");
             $finish;
         end
+        if (boot_bus_req && boot_bus_addr !== dut.addr) begin
+            $display("FAIL Boot address mismatch at request: %h expected %h",boot_bus_addr,dut.addr);
+            $finish;
+        end
         if (boot_waiting && (!boot_bus_req ||
                 held_boot !== {boot_bus_io, boot_bus_we, boot_bus_addr, boot_bus_wdata})) begin
             $display("FAIL Boot request changed under backpressure");

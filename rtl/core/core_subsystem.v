@@ -285,6 +285,7 @@ module core_subsystem #(
     // Writes and boot accesses continue to use the published bus strobes.
     reg access_taken;
     reg boot_req_r, boot_io_r, boot_we_r;
+    reg [15:0] boot_addr_r;
     reg read_pending;
     reg read_done;
     reg [7:0] read_data;
@@ -398,7 +399,7 @@ module core_subsystem #(
     assign boot_bus_req = boot_req_r;
     assign boot_bus_io = boot_io_r;
     assign boot_bus_we = boot_we_r;
-    assign boot_bus_addr = addr;
+    assign boot_bus_addr = boot_addr_r;
     assign boot_bus_wdata = boot_we_r ? cpu_DO : 8'd0;
     wire mem_take = cpu_mem_req && cpu_mem_accept;
     wire boot_take = boot_bus_req && boot_bus_ready;
@@ -541,6 +542,13 @@ module core_subsystem #(
             end
         end
     end
+
+    // Sample the address with the request. The boot decoder sees a stable
+    // transaction even when the loader stalls. Keep the T80 bus off the
+    // SDRAM request and UART selects without adding a bus phase.
+    always @(posedge clk_sys)
+        if (!boot_req_r)
+            boot_addr_r <= addr;
 
     always @(posedge clk_sys or negedge rst_n) begin
         if (!rst_n) begin
