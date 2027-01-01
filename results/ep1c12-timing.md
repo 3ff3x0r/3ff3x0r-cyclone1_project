@@ -42,6 +42,21 @@ Target EP1C12Q240C8. Fits use Quartus II 11.0 SP1 Web Edition and the 85.909 MHz
 | `8587883` Phase 5.7 `v0.10.0` initial fit: NextREG `0x50–0x57` 8 KiB MMU (1 MiB), `ED 91`/`ED 92` `NEXTREG` opcodes, Z80-DMA (`6Bh`/`0Bh`) | All RTL (incl. `phase5_mmu_dma_tb`) + 12/12 Menu/SaveMgr pass. | 9,390 LEs (78%), 40 M4Ks (77%, `0` extra M4Ks), `clk[0]` −1.926 ns (TNS −41.932 ns), `clk[1]` +0.661 ns. | Superseded by `c2d95c1` |
 | `1715d55` Phase 5.7 `v0.10.0` pass 2: precomputed 9-bit MMU SDRAM bases + registered `dma_bus_grant_r` and DMA port strobes | All RTL (incl. `phase5_mmu_dma_tb`) pass. | 9,485 LEs (79%), 40 M4Ks (77%), `clk[0]` −0.363 ns (TNS −2.397 ns), `clk[1]` +1.395 ns. | Superseded by `c2d95c1` |
 | `c2d95c1` Phase 5.7 `v0.10.0`: isolated `dma_mem_addr[12:0]` from `spectrum_mmu` + pipelined NextREG writes (`nr_write_en_r/reg_r/val_r`) | All RTL (`core` incl. GHDL donor-equivalence + `core_sdram_tb` 0 late reads/writes, `top` incl. `phase5_mmu_dma_tb`, `phase5_layer2_tb`, `phase5_divmmc_tb`, `phase5_nextlite_tb`, `sd_boot_tk90x_tb` 161ms) and stage-2 Menu/SaveMgr (12/12) pass. | **9,495 LEs (79%, 2,565 free LEs), 40 M4Ks (77%, 0 extra M4Ks, 12 free M4Ks), 1/1 ASMI Block, one PLL. Fabric setup WNS +0.278 ns, TNS 0.000 ns** (`clk[1]` +1.385 ns, `extclk[0]` +4.357 ns, hold +0.822 ns, recovery +2.815 ns, removal +6.541 ns, MPW +4.002 ns, 0 unconstrained clocks). `ep1c12-menu-c2d95c1.pof` (SHA-256 `e36ac45c0d29f754a6c9e78c25380fc5781a7e5533df856dc90e5d6d5e4e76ca`, EPCS4 checksum `0x0629BF5E`) & `SPEC100.PLD` (SHA-256 `6c3bc2cd239b752e64a94ec90c60048dce5a4ae2ac7d54a9c1d06590698b7c78`) assembled. | **Confirmed on physical TRHMSX (31 Dec 2026):** `DMADEMO.SNA` & `DEMO2.SNA` confirmed on silicon |
+| `f4c3ef1` scanline prefetch | Linux passed | 9,354 LEs, 14 M4Ks. Setup −0.634 ns, TNS −11.817 ns | Failed timing |
+| `0b2b1d5` idle-slot address capture | Linux passed | 9,381 LEs, 14 M4Ks. Setup +0.012 ns, TNS 0.000 ns | Superseded |
+| `89fcdea` early read and idle write data | Linux passed | 9,351 LEs, 14 M4Ks. Setup −0.351 ns, TNS −1.623 ns | Failed timing |
+| `2df1998` M1 preview and boot read mux | All three suites passed | 9,315 LEs, 14 M4Ks. Setup +0.557 ns, TNS 0.000 ns | Programmed, verified and smoke-tested on TRHMSX |
+
+## Scanline fit
+
+1 January 2027 · Quartus II 11.0 SP1 Web Edition, Standard Fit on EP1C12Q240C8. The 85.909 MHz setup margin improved by 1.191 ns from the first scanline attempt. At 42.955 MHz setup is +0.793 ns and external setup is +4.357 ns. Hold +0.822 ns, recovery +3.206 ns, removal +6.520 ns, minimum pulse width +4.002 ns. Zero unconstrained clocks. Original constraints.
+
+The idle request slot captures CPU or DMA translations and data before use. The CPU bridge publishes early-read eligibility with the address. The MMU previews M1 mapping and commits automap only on opcode reads. Boot readback uses parallel selects. The worst path now starts at CPU address bit 15 and ends at request data bit 2 through Layer 2 mapping and floating bus selection. UART TX timer follows at +0.567 ns.
+
+Core and full-top Yosys found zero loops and latches. Quartus warning 10240 refers to loop index `j` in `spectrum_io.v`. The scanline test matched 24,767 reads across both banks with forwarding. CPU and Layer 2 reported zero deadline misses. SD boot, MMU/DMA, DivMMC and all 12 menu cases passed. The owner reported normal behavior after programming and verification. See [remaining board checks](../where_we_are.md).
+
+Local reports: `../xp-quartus-reports/2df1998/`. [Resource breakdown and experiments](../docs/OPTIMIZATION.md).
+
 
 The archived baseline reports are `trhmsx_spectrum.fit.rpt` and `trhmsx_spectrum.sta.rpt`. The later fits have fitter reports, timing reports and build logs under `ep1c12-video-3df2ac8`, `ep1c12-ay-3fa71dc`, `ep1c12-fabric-5d0db9c`, `ep1c12-cpu-bus-6af431f`, `ep1c12-decode-6e538de` and `ep1c12-sdram-c8d6e25`. The last two have full setup path and unconstrained port reports.
 

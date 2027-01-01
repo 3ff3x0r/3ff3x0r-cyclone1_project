@@ -1,15 +1,27 @@
-# Where we are — NEXLOAD 1.0 on the v0.10.0 core
+# After lunch · ULA scanline handoff
 
 As of 2027-01-01
+
+## Resume on `feature/screen-mirror-scanline`
+
+**Stay on this branch.** The programmed RTL is `2df1998`. Later documentation commits are expected. Main stayed at `c8f7cf1`. Keep v0.10.0 available for comparison. No merge, tag or release until Leon is satisfied.
+
+1. Start Linux and XP when needed. Run `git status -sb`, `git branch -vv` and `git log -5 --oneline`. Preserve local Codex preferences, the conversion helper and emulator index. Check that the temporary compiler and Z80 checkout still exist after reboot. If the temporary tools are gone, restore them with `tar -xzf ../xp-quartus-reports/2df1998/linux-tools.tar.gz -C /tmp` into an empty toolchain location. See [toolchain](AGENTS.md) and [menu test setup](tests/menu/app/README.md).
+2. The EPCS4 already contains `2df1998`. Programming and verification succeeded. The owner reported normal operation after the cold-boot, classic game and DMA demo checklist. Keep the current SD contents. No repeat flash is needed to continue testing.
+3. **Next board pass** — record profile, video mode and result for each case. Check bank 5/7 shadow changes, scrolling, attributes and mid-frame writes at both speeds. Exercise 50/60 Hz, Layer 2 with DMA and tape or disk traffic, F8 freeze/resume and warm menu return, DivMMC entry/exit and Ctrl+F8, boot UART, and cold reset. Check NEXLOAD Phase D separately. Record any flicker, stale pixels or missed input and compare with v0.10.0 before changing RTL.
+4. Review [fit history](results/ep1c12-timing.md#scanline-fit), [interfaces](docs/contracts/interfaces.md#screen-scanlines-and-contention), [optimization candidates](docs/OPTIMIZATION.md) and [DivMMC overlap](docs/DIVMMC-OVERLAP.md). Choose whether to measure Z80N adder sharing or budget sprites first. No feature cuts approved.
+5. For any refit, run all three checks in AGENTS.md, then package the exact committed revision into a fresh XP directory. Use the local SSH wrapper documented in the personal AGENTS.md. Check all clocks, TNS, hold and unconstrained clocks before programming. Ask for a fresh USB-Blaster confirmation. Use normal chat for questions.
+
+Local archive: `../xp-quartus-reports/2df1998/` contains the source ZIP, POF, fit, paths, TimeQuest, programmer and Linux logs. POF SHA-256: `fbdf657f9671bcecec48b041cbcf855edf5b3bea120c79d0bd8d1ef0124d3ed8`. Keep the failed images at `f4c3ef1` and `89fcdea` out of programming. The board-tested fit uses 9,315 LEs and 14 M4Ks. The limiting path now runs through Layer 2 mapping and floating bus selection to CPU request data.
 
 ## Phase 5.8 — NEXLOAD 1.0
 
 - [Loader guide and verification](firmware/apps/nexload/README.md) · [SD release](https://github.com/3ff3x0r/3ff3x0r-cyclone1_project/releases/tag/nexload-v1.0.0)
 - The owner confirmed BANKTEST v3 (19/19), SimpleLayer2 and the JNEXT border demo on TRHMSX. Earlier page 30/31 failures came from missing the 32 KiB gap before page 28. The verifier now runs the RTL translation function independently.
 - Phase D adds ULA and Layer 2 loading images, metadata, directory and file recall across warm returns, optional readback and named errors. The Linux runner passed cold and warm launches. The final UI and the NEX editions of LAYER2 and DMADEMO await board confirmation.
-- The next hardware work is the 27→2 M4K `screen_mirror` target. The projected 25-block saving needs a new fit.
 
-## Quick status — PHASE 5.7 `v0.10.0` HARDWARE-CONFIRMED ON TRHMSX (`c2d95c1`, `main`)
+
+## Historical baseline · Phase 5.7 hardware confirmation and test instructions
 
 1. **Timing-closed Phase 5.7 `v0.10.0` EP1C12 `.pof` & `.pld` (`c2d95c1`, Quartus II 11.0 SP1):**
    - **Files:** `../xp-quartus-reports/c2d95c1/ep1c12-menu-c2d95c1.pof` (524,489 bytes, EPCS4 checksum `0x0629BF5E`) & `SPEC100.PLD` (524,288 bytes, OCM `PLDFLASH.COM`-compatible via `scripts/pof2pld.py`) — flashed & verified on EPCS4 via USB-Blaster, hardware-confirmed on TRHMSX via `DMADEMO.SNA` & `DEMO2.SNA`!
@@ -28,7 +40,7 @@ As of 2027-01-01
 3. **All automated verification suites passing on `c2d95c1`:**
    - `rtl/core/tb/run_checks.sh` (GHDL donor-equivalence, Verilator, Yosys 0 loops/0 latches, `core_sdram_tb` `late_reads=0`, `late_writes=0`), `rtl/top/tb/run_checks.sh` (incl. new **`phase5_mmu_dma_tb`**, `phase5_layer2_tb`, `phase5_divmmc_tb`, `phase5_nextlite_tb`, `sd_boot_tk90x_tb`), and `tests/menu/app/run.py` (12/12).
 
-## How to test on physical TRHMSX (`v0.10.0`)
+## Historical release checklist for physical TRHMSX (`v0.10.0`)
 
 1. Verify `Settings and tools` -> `About & credits` shows **`Core: v0.10.0 (c2d95c1)`** and **`Menu: v0.10.0`**.
 2. Browse to **`/SPECTRUM/DMADEMO.SNA`** and launch it: builds a 48 KiB RGB332 pattern in extended 1 MiB MMU RAM (pages 30–35), blasts it to Layer 2 (pages 16–21) via Z80-DMA, cuts a 96×64 transparent window via fixed-source Z80-DMA fill, and scrolls smoothly over a classic ULA checkerboard.

@@ -2,19 +2,19 @@
 
 Read `where_we_are.md`, `docs/ROADMAP.md`, and `docs/contracts/interfaces.md` before changing subsystems.
 
-## Current Baseline (`v0.10.0`, `c2d95c1` on `main`, Hardware Confirmed)
+## Current branch fit (`2df1998`, board smoke test passed, v0.10.0 release at `c2d95c1`)
 - **Board / FPGA:** TRHMSX v1.51 (`EP1C12Q240C8N`: **12,060 LEs, 52 M4Ks, 1 ASMI, 2 PLLs**, 21.47727 MHz xtal, `MT48LC16M16A2TG` x16 SDRAM — stay inside the verified lower **4 MiB** byte window, `EPCS4` via Active Serial J8).
-- **Current Fit (`c2d95c1`):** **`9,495 / 12,060` LEs (79%, `2,565` free)**, **`40 / 52` M4Ks (77%, `12` free)**, `1/1` ASMI, `1/2` PLLs.
-  - **TimeQuest (0 unconstrained clocks):** `clk[0]` (85.909 MHz) **`+0.278 ns` WNS / `0.000 ns` TNS**, `clk[1]` (42.955 MHz) **`+1.385 ns` WNS**, `extclk[0]` `+4.357 ns`, hold `+0.822 ns`.
+- **Current Fit (`2df1998`):** **`9,315 / 12,060` LEs (77%, `2,745` free)**, **`14 / 52` M4Ks (27%, `38` free)**, `1/1` ASMI, `1/2` PLLs.
+  - **TimeQuest (0 unconstrained clocks):** `clk[0]` (85.909 MHz) **`+0.557 ns` WNS / `0.000 ns` TNS**, `clk[1]` (42.955 MHz) **`+0.793 ns` WNS**, `extclk[0]` `+4.357 ns`, hold `+0.822 ns`.
 - **Implemented:** 9 classic machines, FAT16/32 stage-1 `boot.hex` + stage-2 `MENU.BIN` + `/APPS/{FLASH,SAVEMGR,WIFICFG,NEXLOAD}.BIN`, `.SNA`/`.Z80`/`.TAP`/`.TRD`, `F8` NMI save states, `F11` 7.16 MHz 2× Turbo, ESP8266 Next UART (`133Bh–153Bh`), ULAplus (`BF3Bh`/`FF3Bh`), TurboSound (2×AY) + SpecDrum/Covox DAC (`DFh`/`FBh`), **20 Z80N opcodes** (incl. `NEXTREG ED 91/92`), **NextREG `0x50–0x57` 8 KiB MMU (1 MiB RAM)**, **Z80-DMA (`6Bh`/`0Bh`)**, **DivMMC + esxDOS (`E3h`/`E7h`/`EBh` + `Ctrl+F8` NMI)**, and **Layer 2 (`256×192×8bpp`, 1-M4K 16-bit SDRAM scanline engine)**.
 - **NEXLOAD 1.0:** [SD app, BANKTEST v3 and Layer 2 demos](firmware/apps/nexload/README.md).
-- **Next Rungs (`docs/ROADMAP.md`):** `screen_mirror` 27→2 M4K refactor (`+25` free M4Ks → 37 free) → Hardware Sprites → Tilemaps → 14 MHz Turbo.
+- **Next steps:** [Branch validation](where_we_are.md) → [LE experiments](docs/OPTIMIZATION.md) → hardware sprites → tilemaps → 14 MHz Turbo. Keep this work on the feature branch until the owner approves integration.
 
 ## Non-Negotiable Rules
 1. **Quartus II 11.0 SP1 compatibility:** Pure Verilog-2001 (`-g2001`) + VHDL-93 (`--std=93`). Avoid SV-only constructs (`.*`, SV array resets, multidimensional inferred RAMs). Zero combinational loops, zero latches, zero unconstrained clocks, positive WNS & `0.000 ns` TNS required before release.
 2. **Never modify `vendor/`** (read-only pinned donors) or untracked `rep2txt.py`. Never commit copyrighted ROMs or credentials. Keep `docs/THIRD_PARTY_NOTICES.txt` accurate.
 3. **Electrical safety:** Keep cartridge slots (`J13`/`J16`) idle/parked; keep `cyclone_asmiblock` strictly gated to `boot_overlay == 1`.
-4. **Keep existing features** while LEs remain (`2,565` free); only trim redundancies if LEs actually run short.
+4. **Keep existing features** while LEs remain (`2,745` free); only trim redundancies if LEs actually run short.
 5. **Docs:** When updating `README.md`, `docs/ROADMAP.md`, `where_we_are.md`, `results/ep1c12-timing.md`, remove outdated status text but **never** erase historical journey/milestone rows.
 
 ## Verified 4 MiB SDRAM Byte Map
@@ -64,4 +64,4 @@ Read `where_we_are.md`, `docs/ROADMAP.md`, and `docs/contracts/interfaces.md` be
 ## EP1C12 Timing Hygiene & Silicon Gotchas
 - **85.909 MHz `clk[0]`:** Register control/grant/write strobes at subsystem boundaries (`dma_bus_grant_r`, `nr_write_en_r`, `dma_port_we_r`, `boot_loader_regs`, `spectrum_io` selects). Precompute address translation tables on write (e.g., `mmu_base0..7`) rather than adding comparators/adders on the memory path. Never gate high-fanout `rst_n` into synchronous datapaths.
 - **`sdram_x16.v`:** Keep `sdram_dqm <= 2'b00` during BOTH `ACCESS` and `if (read_pending)` on reads so physical Micron SDRAM unmasks both lanes for 16-bit `rdata16` (Layer 2).
-- **`screen_mirror.v` ↔ `spectrum_ula.v`:** `screen_mirror` uses a 3-cycle 2-stage M4K mux; `spectrum_ula` uses latency-independent `read_inflight`—never hardcode fixed pipeline cycle taps.
+- **ULA scanline cache:** Prefetch both screens, forward committed writes, drain outstanding reads on quiesce and keep the ULA latency-independent. Keep the old mirror as a test oracle. See `docs/contracts/interfaces.md`.

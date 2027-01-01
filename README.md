@@ -1,6 +1,6 @@
 # ZX Spectrum for TRHMSX (Altera Cyclone I EP1C12)
 
-A standalone, timing-closed **ZX Spectrum / TK90X / Pentagon 128** FPGA implementation for the **TRHMSX v1.51** (`EP1C12Q240C8N`, `EPCS4`, 16-bit SDR SDRAM). It boots directly from a FAT16 or FAT32 microSD card into a full-speed Z80 startup menu (`MENU.BIN`) supporting 9 classic machine profiles, **Next-Lite extensions** (**NextREG `0x50–0x57` 8 KiB MMU** with **1 MiB Next RAM** (`128 × 8 KiB` pages), **Z80-DMA** (`6Bh`/`0Bh`, zxnDMA WR0–WR6 block copy/fill/I/O), **20 Z80N hardware opcodes** incl. `NEXTREG r,n` (`ED 91`) & `NEXTREG r,A` (`ED 92`), **Layer 2** `256×192×8bpp` 1-M4K SDRAM scanline engine via `123Bh` + NextREG `0x12–0x17` with 96 KiB double-buffering & hardware X/Y scroll, **DivMMC + esxDOS** `E3h`/`E7h`/`EBh` with 128 KiB SDRAM RAM + 8 KiB EEPROM + **`Ctrl+F8` DivMMC NMI** into `NMI.SYS`, **NextREG** `243Bh`/`253Bh`, **ULAplus** 64-color 18-bit VGA palette `BF3Bh`/`FF3Bh`, **TurboSound** dual AY-3-8912 stereo, and **SpecDrum/Covox** 8-bit DAC `DFh`/`FBh`), **7.16 MHz 2× Turbo** (`F11` live toggle + faster SD menu boot), onboard **ESP8266 Wi-Fi UART** (Spectrum Next `133Bh–153Bh` + `/APPS/WIFICFG.BIN`), instant `.SNA`/`.Z80` snapshots, `F8` NMI save/load states (SDRAM slots + SD `.SNA` via `CMD24`), in-system fast EPCS4 core flashing (`.POF`/`.PLD`/`.RPD`), real-time `.TAP` cassette loading with audible tape monitor + live `PgUp`/`PgDn` volume, read-only Pentagon 128 Beta Disk (`.TRD` / TR-DOS), and full 6-input custom joystick remapping—all fitting in **79% of the EP1C12's logic elements (`2,565` LEs free)** and **40 / 52 M4Ks (`12` M4Ks free)** with zero TimeQuest timing violations across every clock domain (`+0.278 ns` `clk[0]` WNS, `+1.385 ns` `clk[1]` WNS).
+A standalone, timing-closed **ZX Spectrum / TK90X / Pentagon 128** FPGA implementation for the **TRHMSX v1.51** (`EP1C12Q240C8N`, `EPCS4`, 16-bit SDR SDRAM). It boots directly from a FAT16 or FAT32 microSD card into a full-speed Z80 startup menu (`MENU.BIN`) supporting 9 classic machine profiles, **Next-Lite extensions** (**NextREG `0x50–0x57` 8 KiB MMU** with **1 MiB Next RAM** (`128 × 8 KiB` pages), **Z80-DMA** (`6Bh`/`0Bh`, zxnDMA WR0–WR6 block copy/fill/I/O), **20 Z80N hardware opcodes** incl. `NEXTREG r,n` (`ED 91`) & `NEXTREG r,A` (`ED 92`), **Layer 2** `256×192×8bpp` 1-M4K SDRAM scanline engine via `123Bh` + NextREG `0x12–0x17` with 96 KiB double-buffering & hardware X/Y scroll, **DivMMC + esxDOS** `E3h`/`E7h`/`EBh` with 128 KiB SDRAM RAM + 8 KiB EEPROM + **`Ctrl+F8` DivMMC NMI** into `NMI.SYS`, **NextREG** `243Bh`/`253Bh`, **ULAplus** 64-color 18-bit VGA palette `BF3Bh`/`FF3Bh`, **TurboSound** dual AY-3-8912 stereo, and **SpecDrum/Covox** 8-bit DAC `DFh`/`FBh`), **7.16 MHz 2× Turbo** (`F11` live toggle + faster SD menu boot), onboard **ESP8266 Wi-Fi UART** (Spectrum Next `133Bh–153Bh` + `/APPS/WIFICFG.BIN`), instant `.SNA`/`.Z80` snapshots, `F8` NMI save/load states (SDRAM slots + SD `.SNA` via `CMD24`), in-system fast EPCS4 core flashing (`.POF`/`.PLD`/`.RPD`), real-time `.TAP` cassette loading with audible tape monitor + live `PgUp`/`PgDn` volume, read-only Pentagon 128 Beta Disk (`.TRD` / TR-DOS), and full 6-input custom joystick remapping.
 
 > **SD app** · [NEXLOAD 1.0, BANKTEST v3 and Layer 2 demos](https://github.com/3ff3x0r/3ff3x0r-cyclone1_project/releases/tag/nexload-v1.0.0) · [Install and use](firmware/apps/nexload/README.md)
 >
@@ -12,10 +12,12 @@ A standalone, timing-closed **ZX Spectrum / TK90X / Pentagon 128** FPGA implemen
 
 ## Table of Contents
 
+- [Branch handoff](where_we_are.md) · [FPGA optimization](docs/OPTIMIZATION.md) · [DivMMC overlap](docs/DIVMMC-OVERLAP.md)
+
 - [Current Status, Blockers & Next Steps](#current-status-blockers--next-steps)
 - [Supported Machine Profiles & Menu Features](#supported-machine-profiles--menu-features)
 - [Technical Architecture & Implementation Details](#technical-architecture--implementation-details)
-- [EP1C12 Resource & Timing Report (`c2d95c1`, `v0.10.0`)](#ep1c12-resource--timing-report-c2d95c1-v0100)
+- [EP1C12 resource and timing report](#ep1c12-resource-and-timing-report)
 - [Repository Layout](#repository-layout)
 - [Quick Start: Flash & Prepare SD Card](#quick-start-flash--prepare-sd-card)
 - [Building & Automated Verification](#building--automated-verification)
@@ -25,7 +27,7 @@ A standalone, timing-closed **ZX Spectrum / TK90X / Pentagon 128** FPGA implemen
 
 ## Current Status, Blockers & Next Steps
 
-### Where we are (as of 31 December 2026)
+### Where we are (as of 1 January 2027)
 
 | Milestone | Tag / Commit | Automated Sim | Quartus II 11.0 SP1 (EP1C12) | Physical TRHMSX v1.51 |
 | --- | --- | --- | --- | --- |
@@ -41,10 +43,10 @@ A standalone, timing-closed **ZX Spectrum / TK90X / Pentagon 128** FPGA implemen
 
 ### Current Status & Immediate Next Steps
 
-All **Phase 1–4** and **Phase 5.1–5.7 (`ULAplus`, `TurboSound`, `SpecDrum/Covox`, `20 Z80N opcodes` incl. `NEXTREG`, `NextREG 0x50–0x57` 1 MiB MMU, `Z80-DMA`, `DivMMC + esxDOS + Ctrl+F8 NMI`, `7.16 MHz 2× Turbo`, and `Layer 2 256×192×8bpp`)** milestones are complete and timing-closed on EP1C12 (`9,495 / 12,060` LEs, **`2,565` free LEs**, **`12` free M4Ks**, **`+0.278 ns` `clk[0]` WNS / `+1.385 ns` `clk[1]` WNS**).
+**Board-tested development build** [`2df1998`](results/ep1c12-timing.md#scanline-fit) on `feature/screen-mirror-scanline` frees 26 M4Ks and 180 LEs versus v0.10.0. The owner reported normal behavior after programming. The published core and menu remain v0.10.0.
 
 1. **NEXLOAD 1.0** runs as an SD app. The TRHMSX passed all 19 BANKTEST v3 rows and ran SimpleLayer2 and the JNEXT border demo. See the [loader guide](firmware/apps/nexload/README.md) for supported files and final build verification.
-2. **Next hardware work** — reduce `screen_mirror` from 27 to 2 M4Ks. The target is 37 free M4Ks for sprites and tilemaps. See [the roadmap](docs/ROADMAP.md).
+2. **Next hardware work** — [review the remaining board tests](where_we_are.md) and [compare optimization targets](docs/OPTIMIZATION.md) before budgeting sprites and tilemaps.
 3. **Toolchain note:** Cyclone I (`EP1C12`) synthesis/P&R/TimeQuest uses Quartus II 11.0 SP1 Web Edition; all RTL linting, Yosys checks, mixed-language simulations, and Z80 firmware builds run natively on modern Linux.
 
 ---
@@ -86,7 +88,7 @@ Full frozen hardware contracts are documented in [`docs/contracts/interfaces.md`
 ### 2. Memory Subsystem & Private SDRAM Byte Map (`rtl/memory/`)
 - **SDR SDRAM (`sdram_x16.v`):** 16-bit interface to MT48LC16M16A2TG (`U5`) with byte-lane `DQM`, automatic refresh scheduling (`7.8125 µs` interval), and deterministic worst-case guest service (19 fabric cycles max including refresh overlap).
 - **Two-client arbiter (`mem_arbiter.v`):** Arbitrates between `cpu_mem_*` (priority) and `ld_mem_*` (boot DMA, ROM promotion, TAP playback, Beta Disk sector reads).
-- **Screen mirror (`screen_mirror.v`):** 27 × M4K blocks mirroring physical Bank 5 and Bank 7 video RAM (`0x0000–0x1AFF`, 6,912 bytes each) snooped on all SDRAM writes, giving the ULA zero-contention reads.
+- **[ULA scanline cache](rtl/memory/screen_scanline.v)** — one M4K holds bitmap and attribute rows for banks 5 and 7. SDRAM supplies the next raster. Committed writes update cached bytes, including same-address forwarding. See the [bus contract](docs/contracts/interfaces.md#screen-scanlines-and-contention).
 - **Private 22-bit SDRAM byte map (within the verified lower 4 MiB):**
 
 | SDRAM Byte Range | Size | Purpose |
@@ -130,19 +132,19 @@ Full frozen hardware contracts are documented in [`docs/contracts/interfaces.md`
 
 ---
 
-## EP1C12 Resource & Timing Report (`c2d95c1`, `v0.10.0`)
+## EP1C12 resource and timing report
 
-Fitted in **Quartus II 11.0 SP1 Web Edition** for **EP1C12Q240C8**:
+Quartus II 11.0 SP1 Web Edition, EP1C12Q240C8, branch build `2df1998`. [Fit history and verification](results/ep1c12-timing.md#scanline-fit).
 
-- **Total Logic Elements:** `9,495 / 12,060` (**79%**, `2,565` LEs free — includes 1 MiB 8 KiB MMU, 20 Z80N opcodes incl. `NEXTREG`, Z80-DMA, Layer 2, DivMMC, TurboSound, DAC, ULAplus, ESP8266 UART, and all 9 classic machines!)
-- **Total M4K Blocks:** `40 / 52` (**77%**, `12` M4Ks free — `0` extra M4Ks for MMU + Z80-DMA!)
+- **Total Logic Elements:** `9,315 / 12,060` (**77%**, `2,745` LEs free — includes 1 MiB 8 KiB MMU, 20 Z80N opcodes incl. `NEXTREG`, Z80-DMA, Layer 2, DivMMC, TurboSound, DAC, ULAplus, ESP8266 UART, and all 9 classic machines!)
+- **Total M4K Blocks:** `14 / 52` (27%, **38 free**).
 - **ASMI Blocks:** `1 / 1` (**100%**, `cyclone_asmiblock` gated strictly to `boot_overlay == 1`)
 - **PLLs:** `1 / 2` (**50%**)
 - **TimeQuest Static Timing (`0` unconstrained clocks):**
-  - `clk[0]` (`85.909 MHz` fabric): Setup **`+0.278 ns` WNS / `0.000 ns` TNS** (0 violations)
-  - `clk[1]` (`42.955 MHz` CPU): Setup **`+1.385 ns` WNS**
+  - `clk[0]` (`85.909 MHz` fabric): Setup **`+0.557 ns` WNS / `0.000 ns` TNS** (0 violations)
+  - `clk[1]` (`42.955 MHz` CPU): Setup **`+0.793 ns` WNS**
   - `extclk[0]` (`85.909 MHz` SDRAM): Setup **`+4.357 ns` WNS**
-  - Hold: **`+0.822 ns`** · Recovery: **`+2.815 ns`** · Removal: **`+6.541 ns`** · Min Pulse Width: **`+4.002 ns`**
+  - Hold: **`+0.822 ns`** · Recovery: **`+3.206 ns`** · Removal: **`+6.520 ns`** · Min Pulse Width: **`+4.002 ns`**
 
 Full fit history across all revisions is archived in [`results/ep1c12-timing.md`](results/ep1c12-timing.md).
 
@@ -160,7 +162,7 @@ rtl/audio/              AY-3-8912 PSG & stereo audio mixer + testbenches
 rtl/core/               T80pa wrapper, clock bridge, MMU, ULA, I/O decode + testbenches
 rtl/io/                 PS/2 receiver, Spectrum keyboard matrix, joystick mux, ESP8266 Next UART + testbenches
 rtl/media/              Real-time TAP pulse player & read-only Beta Disk WD1793 + testbenches
-rtl/memory/             SDR SDRAM x16 controller, two-client arbiter, M4K screen mirror + testbenches
+rtl/memory/             SDR SDRAM x16 controller, shared arbiter, ULA scanline cache + testbenches
 rtl/storage/            Shared raw SD SPI, EPCS4 ASMI bridge, boot loader registers (D6h–FDh) + testbenches
 rtl/top/                spectrum_top, boot_orchestrator, boot_bus_adapter + mixed-language integration TBs
 tests/                  Full-top Beta Disk TB (tests/beta/) and Z80 stage-1/stage-2 menu suites (tests/menu/)
