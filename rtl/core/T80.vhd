@@ -984,6 +984,8 @@ begin
 	z80n_hl   <= DOR(47 downto 32) when Alternate = '0' else DOR(111 downto 96);
 
 	process (z80n_exec, z80n_add16_exec, IR, z80n_bc, z80n_de, z80n_hl, ACC, DI_Reg, z80n_imm_lo)
+		variable add_pair, add_rhs : std_logic_vector(15 downto 0);
+		variable add_sel : std_logic_vector(1 downto 0);
 		variable sh4      : std_logic_vector(3 downto 0);
 		variable sh_ge    : std_logic;
 		variable is_left  : std_logic;
@@ -1057,7 +1059,32 @@ begin
 			s_out := s3;
 		end if;
 
-		if z80n_exec = '1' then
+		-- ED 31..33 and 34..36 have the same HL, DE, BC ordering.
+		-- Select the active pair before the carry chain. The two groups
+		-- retain their original M1 and final operand write strobes.
+		case IR(2 downto 0) is
+		when "001" | "100" =>
+			add_sel := "10";
+			add_pair := z80n_hl;
+		when "010" | "101" =>
+			add_sel := "01";
+			add_pair := z80n_de;
+		when others =>
+			add_sel := "00";
+			add_pair := z80n_bc;
+		end case;
+		if IR(2) = '1' then
+			add_rhs := DI_Reg & z80n_imm_lo;
+		else
+			add_rhs := x"00" & ACC;
+		end if;
+
+		if z80n_add16_exec = '1' or
+		   (z80n_exec = '1' and (IR = x"31" or IR = x"32" or IR = x"33")) then
+			z80n_reg_we  <= '1';
+			z80n_reg_sel <= add_sel;
+			z80n_reg_val <= std_logic_vector(unsigned(add_pair) + unsigned(add_rhs));
+		elsif z80n_exec = '1' then
 			case IR is
 			when x"28" | x"29" | x"2A" | x"2B" | x"2C" =>
 				z80n_reg_we  <= '1';
@@ -1071,18 +1098,6 @@ begin
 				z80n_reg_we  <= '1';
 				z80n_reg_sel <= "01";
 				z80n_reg_val <= std_logic_vector(unsigned(z80n_de(15 downto 8)) * unsigned(z80n_de(7 downto 0)));
-			when x"31" => -- ADD HL, A
-				z80n_reg_we  <= '1';
-				z80n_reg_sel <= "10";
-				z80n_reg_val <= std_logic_vector(unsigned(z80n_hl) + unsigned("00000000" & ACC));
-			when x"32" => -- ADD DE, A
-				z80n_reg_we  <= '1';
-				z80n_reg_sel <= "01";
-				z80n_reg_val <= std_logic_vector(unsigned(z80n_de) + unsigned("00000000" & ACC));
-			when x"33" => -- ADD BC, A
-				z80n_reg_we  <= '1';
-				z80n_reg_sel <= "00";
-				z80n_reg_val <= std_logic_vector(unsigned(z80n_bc) + unsigned("00000000" & ACC));
 			when x"93" => -- PIXELDN
 				z80n_reg_we  <= '1';
 				z80n_reg_sel <= "10";
@@ -1104,19 +1119,6 @@ begin
 				z80n_reg_val <= "010" & z80n_de(15 downto 14) & z80n_de(10 downto 8) &
 								z80n_de(13 downto 11) & z80n_de(7 downto 3);
 			when others =>
-			end case;
-		elsif z80n_add16_exec = '1' then
-			z80n_reg_we <= '1';
-			case IR is
-			when x"34" => -- ADD HL, nn
-				z80n_reg_sel <= "10";
-				z80n_reg_val <= std_logic_vector(unsigned(z80n_hl) + unsigned(DI_Reg & z80n_imm_lo));
-			when x"35" => -- ADD DE, nn
-				z80n_reg_sel <= "01";
-				z80n_reg_val <= std_logic_vector(unsigned(z80n_de) + unsigned(DI_Reg & z80n_imm_lo));
-			when others => -- x"36" ADD BC, nn
-				z80n_reg_sel <= "00";
-				z80n_reg_val <= std_logic_vector(unsigned(z80n_bc) + unsigned(DI_Reg & z80n_imm_lo));
 			end case;
 		end if;
 	end process;

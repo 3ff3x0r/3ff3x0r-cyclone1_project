@@ -175,17 +175,17 @@ module phase5_layer2_tb;
             $fatal(1,"Tile RGB332 scanout mismatch: %h",dut.core_ula_pal_rgb);
         check_color <= 0;
         if (dut.core_ula_px_ce && dut.ula_in_picture && dut.ula_next_row == 1) begin
-            if (dut.ula_draw_x == 0 && (!dut.core.tile_opaque || !dut.core.l2_show))
+            if (dut.ula_draw_x == 0 && (!dut.core.tile_opaque || !dut.core.l2_opaque))
                 $fatal(1,"Layer 2 must cover the tile at x=0");
             if (dut.ula_draw_x == 2) begin
-                if (!dut.core.tile_show || dut.core.tile_pixel !== 8'h1c || tile_reads != 99)
+                if (!dut.core.tile_first || dut.core.tile_pixel !== 8'h1c || tile_reads != 99)
                     $fatal(1,"Tile did not show through keyed Layer 2: %h reads=%d",dut.core.tile_pixel,tile_reads);
                 if (dut.core_ula_pal_en !== 1) $fatal(1,"Missing palette enable");
                 check_color <= 1;
                 saw_tile <= 1;
             end
             if (dut.ula_draw_x == 3) begin
-                if (dut.core.tile_opaque !== 0 || dut.core.l2_show !== 0)
+                if (dut.core.tile_opaque !== 0 || dut.core.l2_opaque !== 0)
                     $fatal(1,"Tile key failed");
                 saw_key <= 1;
             end
@@ -199,13 +199,54 @@ module phase5_layer2_tb;
             if (dut.l2_rd_valid)
                 saw_l2_prefetch <= 1'b1;
             // Opaque Layer 2 pixel 0xE0 (RRR=7,GGG=0,BBB=0) -> GGGRRRBB = 8'h1C
-            if (dut.core.l2_show_d1 && dut.core.l2_rgb_d1 == 8'h1c)
+            if (dut.core.graphics_d1 && dut.core.rgb_d1 == 8'h1c)
                 saw_l2_red <= 1'b1;
-            // Transparent pixel 0xE3 inside active picture -> l2_show == 0
-            if (dut.l2_active_px && dut.l2_pixel == 8'he3 && !dut.core.l2_show)
+            // Transparent pixel 0xE3 inside active picture -> l2_opaque == 0
+            if (dut.l2_active_px && dut.l2_pixel == 8'he3 && !dut.core.l2_opaque)
                 saw_l2_trans <= 1'b1;
         end
     end
+
+    // Enumerate all priority codes, source keys and tile priority, using
+    // the original back-to-front mixer as a reference at scanout sampling.
+    task check_mixer;
+        integer mask;
+        reg [2:0] mode;
+        reg s, l, t, top_tile, plus, ink, plane, show_l, show_s, show_t;
+        reg [7:0] expected_rgb;
+        begin
+            force dut.core.sprite_pixel = 8'hfc;
+            force dut.core.l2_pixel = 8'he0;
+            force dut.core.tile_pixel = 8'h1c;
+            force dut.core.ulaplus_ram_q = 8'h5a;
+            force dut.core.nextreg_l2_trans_color = 8'he3;
+            for (mask=0; mask<512; mask=mask+1) begin
+                @(negedge clk_sys);
+                {mode,s,l,t,top_tile,plus,ink} = mask[8:0];
+                force dut.core.nextreg_l2_priority = mode;
+                force dut.core.sprite_opaque = s;
+                force dut.core.l2_active_px = l;
+                force dut.core.tile_opaque = t;
+                force dut.core.tile_over_ula = top_tile;
+                force dut.core.ulaplus_active = plus;
+                force dut.core.ula_color = {1'b1,2'b0,ink};
+                plane = ink || (t && (top_tile || !ink));
+                show_l = l && !((mode==2 || mode==4 || mode==5) && plane);
+                show_s = s && !((mode==1 || mode==3 || mode==5) && l)
+                           && !((mode==3 || mode==4 || mode==5) && plane);
+                show_t = t && (top_tile || !ink) && !show_l && !show_s;
+                expected_rgb = show_s ? 8'hfc : show_l ? 8'h1c : show_t ? 8'he0 : 8'h5a;
+                @(posedge clk_sys);
+                if (dut.core_ula_pal_en !== (show_l || show_s || show_t || plus))
+                    $fatal(1, "Palette enable mismatch for mixer vector %h",mask);
+                #1;
+                if (dut.core_ula_pal_rgb !== expected_rgb)
+                    $fatal(1, "RGB mismatch for mixer vector %h: got %h expected %h",
+                           mask,dut.core_ula_pal_rgb,expected_rgb);
+            end
+            $display("PASS mixer: 512 priority, key, tile override and ULAplus combinations");
+        end
+    endtask
 
     initial begin
         errors = 0;
@@ -330,6 +371,7 @@ module phase5_layer2_tb;
             $display("FAIL phase5_layer2_tb (%0d errors)", errors);
             $finish(1);
         end
+        check_mixer;
         $display("PASS phase5_layer2_tb (123Bh paging, 0x2C0000 SDRAM, 16-bit scanline prefetch, 0xE0 red + 0xE3 trans, 0 deadline misses)");
         $finish;
     end

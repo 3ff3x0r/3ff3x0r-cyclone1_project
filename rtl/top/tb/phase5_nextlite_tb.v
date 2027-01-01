@@ -37,7 +37,7 @@ module phase5_nextlite_tb;
 
     spectrum_top #(
         .CLK_SYS_HZ(85909080),
-        .ROM_SLOT_BYTES(15'd256),
+        .ROM_SLOT_BYTES(15'd512),
         .USE_INTERNAL_LOADER_REGS(1'b1),
         .EPCS_SIM_MODEL(1'b1)
     ) dut (
@@ -143,8 +143,8 @@ module phase5_nextlite_tb;
         emit(8'h3e); emit(8'h07); emit(8'hd3); emit(8'hde); // commit
         emit(8'h18); emit(8'hfe); // JR $
 
-        // Guest ROM (256 bytes at 0x030000 -> promoted to 0x020000)
-        for (gpc = 0; gpc < 256; gpc = gpc + 1)
+        // Guest ROM (512 bytes at 0x030000 -> promoted to 0x020000)
+        for (gpc = 0; gpc < 512; gpc = gpc + 1)
             write_sdram_byte(22'h030000 + gpc, 8'h00);
         gpc = 0;
         gemit(8'hf3); // DI
@@ -217,6 +217,22 @@ module phase5_nextlite_tb;
         gemit(8'h01); gemit(8'h00); gemit(8'h30);
         gemit(8'hed); gemit(8'h36); gemit(8'h78); gemit(8'h06);
         gemit(8'hed); gemit(8'h43); gemit(8'h1c); gemit(8'h40);
+
+        // Exercise the other ADD rr,A targets in the alternate bank.
+        // FE + FF02 wraps to zero and FE + 0003 carries into the high byte.
+        gemit(8'hd9); // EXX
+        gemit(8'h3e); gemit(8'hfe);
+        gemit(8'h11); gemit(8'h02); gemit(8'hff);
+        gemit(8'h01); gemit(8'h03); gemit(8'h00);
+        gemit(8'hed); gemit(8'h32); // ADD DE,A
+        gemit(8'hed); gemit(8'h33); // ADD BC,A
+        gemit(8'hed); gemit(8'h53); gemit(8'h20); gemit(8'h40);
+        gemit(8'hed); gemit(8'h43); gemit(8'h22); gemit(8'h40);
+        gemit(8'hd9); // EXX
+        gemit(8'h32); gemit(8'h24); gemit(8'h40);
+        gemit(8'h22); gemit(8'h25); gemit(8'h40);
+        gemit(8'hed); gemit(8'h53); gemit(8'h27); gemit(8'h40);
+        gemit(8'hed); gemit(8'h43); gemit(8'h29); gemit(8'h40);
 
         // --- 2. NextREG (243Bh / 253Bh) ---
         // Read NextREG 00h (0Ah) -> 4010h, 01h (30h) -> 4011h, 0Eh (06h) -> 4012h
@@ -304,6 +320,17 @@ module phase5_nextlite_tb;
         check_ram(16'h401b, 8'h24, "Z80N ADD DE,nn H");
         check_ram(16'h401c, 8'h78, "Z80N ADD BC,nn L");
         check_ram(16'h401d, 8'h36, "Z80N ADD BC,nn H");
+        check_ram(16'h4020, 8'h00, "ADD DE,A alternate low");
+        check_ram(16'h4021, 8'h00, "ADD DE,A alternate high");
+        check_ram(16'h4022, 8'h01, "ADD BC,A alternate low");
+        check_ram(16'h4023, 8'h01, "ADD BC,A alternate high");
+        check_ram(16'h4024, 8'hfe, "ADD rr,A keeps A");
+        check_ram(16'h4025, 8'h34, "EXX main HL low");
+        check_ram(16'h4026, 8'h12, "EXX main HL high");
+        check_ram(16'h4027, 8'h56, "EXX main DE low");
+        check_ram(16'h4028, 8'h24, "EXX main DE high");
+        check_ram(16'h4029, 8'h78, "EXX main BC low");
+        check_ram(16'h402a, 8'h36, "EXX main BC high");
         if (max_dac_l < 6'd30) begin
             $display("FAIL SpecDrum DAC: expected audio_l >= 30, got %0d", max_dac_l);
             errors = errors + 1;

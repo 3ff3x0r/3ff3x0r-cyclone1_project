@@ -5,10 +5,10 @@ module next_tilemap (
     input wire nr_we, input wire [7:0] nr_addr, input wire [7:0] nr_data,
     input wire [7:0] selected, output reg [7:0] readback,
     input wire line_start, input wire next_picture, input wire [7:0] next_row,
-    input wire [7:0] draw_x, input wire in_picture, input wire ula_opaque,
+    input wire [7:0] draw_x, input wire in_picture,
     output reg req, output reg [21:0] addr, input wire accept,
     input wire valid, input wire [15:0] data, output wire idle,
-    output wire opaque, output wire [7:0] rgb
+    output wire opaque, output wire over_ula, output wire [7:0] rgb
 );
     reg [7:0] control, default_attr, scroll_y;
     reg [9:0] scroll_x;
@@ -243,6 +243,8 @@ module next_tilemap (
         display_q <= palette_q;
         visible <= show && (!display_text || palette_q != text_key);
     end
-    assign opaque = ready && active && visible && (above || !ula_opaque);
+    // Send priority separately: the ULA key selects the final plane only.
+    assign opaque = ready && active && visible;
+    assign over_ula = above;
     assign rgb = display_q;
 endmodule

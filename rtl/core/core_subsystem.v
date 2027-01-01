@@ -801,28 +801,31 @@ module core_subsystem #(
                                (ulaplus_reg[7:6] == 2'b01) ? {7'd0, ulaplus_en} :
                                8'hff;
 
-    // Composite sprites, Layer 2 and the combined tile/ULA plane (RRRGGGBB -> GGGRRRBB).
-    // l2_show aligns with ula_px_ce (captured by scandoubler into capture_pal_en);
-    // l2_show_d1/l2_rgb_d1 align with ulaplus_ram_q one clock later.
-    wire       l2_opaque    = l2_active_px && (l2_pixel != nextreg_l2_trans_color);
-    wire sprite_opaque, tile_opaque;
+    // Select the RGB332 winner independently of the late classic ULA key.
+    // The ULA can only replace that winner with its own colour. Its key
+    // therefore drives one enable, never the eight data muxes. Both paths
+    // sample the same pixel as ULAplus and reach scanout one clock later.
+    wire l2_opaque = l2_active_px && (l2_pixel != nextreg_l2_trans_color);
+    wire sprite_opaque, tile_opaque, tile_over_ula;
     wire [7:0] tile_pixel, tile_readback;
-    // NR15: SLU, LSU, SUL, LUS, USL, ULS. Keep the existing black
-    // colour key for the ULA and normal SLU fallback for blend modes.
-    wire ula_ink = |ula_color[2:0];
-    wire ula_opaque = ula_ink || tile_opaque;
-    wire [2:0] order = nextreg_l2_priority;
-    wire l2_show = l2_opaque && !((order == 2 || order == 4 || order == 5) && ula_opaque);
-    wire sprite_show = sprite_opaque &&
-                       !((order == 1 || order == 3 || order == 5) && l2_opaque) &&
-                       !((order == 3 || order == 4 || order == 5) && ula_opaque);
-    wire tile_show = tile_opaque && !l2_show && !sprite_show;
-    wire [7:0] color_index = sprite_show ? sprite_pixel : l2_show ? l2_pixel : tile_pixel;
-    reg l2_show_d1;
-    reg [7:0] l2_rgb_d1;
 
-    assign ula_pal_en  = sprite_show || l2_show || tile_show || ulaplus_active;
-    assign ula_pal_rgb = l2_show_d1 ? l2_rgb_d1 : ulaplus_ram_q;
+    // NR15: SLU, LSU, SUL, LUS, USL, ULS. Modes 6/7 fall back to SLU.
+    wire [2:0] order = nextreg_l2_priority;
+    wire l2_over_sprite = order == 1 || order == 3 || order == 5;
+    wire l2_front = l2_opaque && !(order == 2 || order == 4 || order == 5);
+    wire sprite_front = sprite_opaque && !(order == 3 || order == 4 || order == 5);
+    wire sprite_first = sprite_opaque && !(l2_opaque && l2_over_sprite);
+    wire tile_first = tile_opaque && !(l2_front || sprite_front);
+    wire [7:0] color_index = tile_first ? tile_pixel :
+                             sprite_first ? sprite_pixel : l2_pixel;
+    wire above_ula = sprite_front || l2_front || (tile_opaque && tile_over_ula);
+    wire any_graphics = sprite_opaque || l2_opaque || tile_opaque;
+    wire graphics_show = above_ula || (any_graphics && !(|ula_color[2:0]));
+    reg graphics_d1;
+    reg [7:0] rgb_d1;
+
+    assign ula_pal_en  = graphics_show || ulaplus_active;
+    assign ula_pal_rgb = graphics_d1 ? rgb_d1 : ulaplus_ram_q;
     assign cfg_turbosound_en = nextreg_turbosound_en;
     assign cfg_dac_en        = nextreg_dac_en;
     assign cfg_ay_acb        = nextreg_ay_acb;
@@ -893,7 +896,7 @@ module core_subsystem #(
         .selected(nextreg_sel), .readback(tile_readback),
         .line_start(sprite_line_start), .next_picture(sprite_next_picture),
         .next_row(sprite_next_row), .draw_x(ula_draw_x), .in_picture(ula_in_picture),
-        .ula_opaque(ula_ink), .opaque(tile_opaque), .rgb(tile_pixel),
+        .opaque(tile_opaque), .over_ula(tile_over_ula), .rgb(tile_pixel),
         .req(tile_req), .addr(tile_addr), .accept(tile_accept),
         .valid(tile_valid), .data(tile_data), .idle(tile_idle)
     );
@@ -913,8 +916,8 @@ module core_subsystem #(
         if (ulaplus_pal_we)
             ulaplus_pal[ulaplus_reg[5:0]] <= cpu_DO;
         ulaplus_ram_q <= ulaplus_pal[ulaplus_rd_addr];
-        l2_show_d1    <= l2_show || sprite_show || tile_show;
-        l2_rgb_d1     <= {color_index[4:2], color_index[7:5], color_index[1:0]};
+        graphics_d1   <= graphics_show;
+        rgb_d1        <= {color_index[4:2], color_index[7:5], color_index[1:0]};
         nextreg_rdata <= nextreg_rdata_c;
         dac_wdata     <= dma_dac_we ? dma_io_wdata : cpu_DO;
         divmmc_spi_rdata_r <= divmmc_spi_rdata;

@@ -4,11 +4,12 @@ module next_tilemap_tb;
     reg accept=0, valid=0, ink=0;
     reg [7:0] nr, value, row, x;
     reg [15:0] data;
-    wire req, idle, opaque;
+    wire req, idle, present, above;
+    wire opaque = present && (above || !ink);
     wire [21:0] addr;
     wire [7:0] rgb, readback;
     next_tilemap dut(clk,rst_n,run,pause,we,nr,value,nr,readback,
-                     start,picture,row,x,1'b1,ink,req,addr,accept,valid,data,idle,opaque,rgb);
+                     start,picture,row,x,1'b1,req,addr,accept,valid,data,idle,present,above,rgb);
     always #5 clk = !clk;
     task write_nr(input [7:0] r, input [7:0] d);
         begin
