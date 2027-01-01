@@ -97,8 +97,26 @@ module spectrum_ula (
         endcase
     end
 
-    wire last_x = ula_x == line_pixels - 10'd1;
-    wire last_y = ula_y == lines - 9'd1;
+    // Pre-register quasi-static line/frame bounds derived from timing_id so
+    // the per-pixel float_active_r / in_picture_r path does not chain
+    // timing_id -> (lines - 1) -> last_y -> next_ula_y -> (next_row < 192).
+    reg [9:0] line_pixels_m1_r;
+    reg [8:0] lines_m1_r;
+    reg [8:0] picture_y_r;
+    always @(posedge clk_sys or negedge rst_n) begin
+        if (!rst_n) begin
+            line_pixels_m1_r <= 10'd447;
+            lines_m1_r       <= 9'd311;
+            picture_y_r      <= 9'd56;
+        end else begin
+            line_pixels_m1_r <= line_pixels - 10'd1;
+            lines_m1_r       <= lines - 9'd1;
+            picture_y_r      <= picture_y;
+        end
+    end
+
+    wire last_x = ula_x == line_pixels_m1_r;
+    wire last_y = ula_y == lines_m1_r;
     wire is_tk = timing_id == 3'd3 || timing_id == 3'd4;
     wire [8:0] vblank_len = is_tk || timing_id == 3'd5 ? 9'd8 : 9'd4;
     assign ula_px_ce = rst_n && run && ce_ula && (running || !ce_cpu);
@@ -107,16 +125,16 @@ module spectrum_ula (
     assign ula_blank = ula_x >= blank_x || (ula_y >= vs_y && ula_y < vs_y + vblank_len);
     assign int_n = !run || !(ula_y == int_y && ula_x >= int_x && ula_x < int_x + int_width);
 
-    wire [8:0] row = ula_y - picture_y;
+    wire [8:0] row = ula_y - picture_y_r;
     wire picture_line = row < 9'd192;
     wire [9:0] draw_x = ula_x - picture_x;
     wire [9:0] next_ula_x = last_x ? 10'd0 : ula_x + 10'd1;
     wire [8:0] next_ula_y = last_x ? (last_y ? 9'd0 : ula_y + 9'd1) : ula_y;
-    wire [8:0] next_row = next_ula_y - picture_y;
     wire [8:0] next_line_y = last_y ? 9'd0 : (ula_y + 9'd1);
-    wire [8:0] next_line_row = next_line_y - picture_y;
+    wire [8:0] next_line_row = next_line_y - picture_y_r;
     assign ula_next_pic_line = next_line_row < 9'd192;
     assign ula_next_row = next_line_row[7:0];
+    wire next_row_pic = last_x ? ula_next_pic_line : picture_line;
     wire [9:0] next_bus_x = next_ula_x - bus_start_x;
     wire [9:0] next_draw_x = next_ula_x - picture_x;
     // Prefetch each pair of cells eight pixels before it is drawn. The
@@ -232,9 +250,9 @@ module spectrum_ula (
                 running <= 1'b1;
                 ula_x <= next_ula_x;
                 ula_y <= next_ula_y;
-                float_active_r <= (next_row < 9'd192) && (next_bus_x < 10'd256) && !next_bus_x[3];
+                float_active_r <= next_row_pic && (next_bus_x < 10'd256) && !next_bus_x[3];
                 bus_x_lo <= next_bus_x[2:0];
-                in_picture_r <= (next_row < 9'd192) && (next_draw_x < 10'd256);
+                in_picture_r <= next_row_pic && (next_draw_x < 10'd256);
                 draw_x_lo <= next_draw_x[3:0];
                 bitmap_bit <= upcoming_bits[~draw_x_lo];
                 ula_draw_x <= next_draw_x[7:0];
