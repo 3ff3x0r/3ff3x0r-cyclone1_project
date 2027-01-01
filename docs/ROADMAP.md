@@ -1,6 +1,6 @@
 # Project Roadmap — ZX Spectrum for TRHMSX (EP1C12)
 
-Last updated: 2026-12-31 · Current fitted build: `v0.5.0` (`fa7da38` on `main` / `feature/phase4-wifi-ulaplus` · [v0.5.0 Pre-Release](https://github.com/3ff3x0r/3ff3x0r-cyclone1_project/releases/tag/spectrum-v0.5.0-fa7da38))
+Last updated: 2026-12-31 · Current fitted build: `v0.9.0` (`05344cd` on `main` / `feature/phase5-layer2` · [v0.9.0 Pre-Release](https://github.com/3ff3x0r/3ff3x0r-cyclone1_project/releases/tag/spectrum-v0.9.0-05344cd))
 
 This document is the authoritative engineering roadmap for the TRHMSX Cyclone I ZX Spectrum port. It is structured so contributors or forks can pick up any phase independently while respecting the **EP1C12Q240C8** hardware limits and static timing closure at **85.909 MHz**.
 
@@ -18,18 +18,22 @@ This document is the authoritative engineering roadmap for the TRHMSX Cyclone I 
 | **Phase 1–2 · Audio, Volume, `.SNA`/`.Z80` Snapshots, Turbo & `/APPS/`** | Complete | `4416918` / `db15b63` | Always-on tape monitor audio, `PgUp`/`PgDn` 6-level master volume, single-ULA reuse (`-147 LEs`), instant `.SNA`/`.Z80` loading, Turbo Z80, modular `/APPS/*.BIN`, MSX 2-button joystick in menu. |
 | **Phase 3 · Shared SPI, In-System EPCS4 Flasher & Save States** | Complete | `8f5ab04` | Replaced hardware SD FSM with `raw_spi_master` (`-616 LEs`, `-1 M4K`, `CMD24` writes), `cyclone_asmiblock` + `/APPS/FLASH.BIN`, `F8` NMI freeze + Bank 5 backup + `/APPS/SAVEMGR.BIN` (8 SDRAM slots + SD `.SNA`), OCM `F12`/`Ctrl+F12` reset. Confirmed on hardware. |
 | **Phase 3.5 · `v0.4.0` Hardware Polish Pack** | **Hardware Confirmed** | `98f91d7` (`spectrum-v0.4.0-98f91d7`) | Fast 8-bit hardware EPCS4 SPI (`F8h`) + `.PLD` support, full-speed Turbo menu, live `F11` Turbo toggle + TAP auto-normal, Core/Menu version (`F9h`/`FAh`), fast table CRC + skip RAM CRC on load, direct `F8` resume from menu, Calculator removed, full 6-input custom Joy 1 remapper (`FBh`/`FCh` + 4 presets). Confirmed on TRHMSX (30 Dec 2026). |
-| **Phase 4 + 5.1 · `v0.5.0` ESP8266 Wi-Fi UART, ULAplus & Polish Pass** | **Timing-Closed & Flashed** | `fa7da38` (`spectrum-v0.5.0-fa7da38`) | Onboard `J2` ESP8266 Next UART (`133Bh–153Bh`, 1-M4K 512 B RX FIFO) + `/APPS/WIFICFG.BIN`, lean `ULAplus` (`BF3Bh`/`FF3Bh`, 1-M4K 64×8 palette + `512×9` scandoubler), Git commit hash (`FDh`), `About & credits`, title/footer clipping fixes, Z80-asm accelerated `FLASH.BIN` staging. |
+| **Phase 4 + 5.1 · `v0.5.0` ESP8266 Wi-Fi UART, ULAplus & Polish Pass** | **Hardware Confirmed** | `fa7da38` (`spectrum-v0.5.0-fa7da38`) | Onboard `J2` ESP8266 Next UART (`133Bh–153Bh`, 1-M4K 512 B RX FIFO) + `/APPS/WIFICFG.BIN`, lean `ULAplus` (`BF3Bh`/`FF3Bh`, 1-M4K 64×8 palette + `512×9` scandoubler), Git commit hash (`FDh`), `About & credits`, Z80-asm accelerated `FLASH.BIN` staging. |
+| **Phase 5.2 + 5.3 · `v0.6.0` Z80N, NextREG, TurboSound & SpecDrum/Covox DAC** | **Hardware Confirmed** | `c3e5cf2` (`spectrum-v0.6.0-c3e5cf2`) | 14 Z80N opcodes (shared 4-stage barrel shifter), NextREG `243Bh`/`253Bh`, TurboSound (2×AY), SpecDrum/Covox DAC (`DFh`/`FBh`), `0` extra M4Ks. Confirmed via `NEXTTEST.SNA` + `ULAPLUS.SNA`. |
+| **Phase 5.4 · `v0.7.0` DivMMC + esxDOS (`E3h`/`E7h`/`EBh`)** | **Hardware Confirmed** | `cb15290` (`spectrum-v0.7.0-cb15290`) | Only `+83` LEs / `0` extra M4Ks: SDRAM `0x280000` (8 KiB `ESXMMC.ROM`) + `0x2A0000` (128 KiB RAM), M1 automap, shared hardware SPI. esxDOS 0.8.9 confirmed booting & mounting FAT16 on TRHMSX. |
+| **Phase 5.5 · `v0.8.0` 7.16 MHz Turbo, 18 Z80N Opcodes & `Ctrl+F8` DivMMC NMI** | **Hardware Confirmed** | `656e1d4` (`spectrum-v0.8.0-656e1d4`) | 2-state `cpu_clock_bridge` (**7.16 MHz 2× Turbo**), 4 extra Z80N opcodes (`TEST n`, `ADD HL/DE/BC,nn` — 18 total), `Ctrl+F8` DivMMC NMI (`NMI.SYS`), and full fabric timing overhaul (2-stage `screen_mirror` M4K mux, registered SDRAM request bus). |
+| **Phase 5.6 · `v0.9.0` Layer 2 (`256×192×8bpp`, 1-M4K SDRAM Engine)** | **Timing-Closed & Flashed** | `05344cd` (`spectrum-v0.9.0-05344cd`) | Only `+234` LEs / `+1` M4K: `256×16` ping-pong 16-bit SDRAM scanline prefetcher (~31% bandwidth), 96 KiB double-buffered SDRAM (`0x2C0000–0x2D7FFF`), port `123Bh` paging, NextREG `0x12–0x17` (banks, `0xE3` transparency, priority, smooth X/Y scroll). |
 
-### EP1C12Q240C8 Resource Budget (`fa7da38` `v0.5.0` Fitter Baseline)
+### EP1C12Q240C8 Resource Budget (`05344cd` `v0.9.0` Fitter Baseline)
 
 | Resource | Used | Capacity | Free | Notes |
 | --- | ---: | ---: | ---: | --- |
-| **Logic Elements** | `7,084` (59%) | `12,060` | **`4,976`** | Only `+250 LEs` above `v0.4.0` (`−131 LEs` below M2 `d3995e0`!) despite adding Snapshots, Turbo, EPCS4 fast SPI, Save States, Custom Joy, ESP8266 UART & ULAplus! |
-| **M4K RAM Blocks** | `39` (75%) | `52` | **`13`** (~6.5 KiB) | `screen_mirror` (27), `boot.hex` ROM (8), `video_scandoubler` `512×9` (2), `esp_uart` RX FIFO (1), `ulaplus_pal` (1) |
+| **Logic Elements** | `8,671` (72%) | `12,060` | **`3,389`** | Includes all 9 classic machines + ULAplus + ESP8266 UART + TurboSound + DAC + 18 Z80N opcodes + NextREG + DivMMC/esxDOS + 7.16 MHz Turbo + Layer 2! |
+| **M4K RAM Blocks** | `40` (77%) | `52` | **`12`** (~6 KiB) | `screen_mirror` (27), `boot.hex` ROM (8), `video_scandoubler` `512×9` (2), `esp_uart` RX FIFO (1), `ulaplus_pal` (1), `layer2_engine` `256×16` (1) |
 | **ASMI Blocks** | `1` (100%) | `1` | `0` | Dedicated `cyclone_asmiblock` (strictly gated to `boot_overlay == 1`) |
 | **PLLs** | `1` (50%) | `2` | **`1`** | `memory_pll` (`85.909 MHz` fabric, `42.955 MHz` CPU, `85.909 MHz` SDRAM) |
-| **External SDRAM** | `~2.5 MiB` | `4 MiB` verified (`32 MiB` IC) | **`~1.5 MiB`** | `0x280000–0x3FFFFF` free inside 4 MiB verified window |
-| **TimeQuest WNS** | **`+0.089 ns`** | `0.000 ns` TNS | `0` unconstrained | `clk[1]` `+2.684 ns`, `extclk[0]` `+4.357 ns`, hold `+0.860 ns` |
+| **External SDRAM** | `~2.85 MiB` | `4 MiB` verified (`32 MiB` IC) | **`~1.15 MiB`** | `0x2D8000–0x3FFFFF` free inside 4 MiB verified window (`0x2C0000–0x2D7FFF` = 96 KiB Layer 2) |
+| **TimeQuest WNS** | **`+0.071 ns`** | `0.000 ns` TNS | `0` unconstrained | `clk[1]` `+0.711 ns`, `extclk[0]` `+4.346 ns`, hold `+0.822 ns` |
 
 ---
 
@@ -125,10 +129,11 @@ To maximize room on the EP1C12 for high-value Phase 5 **Next-Lite** features, fo
    - High visual payoff on our 6-bit-per-channel VGA DAC (18-bit RGB), tiny LE footprint, zero paging complexity, and no overlap with existing menu features.
 2. **`5.2 TurboSound` (2nd `ay_3_8912`) + `SpecDrum`/Covox 8-bit DAC — *Complete & Timing-Closed in `c3e5cf2` (`v0.6.0`)!*** (`0` extra M4Ks; ABC/ACB stereo via NextREG `0x08` bit 5, `FFFDh` `FFh`/`FEh` chip select, `DFh`/`FBh` zero-DC-offset DAC).
 3. **`5.3 Z80N` extended opcodes + `NextREG` (`243Bh`/`253Bh`) — *Complete & Timing-Closed in `c3e5cf2` (`v0.6.0`)!*** (14 single-M-cycle `ED`-prefix opcodes in `T80.vhd` using a single shared 4-stage 16-bit barrel shifter saving 153 LEs, `0` extra M4Ks; combined Phase 5.2 + 5.3 fits in **`8,181 / 12,060` LEs (68%, `3,879` LEs free)**, `39 / 52` M4Ks, **`+0.280 ns` WNS / `0.000 ns` TNS**).
-4. **`5.4 DivMMC` + `esxDOS` — *Complete & Timing-Closed in `cb15290` (`v0.7.0`)!*** (Only **`+83` LEs** and **`0` M4Ks** by reusing `raw_spi_master` + SDRAM `0x280000` EEPROM / `0x2A0000` 128 KiB RAM; fits in `8,264 / 12,060` LEs = 69%, **`3,796` free LEs**, `39 / 52` M4Ks, `0.000 ns` WNS / `0.000 ns` TNS).
-   - Reuses Phase 3's shared raw SPI shifter + 128 KiB of SDRAM (`0x280000+`). Because our startup menu + `/APPS/SAVEMGR.BIN` already covers SD browsing, `.SNA`/`.Z80`/`.TAP`/`.TRD` loading, and save states at 0 guest LEs, DivMMC is deferred unless needed specifically for esxDOS dot-commands (e.g. `NetManZX` / `.wifi` tools) or huge multi-load `.TAP` streaming > 512 KiB.
-5. **M4K Reserve ("Ace in the Hole" — optional if M4Ks tighten or for Layer 2):**
-   - Replace the 27-M4K `screen_mirror` with a **2-M4K SDRAM scanline prefetch buffer**, reclaiming **25 M4Ks** (jumping to ~38+ free M4Ks)—making **Layer 2** (`256×192×8bpp`) or additional BRAM features feasible on EP1C12.
+4. **`5.4 DivMMC` + `esxDOS` — *Complete & Hardware-Confirmed in `cb15290` (`v0.7.0`)!*** (Only **`+83` LEs** and **`0` M4Ks** by reusing `raw_spi_master` + SDRAM `0x280000` EEPROM / `0x2A0000` 128 KiB RAM; esxDOS 0.8.9 confirmed booting & mounting FAT16 on TRHMSX).
+5. **`5.5 7.16 MHz 2× Turbo, 18 Z80N Opcodes & Ctrl+F8 DivMMC NMI` — *Complete & Hardware-Confirmed in `656e1d4` (`v0.8.0`)!*** (2-state `cpu_clock_bridge`, `TEST n`, `ADD HL/DE/BC,nn`, `Ctrl+F8` into esxDOS `NMI.SYS`, and full fabric timing pipeline overhaul).
+6. **`5.6 Layer 2 (256×192×8bpp)` — *Complete & Timing-Closed in `05344cd` (`v0.9.0`)!*** (Only **`+234` LEs** and **`+1` M4K** via 16-bit SDRAM scanline prefetch into a `256×16` ping-pong M4K; 96 KiB double-buffered SDRAM `0x2C0000–0x2D7FFF`, port `123Bh`, NextREG `0x12–0x17`).
+7. **M4K Reserve ("Ace in the Hole" — Next Up for Sprites & Tilemaps):**
+   - Replace the 27-M4K `screen_mirror` with a **2-M4K SDRAM scanline prefetch buffer**, reclaiming **25 M4Ks** (jumping from 12 to **37 free M4Ks**)—unlocking **Hardware Sprites** and **Tilemaps** on EP1C12 while still keeping `~3,389` LEs of room!
 6. **Optional separate `.pof` builds (if single-bitstream LE/M4K/timing limits are reached):**
    - **Spectrum `+3` (`uPD765` FDC + `.DSK`)** or heavy **Layer 2** builds can ship as alternate `.pof`/`.pld` files—made effortless to swap on the board thanks to Phase 3.5's fast `/APPS/FLASH.BIN`!
 
