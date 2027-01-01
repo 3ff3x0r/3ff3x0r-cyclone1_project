@@ -42,10 +42,14 @@ module layer2_engine (
     reg  [2:0] fetch_bank;
     reg  [5:0] fetch_row_lo;
 
-    // Effective Y = (ula_next_row + l2_scroll_y) mod 192.
-    wire [8:0] y_sum = {1'b0, ula_next_row} + {1'b0, l2_scroll_y};
-    wire [7:0] y_wrapped = (y_sum >= 9'd192) ? (y_sum[7:0] - 8'd192) : y_sum[7:0];
-    wire [2:0] next_row_bank = l2_active_bank + {1'b0, y_wrapped[7:6]};
+    // 3-stage pipeline for next-scanline Y calculation so timing_id/spectrum_ula
+    // never chain combinationally into l2_rd_addr / word_idx at 85.9 MHz.
+    reg        next_pic_line_r;
+    reg  [7:0] next_row_r;
+    reg  [8:0] y_sum_r;
+    reg  [7:0] y_wrapped_r;
+    reg  [2:0] start_pipe;
+    wire [2:0] next_row_bank = l2_active_bank + {1'b0, y_wrapped_r[7:6]};
 
     wire       write_bank = ~read_bank;
     wire       buf_we = rd_pending && l2_rd_valid;
@@ -67,6 +71,10 @@ module layer2_engine (
         buf_q <= line_buf[buf_raddr];
         eff_x_odd_r <= eff_x[0];
         l2_pixel <= eff_x_odd_r ? buf_q[15:8] : buf_q[7:0];
+        next_pic_line_r <= ula_next_pic_line;
+        next_row_r      <= ula_next_row;
+        y_sum_r         <= {1'b0, next_row_r} + {1'b0, l2_scroll_y};
+        y_wrapped_r     <= (y_sum_r >= 9'd192) ? (y_sum_r[7:0] - 8'd192) : y_sum_r[7:0];
     end
 
     always @(posedge clk_sys or negedge rst_n) begin
@@ -77,11 +85,13 @@ module layer2_engine (
             word_idx     <= 7'd0;
             fetch_bank   <= 3'd0;
             fetch_row_lo <= 6'd0;
+            start_pipe   <= 3'd0;
             l2_rd_req    <= 1'b0;
             l2_rd_addr   <= 22'h2c0000;
             l2_active_px <= 1'b0;
         end else begin
             l2_active_px <= l2_enable && ula_in_picture;
+            start_pipe   <= {start_pipe[1:0], (ula_px_ce && ula_line_start)};
 
             if (ula_px_ce && ula_line_start)
                 read_bank <= ~read_bank;
@@ -106,14 +116,14 @@ module layer2_engine (
                 end else begin
                     fetching <= 1'b0;
                 end
-            end else if (ula_px_ce && ula_line_start && l2_enable && ula_next_pic_line &&
+            end else if (start_pipe[2] && l2_enable && next_pic_line_r &&
                          !rd_pending && !l2_rd_req) begin
                 fetching     <= 1'b1;
                 word_idx     <= 7'd0;
                 fetch_bank   <= next_row_bank;
-                fetch_row_lo <= y_wrapped[5:0];
+                fetch_row_lo <= y_wrapped_r[5:0];
                 l2_rd_req    <= 1'b1;
-                l2_rd_addr   <= {5'b10110, next_row_bank, y_wrapped[5:0], 7'd0, 1'b0};
+                l2_rd_addr   <= {5'b10110, next_row_bank, y_wrapped_r[5:0], 7'd0, 1'b0};
             end
         end
     end
