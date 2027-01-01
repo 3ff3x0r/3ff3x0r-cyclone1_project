@@ -1,6 +1,6 @@
 # Project Roadmap — ZX Spectrum for TRHMSX (EP1C12)
 
-Last updated: 2027-01-01 · Board-tested branch build `2df1998` on `feature/screen-mirror-scanline`. Published core: `v0.10.0` (`c2d95c1` · [v0.10.0 Pre-Release](https://github.com/3ff3x0r/3ff3x0r-cyclone1_project/releases/tag/spectrum-v0.10.0-c2d95c1))
+Last updated: 2027-01-01 · Board-tested branch build `f7b4ad7` on `feature/screen-mirror-scanline`. Published core: `v0.10.0` (`c2d95c1` · [v0.10.0 Pre-Release](https://github.com/3ff3x0r/3ff3x0r-cyclone1_project/releases/tag/spectrum-v0.10.0-c2d95c1))
 
 This document is the authoritative engineering roadmap for the TRHMSX Cyclone I ZX Spectrum port. It is structured so contributors or forks can pick up any phase independently while respecting the **EP1C12Q240C8** hardware limits and static timing closure at **85.909 MHz**.
 
@@ -26,17 +26,18 @@ This document is the authoritative engineering roadmap for the TRHMSX Cyclone I 
 | **Phase 5.7 · `v0.10.0` 1 MiB 8 KiB MMU, `NEXTREG` Opcodes & Z80-DMA** | **Hardware Confirmed** | `c2d95c1` (`spectrum-v0.10.0-c2d95c1`) | `0` extra M4Ks: NextREG `0x50–0x57` 8 KiB MMU (`128 × 8 KiB` = 1 MiB RAM, precomputed SDRAM bases), `ED 91`/`ED 92` `NEXTREG` Z80N opcodes (20 total), and `6Bh`/`0Bh` `zxnDMA` engine. **`+0.278 ns` `clk[0]` WNS / `+1.385 ns` `clk[1]` WNS**. Confirmed on TRHMSX via `DMADEMO.SNA` & `DEMO2.SNA`. |
 | **Phase 5.8 · NEXLOAD 1.0** | SD app | Uses `c2d95c1` | BANKTEST v3 passed 19/19 on TRHMSX. SimpleLayer2 and JNEXT Hello ran on the board. Phase D loading, metadata, warm bookmarks and readback passed on `2df1998`. |
 | ULA scanline cache | Extended board pass complete | `2df1998` | 27 → 1 M4K for both screens. Owner confirmed the full checklist. |
+| Independent sprites | Board pass complete | `f7b4ad7` | Both pattern formats, motion, overlap, both speeds and menu return confirmed. |
 
-### EP1C12Q240C8 Resource Budget (`2df1998` branch fit)
+### EP1C12Q240C8 Resource Budget (`f7b4ad7` branch fit)
 
 | Resource | Used | Capacity | Free | Notes |
 | --- | ---: | ---: | ---: | --- |
-| **Logic Elements** | `9,315` (77%) | `12,060` | **`2,745`** | Includes all 9 classic machines + ULAplus + ESP8266 UART + TurboSound + DAC + 20 Z80N opcodes + NextREG 1 MiB MMU + Z80-DMA + DivMMC/esxDOS + 7.16 MHz Turbo + Layer 2! |
-| **M4K RAM Blocks** | `14` (27%) | `52` | **`38`** | Boot ROM 8, scan doubler 2, ULA cache 1, Layer 2 1, UART 1, ULAplus 1 |
+| **Logic Elements** | `9,712` (81%) | `12,060` | **`2,348`** | Includes all 9 classic machines + ULAplus + ESP8266 UART + TurboSound + DAC + 20 Z80N opcodes + NextREG 1 MiB MMU + Z80-DMA + DivMMC/esxDOS + 7.16 MHz Turbo + Layer 2! |
+| **M4K RAM Blocks** | `48` (92%) | `52` | **`4`** | Sprites 34, boot ROM 8, scan doubler 2, ULA cache 1, Layer 2 1, UART 1, ULAplus 1 |
 | **ASMI Blocks** | `1` (100%) | `1` | `0` | Dedicated `cyclone_asmiblock` (strictly gated to `boot_overlay == 1`) |
 | **PLLs** | `1` (50%) | `2` | **`1`** | `memory_pll` (`85.909 MHz` fabric, `42.955 MHz` CPU, `85.909 MHz` SDRAM) |
 | **External SDRAM** | `~3.65 MiB` | `4 MiB` verified (`32 MiB` IC) | **`~352 KiB`** | `0x2E0000–0x3A7FFF` = 800 KiB extended Next MMU RAM (`0x3A8000–0x3FFFFF` free) |
-| **TimeQuest WNS** | **`+0.557 ns`** | `0.000 ns` TNS | `0` unconstrained | `clk[1]` **`+0.793 ns`**, `extclk[0]` `+4.357 ns`, hold `+0.822 ns` |
+| **TimeQuest WNS** | **`+0.361 ns`** | `0.000 ns` TNS | `0` unconstrained | `clk[1]` **`+1.189 ns`**, `extclk[0]` `+4.357 ns`, hold `+0.822 ns` |
 
 ---
 
@@ -142,7 +143,7 @@ Completed phases retain their original estimates and design proposals. The miles
    - Launch `/APPS/NEXLOAD.BIN` from the SD apps menu to browse NEX V1.0–V1.2 files. Phase D adds loading screens, file details and verification. The owner confirmed Phase D on the scanline build.
 9. **ULA scanline cache · board-tested on the feature branch**
    - The fit exceeded the two-block target by using one M4K. The owner confirmed the [extended board checklist](../where_we_are.md). Keep all current capabilities in the default build.
-10. **[Independent sprites](#independent-sprites)** · [Timing closed](../results/ep1c12-timing.md#independent-sprite-fit) on `f7b4ad7`. Board check pending.
+10. **[Independent sprites](#independent-sprites)** · [Timing closed](../results/ep1c12-timing.md#independent-sprite-fit) on `f7b4ad7`. The owner confirmed the sprite demo at both speeds and a clean menu return.
 11. **Optional separate `.pof` builds (if single-bitstream LE/M4K/timing limits are reached):**
     - **Spectrum `+3` (`uPD765` FDC + `.DSK`)** or specialized builds can ship as alternate `.pof`/`.pld` files—made effortless to swap on the board thanks to Phase 3.5's fast `/APPS/FLASH.BIN`!
 

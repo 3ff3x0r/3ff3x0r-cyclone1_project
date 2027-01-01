@@ -43,10 +43,10 @@ A standalone, timing-closed **ZX Spectrum / TK90X / Pentagon 128** FPGA implemen
 
 ### Current Status & Immediate Next Steps
 
-**Board-tested development build** [`2df1998`](results/ep1c12-timing.md#scanline-fit) on `feature/screen-mirror-scanline` frees 26 M4Ks and 180 LEs versus v0.10.0. The owner confirmed the extended board and NEXLOAD Phase D checks. The published core and menu remain v0.10.0.
+**Board-tested development build** [`f7b4ad7`](results/ep1c12-timing.md#independent-sprite-fit) on `feature/screen-mirror-scanline` adds independent sprites to the verified scanline build. The owner confirmed the sprite demo at both CPU speeds and a clean menu return.
 
 1. **NEXLOAD 1.0** runs as an SD app. The TRHMSX passed all 19 BANKTEST v3 rows and ran SimpleLayer2 and the JNEXT border demo. See the [loader guide](firmware/apps/nexload/README.md) for supported files and final build verification.
-2. **[Independent sprites](docs/ROADMAP.md#independent-sprites)** — candidate `f7b4ad7` passed timing at +0.361 ns with 9,712 LEs and 48 M4Ks. Board validation is next.
+2. **[Independent sprites](docs/ROADMAP.md#independent-sprites)** — 128 slots and 16 KiB of pattern RAM. Tilemaps are next.
 3. **Toolchain note:** Cyclone I (`EP1C12`) synthesis/P&R/TimeQuest uses Quartus II 11.0 SP1 Web Edition; all RTL linting, Yosys checks, mixed-language simulations, and Z80 firmware builds run natively on modern Linux.
 
 ---
@@ -134,17 +134,17 @@ Full frozen hardware contracts are documented in [`docs/contracts/interfaces.md`
 
 ## EP1C12 resource and timing report
 
-Quartus II 11.0 SP1 Web Edition, EP1C12Q240C8, branch build `2df1998`. [Fit history and verification](results/ep1c12-timing.md#scanline-fit).
+Quartus II 11.0 SP1 Web Edition, EP1C12Q240C8, branch build `f7b4ad7`. [Fit history and verification](results/ep1c12-timing.md#independent-sprite-fit).
 
-- **Total Logic Elements:** `9,315 / 12,060` (**77%**, `2,745` LEs free — includes 1 MiB 8 KiB MMU, 20 Z80N opcodes incl. `NEXTREG`, Z80-DMA, Layer 2, DivMMC, TurboSound, DAC, ULAplus, ESP8266 UART, and all 9 classic machines!)
-- **Total M4K Blocks:** `14 / 52` (27%, **38 free**).
+- **Total Logic Elements:** `9,712 / 12,060` (**81%**, `2,348` LEs free — includes 1 MiB 8 KiB MMU, 20 Z80N opcodes incl. `NEXTREG`, Z80-DMA, Layer 2, DivMMC, TurboSound, DAC, ULAplus, ESP8266 UART, and all 9 classic machines!)
+- **Total M4K Blocks:** `48 / 52` (92%, **4 free**).
 - **ASMI Blocks:** `1 / 1` (**100%**, `cyclone_asmiblock` gated strictly to `boot_overlay == 1`)
 - **PLLs:** `1 / 2` (**50%**)
 - **TimeQuest Static Timing (`0` unconstrained clocks):**
-  - `clk[0]` (`85.909 MHz` fabric): Setup **`+0.557 ns` WNS / `0.000 ns` TNS** (0 violations)
-  - `clk[1]` (`42.955 MHz` CPU): Setup **`+0.793 ns` WNS**
+  - `clk[0]` (`85.909 MHz` fabric): Setup **`+0.361 ns` WNS / `0.000 ns` TNS** (0 violations)
+  - `clk[1]` (`42.955 MHz` CPU): Setup **`+1.189 ns` WNS**
   - `extclk[0]` (`85.909 MHz` SDRAM): Setup **`+4.357 ns` WNS**
-  - Hold: **`+0.822 ns`** · Recovery: **`+3.206 ns`** · Removal: **`+6.520 ns`** · Min Pulse Width: **`+4.002 ns`**
+  - Hold: **`+0.822 ns`** · Recovery: **`+2.581 ns`** · Removal: **`+6.754 ns`** · Min Pulse Width: **`+4.002 ns`**
 
 Full fit history across all revisions is archived in [`results/ep1c12-timing.md`](results/ep1c12-timing.md).
 

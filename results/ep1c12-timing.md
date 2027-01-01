@@ -49,7 +49,7 @@ Target EP1C12Q240C8. Fits use Quartus II 11.0 SP1 Web Edition and the 85.909 MHz
 | `63d8ef5` independent sprites, first fit | All three suites passed, including 128 overlapping descriptors | 9,668 LEs, 48 M4Ks. Setup −1.930 ns, TNS −150.120 ns | Failed setup from pattern memory to sprite line writes. Exclude from programming. |
 | `7efb285` eight pipelined pattern banks | All three suites and Z80 port-to-pixel simulation passed | 9,729 LEs, 48 M4Ks. Setup −0.116 ns, TNS −0.116 ns | Two failing ULAplus address paths. Exclude from programming. |
 | `230f10c` bitmap lookahead and early slot advance | Six raster comparisons, sprite demo and three suites passed | 9,728 LEs, 48 M4Ks. Setup −0.494 ns, TNS −2.807 ns | Failed sprite line start and UART transmit timer. Exclude from programming. |
-| `f7b4ad7` registered line request and UART divider preload | Three required suites, six rasters, sprite overlap, demo simulation and UART passed | 9,712 LEs, 48 M4Ks. Setup +0.361 ns, TNS 0.000 ns | Programmed and verified on EPCS4. Sprite display check pending. |
+| `f7b4ad7` registered line request and UART divider preload | Three required suites, six rasters, sprite overlap, demo simulation and UART passed | 9,712 LEs, 48 M4Ks. Setup +0.361 ns, TNS 0.000 ns | EPCS4 verified. Owner confirmed both sprite formats, overlap, normal and turbo motion and clean menu return. |
 
 ## Independent sprite fit
 
