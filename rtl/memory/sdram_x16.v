@@ -233,8 +233,9 @@ module sdram_x16 #(
             sdram_dqm <= 2'b11;
 
             // Read DQM takes two clocks to reach the SDRAM output buffers.
+            // Unmask both lanes on reads so 16-bit rdata16 captures both bytes.
             if (read_pending)
-                sdram_dqm <= read_high_lane ? 2'b01 : 2'b10;
+                sdram_dqm <= 2'b00;
 
             if (timing_done) begin
                 case (state)
