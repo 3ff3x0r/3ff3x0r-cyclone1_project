@@ -1,46 +1,65 @@
 # AGENTS.md — TRHMSX ZX Spectrum Port (Cyclone I / EP1C12)
 
-Read `docs/TRHMSX-Spectrum-Port.md` before designing or modifying any subsystem. That file is the authoritative engineering spec.
+Read `where_we_are.md`, `docs/ROADMAP.md`, and `docs/contracts/interfaces.md` before changing subsystems.
 
-## Target Platform & Hard Limits
-- **Board:** TRHMSX v1.51 production netlist/BOM/schematic (`cristianoag/trhmsx` @ `f330fe7`). Never use `hardware/_old/1.4`.
-- **FPGA:** Altera Cyclone I `EP1C12Q240C8N` — **12,060 LEs, 52 M4K blocks, 239,616 total RAM bits (including parity), 2 PLLs**.
-- **Board hardware:** 21.47727 MHz crystal, `MT48LC16M16A2TG` x16 SDR SDRAM (**stay within the lower 4 MiB byte ceiling** until physical address lines are verified), `EPCS4` flash on Active Serial header J8 (NOT JTAG), no EAR input on stock J11.
-- **Compiler:** Quartus II 11.0 SP1 Web Edition (runs on separate Windows XP build box). Local verification on Linux uses `iverilog`, `verilator`, `ghdl`, and `yosys`.
-- **Primary donor:** `sorgelig/ZX_Spectrum-128K_MIST` @ `9713924` (recursive, with `mist-devel/T80` @ `0e89c18`). Start with `T80pa`, ULA, and paging; defer `u765`/WD1793 disk controllers until after the base fit.
+## Current Baseline (`v0.10.0`, `c2d95c1` on `main`, Hardware Confirmed)
+- **Board / FPGA:** TRHMSX v1.51 (`EP1C12Q240C8N`: **12,060 LEs, 52 M4Ks, 1 ASMI, 2 PLLs**, 21.47727 MHz xtal, `MT48LC16M16A2TG` x16 SDRAM — stay inside the verified lower **4 MiB** byte window, `EPCS4` via Active Serial J8).
+- **Current Fit (`c2d95c1`):** **`9,495 / 12,060` LEs (79%, `2,565` free)**, **`40 / 52` M4Ks (77%, `12` free)**, `1/1` ASMI, `1/2` PLLs.
+  - **TimeQuest (0 unconstrained clocks):** `clk[0]` (85.909 MHz) **`+0.278 ns` WNS / `0.000 ns` TNS**, `clk[1]` (42.955 MHz) **`+1.385 ns` WNS**, `extclk[0]` `+4.357 ns`, hold `+0.822 ns`.
+- **Implemented:** 9 classic machines, FAT16/32 stage-1 `boot.hex` + stage-2 `MENU.BIN` + `/APPS/{FLASH,SAVEMGR,WIFICFG}.BIN`, `.SNA`/`.Z80`/`.TAP`/`.TRD`, `F8` NMI save states, `F11` 7.16 MHz 2× Turbo, ESP8266 Next UART (`133Bh–153Bh`), ULAplus (`BF3Bh`/`FF3Bh`), TurboSound (2×AY) + SpecDrum/Covox DAC (`DFh`/`FBh`), **20 Z80N opcodes** (incl. `NEXTREG ED 91/92`), **NextREG `0x50–0x57` 8 KiB MMU (1 MiB RAM)**, **Z80-DMA (`6Bh`/`0Bh`)**, **DivMMC + esxDOS (`E3h`/`E7h`/`EBh` + `Ctrl+F8` NMI)**, and **Layer 2 (`256×192×8bpp`, 1-M4K 16-bit SDRAM scanline engine)**.
+- **Next Rungs (`docs/ROADMAP.md`):** Software `.NEX` loader (`0` LEs) → `screen_mirror` 27→2 M4K refactor (`+25` free M4Ks → 37 free) → Hardware Sprites → Tilemaps → 14 MHz Turbo.
 
-## Non-Negotiable Constraints (Do Not Violate)
-1. **Never import the MiST `.qsf`** (targets EP3C25 / 27 MHz) and **never reuse `vram.v`** (32768x8 = 262,144 bits > entire EP1C12). Mirror only offsets `0..6911` of physical screen banks 5 and 7 (addressed by *physical* bank, updated by all RAM writers).
-2. **Quartus 11.0 SP1 compatibility:** Keep synthesis RTL conservative. Avoid SystemVerilog constructs known to break Quartus 11 (`ym2149.sv` array aggregate resets, inferred multidimensional memories in `u765.sv`, `.*` port wildcards). Only rewrite constructs rejected by Quartus 11, and prove identical simulation traces before/after.
-3. **Mixed-language rule:** `T80` is VHDL. A Verilog-only lint pass does NOT validate CPU integration. Use `ghdl` (or a documented VHDL-to-Verilog synthesis step via `ghdl` + `yosys`) alongside Verilog simulation.
-4. **Known donor ULA bug:** `ula.sv`'s `contendAddr` does not handle +2A/+3 banks 4–7 or all-RAM modes. Pass resolved physical bank + explicit contention profile into the ULA.
-5. **External SDRAM byte map (frozen contract):**
-   - `000000–01FFFF` Guest RAM (8 x 16 KiB banks)
-   - `020000–02FFFF` Active ROM (4 banks)
-   - `030000–03FFFF` Staging ROM
-   - `040000–07FFFF` Loader workspace / media metadata
-   - `080000–0FFFFF` Optional media cache
-6. **Licensing & ROM hygiene:** Keep upstream unmodified code in `vendor/` with a commit/license inventory (`GPLv2` for MiST; OCM-PLD is noncommercial—derive `boards/trhmsx_v151/` wrappers strictly from electrical facts, never copy OCM RTL). Never commit copyrighted/third-party Spectrum ROM images to this repo.
-7. **Electrical safety:** Keep cartridge slots and ESP8266 pins idle/released. Never reuse OCM's EPBIOS flash offset in Spectrum `.pof` generation.
+## Non-Negotiable Rules
+1. **Quartus II 11.0 SP1 compatibility:** Pure Verilog-2001 (`-g2001`) + VHDL-93 (`--std=93`). Avoid SV-only constructs (`.*`, SV array resets, multidimensional inferred RAMs). Zero combinational loops, zero latches, zero unconstrained clocks, positive WNS & `0.000 ns` TNS required before release.
+2. **Never modify `vendor/`** (read-only pinned donors) or untracked `rep2txt.py`. Never commit copyrighted ROMs or credentials. Keep `docs/THIRD_PARTY_NOTICES.txt` accurate.
+3. **Electrical safety:** Keep cartridge slots (`J13`/`J16`) idle/parked; keep `cyclone_asmiblock` strictly gated to `boot_overlay == 1`.
+4. **Keep existing features** while LEs remain (`2,565` free); only trim redundancies if LEs actually run short.
+5. **Docs:** When updating `README.md`, `docs/ROADMAP.md`, `where_we_are.md`, `results/ep1c12-timing.md`, remove outdated status text but **never** erase historical journey/milestone rows.
 
-## Repository Layout & Ticket Ownership
-Edit ONLY files inside your assigned ticket directory. Only Ticket A (Integration) may modify top-level wiring, `.qsf`/`.qpf`, shared contracts, or `boards/`.
-- `docs/` — Engineering specs & frozen interface contracts
-- `vendor/` — Pinned upstream donor trees (read-only)
-- `boards/trhmsx_v151/` — **Ticket A:** Quartus 11.0 SP1 project, top module, `pins.csv`, PLLs, constraints, integration
-- `rtl/memory/` — **Ticket B:** x16 SDRAM controller, DQM byte lanes, loader arbitration, screen mirror snoop
-- `rtl/core/` — **Ticket C:** T80pa integration, FE port, ULA, 16/48/128/+2/+2A/+3/TK/Pentagon MMU & contention
-- `rtl/video/` — **Ticket D:** Clock enables, line-doubled VGA (6-bit RGB), optional 60 Hz LCD framebuffer
-- `rtl/storage/` & `firmware/` — **Ticket E:** SPI SD controller, Z80 boot loader, FAT16/32 reader, ROM/media staging
-- `rtl/io/` & `rtl/audio/` — **Ticket F:** PS/2 Set 2 decoder, dual DE-9 joysticks, AY-3-8912 wrapper, beeper/MIC mixer
-- `rtl/media/` — **Ticket G:** TAP pulse player, `u765` (DSK), `wd1793`/Beta (TRD)
-- `tests/` & `results/` — **Ticket H:** Independent goldens, ROM-free fixtures, regression scripts, per-commit evidence tables
+## Verified 4 MiB SDRAM Byte Map
+- `0x000000–0x01FFFF` (128 KiB): Active guest RAM (MMU pages `0..15`; Bank 5 `0x014000`, Bank 7 `0x01C000`)
+- `0x020000–0x02FFFF` (64 KiB): Active guest ROM slots 0–3 (`0x030000–0x03FFFF` staging)
+- `0x040000–0x05FFFF` (128 KiB): Loader workspace + persistent `MenuState` (`0x050000`)
+- `0x060000–0x0FFFFF` (640 KiB): Mounted `.TRD` (`0x060000+`) or `.TAP` (`0x080000+`, mutually exclusive)
+- `0x100000–0x27FFFF` (1.5 MiB): SDRAM quick-save slots (`SAVEMGR.BIN`) & staging
+- `0x280000–0x2BFFFF` (256 KiB): DivMMC (`0x280000` 8 KiB `ESXMMC.ROM`, `0x2A0000` 128 KiB RAM)
+- `0x2C0000–0x2D7FFF` (96 KiB): Layer 2 double-buffered VRAM (MMU pages `16..27`)
+- `0x2E0000–0x3A7FFF` (800 KiB): Extended Next 8 KiB MMU RAM (pages `28..127`, total 1 MiB)
+- `0x3A8000–0x3FFFFF` (352 KiB): Free inside 4 MiB window
 
-## Verification & Definition of Done
-- **No circular tests:** Never generate a golden trace from the RTL being tested. Derive goldens from specs, Fuse (where models match), or published timing tests.
-- **No fabricated evidence:** Track `Simulated`, `Quartus Fitted`, and `Board Tested` as separate columns in `results/`. Never mark a feature fitted or board-tested without archived reports/measurements.
-- **Local checks before finishing any task:**
-  - Verilog/SV lint: `verilator --lint-only -Wall <files>`
-  - Verilog sim: `iverilog -g2012 -o /tmp/sim.vvp <tb_and_rtl> && vvp /tmp/sim.vvp`
-  - VHDL check/sim (for T80): `ghdl -a --std=93 <vhdl_files>`
-- Run `git status` and `git diff --stat` before finishing to confirm no out-of-scope files were modified.
+## Local Linux Toolchain & Mandatory Checks
+- **Z80 tools:** `sdcc 4.6.0` in `/tmp/trh-tools/usr/bin`, `superzazu/z80` in `/tmp/trh-tools/z80`.
+- **Build `MENU.BIN`:** `PATH="/tmp/trh-tools/usr/bin:$PATH" python3 firmware/menu/build_menu.py`
+- **RTL & firmware checks (run before every Quartus build):**
+  ```bash
+  ./rtl/core/tb/run_checks.sh      # GHDL donor-equivalence, Verilator, Yosys, ULA, core_sdram_tb
+  ./rtl/top/tb/run_checks.sh       # Full-top lint, Yosys (0 loops/latches), all Phase 1–5 TBs, sd_boot_tk90x_tb
+  Z80_DIR=/tmp/trh-tools/z80 PATH="/tmp/trh-tools/usr/bin:$PATH" python3 tests/menu/app/run.py
+  ```
+- **TB gotcha:** `sdram_x16_model` needs `.ROW_BITS(11)` and `reg [20:0] waddr = addr[21:1]` for addresses `>= 0x200000`.
+
+## Windows XP Build, Flash & SD Pipeline (`192.168.1.5`)
+- **Package on Linux:** `python3 boards/trhmsx_v151/package_menu.py /tmp/pkg-<rev>` → creates `/tmp/pkg-<rev>/ep1c12-menu-<rev>.zip`. Unzip to `/tmp/ep1c12-menu-<rev>` and upload via SMB NT1:
+  ```bash
+  smbclient //192.168.1.5/SharedDocs -N --timeout=20 \
+    '--option=client min protocol=NT1' '--option=client max protocol=NT1' \
+    -c "prompt OFF; recurse ON; mput ep1c12-menu-<rev>"
+  ```
+- **SSH to XP (`remote@192.168.1.5`, legacy crypto; ask user or use local `/tmp/xp_askpass.sh`):**
+  ```bash
+  DISPLAY=:0 SSH_ASKPASS=/tmp/xp_askpass.sh SSH_ASKPASS_REQUIRE=force ssh \
+    -o StrictHostKeyChecking=no -o KexAlgorithms=+diffie-hellman-group14-sha1 -o HostKeyAlgorithms=+ssh-rsa \
+    remote@192.168.1.5 '<cmd>'
+  ```
+- **Compile (~10–11 min):** `cd /d "C:\Documents and Settings\All Users\Documents\ep1c12-menu-<rev>" && echo. | build-xp.cmd`
+  - Give the user a simple 1-line remark on LEs/WNS after each compile.
+  - Pull `.pof` + `trhmsx_spectrum.{fit.summary,sta.rpt,fit.rpt}` via `smbclient` into `../xp-quartus-reports/<rev>/`.
+- **POF → PLD:** `python3 scripts/pof2pld.py <in.pof> <out.pld>` (OCM `PLDFLASH.COM` compatible).
+- **Flash EPCS4 (~15 s, when user confirms USB-Blaster is plugged in):**
+  `C:\altera\11.0sp1\quartus\bin\quartus_pgm.exe -c USB-Blaster -m AS -o "PV;C:\Documents and Settings\All Users\Documents\ep1c12-menu-<rev>.pof"`
+- **SD card on XP (`F:\`):** `F:\MENU.BIN`, `F:\APPS\{FLASH,SAVEMGR,WIFICFG}.BIN`, `F:\CORES\SPECxxx.{POF,PLD}`, `F:\SPECTRUM\*.SNA`.
+
+## EP1C12 Timing Hygiene & Silicon Gotchas
+- **85.909 MHz `clk[0]`:** Register control/grant/write strobes at subsystem boundaries (`dma_bus_grant_r`, `nr_write_en_r`, `dma_port_we_r`, `boot_loader_regs`, `spectrum_io` selects). Precompute address translation tables on write (e.g., `mmu_base0..7`) rather than adding comparators/adders on the memory path. Never gate high-fanout `rst_n` into synchronous datapaths.
+- **`sdram_x16.v`:** Keep `sdram_dqm <= 2'b00` during BOTH `ACCESS` and `if (read_pending)` on reads so physical Micron SDRAM unmasks both lanes for 16-bit `rdata16` (Layer 2).
+- **`screen_mirror.v` ↔ `spectrum_ula.v`:** `screen_mirror` uses a 3-cycle 2-stage M4K mux; `spectrum_ula` uses latency-independent `read_inflight`—never hardcode fixed pipeline cycle taps.
