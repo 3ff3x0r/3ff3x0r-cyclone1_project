@@ -108,7 +108,18 @@ module core_subsystem #(
     output reg         divmmc_spi_cs_n,
     output reg         divmmc_spi_tx_start,
     output reg  [7:0]  divmmc_spi_tx_data,
-    input  wire [7:0]  divmmc_spi_rdata
+    input  wire [7:0]  divmmc_spi_rdata,
+
+    output wire        l2_enable,
+    output wire [2:0]  l2_active_bank,
+    output wire [7:0]  l2_scroll_x,
+    output wire [7:0]  l2_scroll_y,
+    output wire        ula_in_picture,
+    output wire [7:0]  ula_draw_x,
+    output wire        ula_next_pic_line,
+    output wire [7:0]  ula_next_row,
+    input  wire        l2_active_px,
+    input  wire [7:0]  l2_pixel
 );
     wire cpu_run = cpu_reset_n && (boot_overlay || guest_reset_n);
     reg  cpu_on /* synthesis maxfan = 16 */;
@@ -260,14 +271,43 @@ module core_subsystem #(
     reg nmi_push_seen;
     reg nmi_overlay;
     reg nmi_done_sent;
+    // ZX Spectrum Next Layer 2 control state (port 123Bh + NextREGs 0x12..0x17).
+    reg        l2_wr_en, l2_visible, l2_rd_en, l2_shadow;
+    reg  [1:0] l2_bank_sel;
+    reg  [7:0] nextreg_l2_active_bank;
+    reg  [7:0] nextreg_l2_shadow_bank;
+    reg  [7:0] nextreg_l2_trans_color;
+    reg  [2:0] nextreg_l2_priority;
+    reg  [7:0] nextreg_l2_scroll_x;
+    reg  [7:0] nextreg_l2_scroll_y;
+    wire [7:0] l2_active_bank_sub = nextreg_l2_active_bank - 8'd8;
+    wire [7:0] l2_shadow_bank_sub = nextreg_l2_shadow_bank - 8'd8;
+    wire [2:0] l2_active_bank_idx = l2_active_bank_sub[2:0];
+    wire [2:0] l2_shadow_bank_idx = l2_shadow_bank_sub[2:0];
+    wire       l2_unused_bank_hi  = &{1'b0, l2_active_bank_sub[7:3], l2_shadow_bank_sub[7:3]};
+    wire       l2_in_win = (l2_bank_sel == 2'b11) ? (addr[15:14] != 2'b11) : (addr[15:14] == 2'b00);
+    wire       l2_wr_ok  = l2_wr_en && mem_write && l2_in_win;
+    wire       l2_rd_ok  = l2_rd_en && mem_read && l2_in_win;
+    wire       l2_mem_ok = l2_wr_ok || l2_rd_ok;
+    wire       next_l2_rd_ok = l2_rd_en && l2_in_win;
+    wire [2:0] l2_page_base = l2_shadow ? l2_shadow_bank_idx : l2_active_bank_idx;
+    wire [2:0] l2_page_off  = (l2_bank_sel == 2'b11) ? {1'b0, addr[15:14]} : {1'b0, l2_bank_sel};
+    wire [2:0] l2_page_bank = l2_page_base + l2_page_off;
+    wire [21:0] l2_phys_addr = {5'b10110, l2_page_bank, addr[13:0]};
+
+    assign l2_enable      = l2_visible && guest_run;
+    assign l2_active_bank = l2_active_bank_idx;
+    assign l2_scroll_x    = nextreg_l2_scroll_x;
+    assign l2_scroll_y    = nextreg_l2_scroll_y;
+
     wire nmi_enter = nmi_armed && nmi_push_seen && guest_on && !m1_n && (addr == 16'h0066);
     wire overlay_page0 = (addr[15:8] == 8'h00);
     wire snap_read_ok = snap_overlay && mem_read && !mem_write && overlay_page0;
     wire nmi_read_ok = nmi_overlay && mem_read && !mem_write && overlay_page0;
     wire nmi_write_ok = nmi_overlay && mem_write && overlay_page0 && (addr[7:6] == 2'b11);
     wire nmi_mem_ok = nmi_read_ok || nmi_write_ok;
-    wire guest_mapped = mapped || snap_read_ok || nmi_read_ok;
-    wire guest_access = guest_on && (snap_read_ok || nmi_mem_ok ||
+    wire guest_mapped = mapped || snap_read_ok || nmi_read_ok || l2_rd_ok;
+    wire guest_access = guest_on && (snap_read_ok || nmi_mem_ok || l2_mem_ok ||
                         (mapped && (mem_read || (mem_write && ula_bus_is_ram))));
     wire boot_access = cpu_on && boot_overlay && (strobed_read || mem_write || io_cycle);
     reg        cpu_mem_req_r;
@@ -366,7 +406,7 @@ module core_subsystem #(
     wire next_snap_read_ok = snap_overlay && overlay_page0;
     wire next_nmi_read_ok  = nmi_overlay && overlay_page0;
     wire read_issue_valid  = start_confirmed_read && !access_taken && !read_pending &&
-                             (next_snap_read_ok || next_nmi_read_ok || mapped);
+                             (next_snap_read_ok || next_nmi_read_ok || next_l2_rd_ok || mapped);
 
     always @(posedge clk_sys or negedge rst_n) begin
         if (!rst_n) begin
@@ -378,6 +418,7 @@ module core_subsystem #(
             cpu_mem_req_r   <= 1'b1;
             cpu_mem_addr_r  <= next_snap_read_ok ? {14'h04a0, addr[7:0]} :
                                next_nmi_read_ok  ? {14'h04a1, addr[7:0]} :
+                               next_l2_rd_ok     ? l2_phys_addr :
                                                    physical_addr;
             cpu_mem_we_r    <= 1'b0;
             cpu_mem_wdata_r <= 8'd0;
@@ -388,6 +429,7 @@ module core_subsystem #(
             cpu_mem_req_r   <= 1'b1;
             cpu_mem_addr_r  <= snap_read_ok ? {14'h04a0, addr[7:0]} :
                                nmi_mem_ok   ? {14'h04a1, addr[7:0]} :
+                               l2_mem_ok    ? l2_phys_addr :
                                               physical_addr;
             cpu_mem_we_r    <= mem_write && !snap_read_ok && !nmi_read_ok;
             cpu_mem_wdata_r <= cpu_DO;
@@ -604,7 +646,7 @@ module core_subsystem #(
 
     // ULAplus 64x8 palette RAM (1 M4K) + mode/register control
     wire        ulaplus_reg_we, ulaplus_data_we;
-    wire        nextreg_sel_we, nextreg_data_we, decoded_dac_we;
+    wire        nextreg_sel_we, nextreg_data_we, decoded_dac_we, decoded_l2_port_we;
     wire [5:0]  ula_pal_idx;
     reg  [7:0]  ulaplus_reg;
     reg         ulaplus_en;
@@ -623,8 +665,19 @@ module core_subsystem #(
     wire [7:0] ulaplus_rdata = (ulaplus_reg[7:6] == 2'b00) ? ulaplus_cpu_q :
                                (ulaplus_reg[7:6] == 2'b01) ? {7'd0, ulaplus_en} :
                                8'hff;
-    assign ula_pal_en  = ulaplus_active;
-    assign ula_pal_rgb = ulaplus_ram_q;
+
+    // Layer 2 compositing over/under ULA & ULAplus (RRRGGGBB -> GGGRRRBB).
+    // l2_show aligns with ula_px_ce (captured by scandoubler into capture_pal_en);
+    // l2_show_d1/l2_rgb_d1 align with ulaplus_ram_q one clock later.
+    wire       l2_opaque    = l2_active_px && (l2_pixel != nextreg_l2_trans_color);
+    wire       l2_under_ula = (nextreg_l2_priority == 3'd4 || nextreg_l2_priority == 3'd5);
+    wire       l2_show      = l2_opaque && (!l2_under_ula || (ula_color[2:0] == 3'd0));
+    wire [7:0] l2_gggrrrbb  = {l2_pixel[4:2], l2_pixel[7:5], l2_pixel[1:0]};
+    reg        l2_show_d1;
+    reg  [7:0] l2_rgb_d1;
+
+    assign ula_pal_en  = l2_show || ulaplus_active;
+    assign ula_pal_rgb = l2_show_d1 ? l2_rgb_d1 : ulaplus_ram_q;
     assign cfg_turbosound_en = nextreg_turbosound_en;
     assign cfg_dac_en        = nextreg_dac_en;
     assign cfg_ay_acb        = nextreg_ay_acb;
@@ -645,7 +698,13 @@ module core_subsystem #(
                 8'h07:   nextreg_rdata_c = {2'b00, eff_turbo_cfg, 1'b0, 2'b00, eff_turbo_cfg, 1'b0};
                 8'h08:   nextreg_rdata_c = {2'b00, nextreg_ay_acb, 1'b0, nextreg_dac_en, 1'b0, nextreg_turbosound_en, 1'b0};
                 8'h0a:   nextreg_rdata_c = {3'b000, divmmc_en_r, 4'b0000};
-                8'h0e:   nextreg_rdata_c = 8'h08; // Core Sub-version: v0.8.0
+                8'h0e:   nextreg_rdata_c = 8'h09; // Core Sub-version: v0.9.0 (Layer 2)
+                8'h12:   nextreg_rdata_c = nextreg_l2_active_bank;
+                8'h13:   nextreg_rdata_c = nextreg_l2_shadow_bank;
+                8'h14:   nextreg_rdata_c = nextreg_l2_trans_color;
+                8'h15:   nextreg_rdata_c = {3'b000, nextreg_l2_priority, 2'b00};
+                8'h16:   nextreg_rdata_c = nextreg_l2_scroll_x;
+                8'h17:   nextreg_rdata_c = nextreg_l2_scroll_y;
                 8'h43:   nextreg_rdata_c = {7'd0, ulaplus_en};
                 default: nextreg_rdata_c = 8'h00;
             endcase
@@ -656,6 +715,8 @@ module core_subsystem #(
         if (ulaplus_pal_we)
             ulaplus_pal[ulaplus_reg[5:0]] <= cpu_DO;
         ulaplus_ram_q <= ulaplus_pal[ulaplus_rd_addr];
+        l2_show_d1    <= l2_show;
+        l2_rgb_d1     <= l2_gggrrrbb;
         nextreg_rdata <= nextreg_rdata_c;
         dac_wdata     <= cpu_DO;
         divmmc_spi_rdata_r <= divmmc_spi_rdata;
@@ -663,36 +724,65 @@ module core_subsystem #(
 
     always @(posedge clk_sys or negedge rst_n) begin
         if (!rst_n) begin
-            ulaplus_reg           <= 8'd0;
-            ulaplus_en            <= 1'b0;
-            ulaplus_cpu_q         <= 8'd0;
-            ulaplus_rd_was_ula    <= 1'b0;
-            nextreg_sel           <= 8'd0;
-            nextreg_turbo_ovr     <= 1'b0;
-            nextreg_turbo_val     <= 1'b0;
-            nextreg_turbosound_en <= 1'b1;
-            nextreg_dac_en        <= 1'b1;
-            nextreg_ay_acb        <= 1'b0;
-            dac_we                <= 1'b0;
+            ulaplus_reg            <= 8'd0;
+            ulaplus_en             <= 1'b0;
+            ulaplus_cpu_q          <= 8'd0;
+            ulaplus_rd_was_ula     <= 1'b0;
+            nextreg_sel            <= 8'd0;
+            nextreg_turbo_ovr      <= 1'b0;
+            nextreg_turbo_val      <= 1'b0;
+            nextreg_turbosound_en  <= 1'b1;
+            nextreg_dac_en         <= 1'b1;
+            nextreg_ay_acb         <= 1'b0;
+            l2_wr_en               <= 1'b0;
+            l2_visible             <= 1'b0;
+            l2_rd_en               <= 1'b0;
+            l2_shadow              <= 1'b0;
+            l2_bank_sel            <= 2'd0;
+            nextreg_l2_active_bank <= 8'd8;
+            nextreg_l2_shadow_bank <= 8'd11;
+            nextreg_l2_trans_color <= 8'he3;
+            nextreg_l2_priority    <= 3'd0;
+            nextreg_l2_scroll_x    <= 8'd0;
+            nextreg_l2_scroll_y    <= 8'd0;
+            dac_we                 <= 1'b0;
         end else begin
             ulaplus_rd_was_ula <= ula_px_ce;
             if (!ulaplus_rd_was_ula)
                 ulaplus_cpu_q <= ulaplus_ram_q;
             dac_we <= guest_run && decoded_dac_we;
             if (!guest_run) begin
-                ulaplus_reg           <= 8'd0;
-                ulaplus_en            <= 1'b0;
-                nextreg_sel           <= 8'd0;
-                nextreg_turbo_ovr     <= 1'b0;
-                nextreg_turbo_val     <= 1'b0;
-                nextreg_turbosound_en <= 1'b1;
-                nextreg_dac_en        <= 1'b1;
-                nextreg_ay_acb        <= 1'b0;
+                ulaplus_reg            <= 8'd0;
+                ulaplus_en             <= 1'b0;
+                nextreg_sel            <= 8'd0;
+                nextreg_turbo_ovr      <= 1'b0;
+                nextreg_turbo_val      <= 1'b0;
+                nextreg_turbosound_en  <= 1'b1;
+                nextreg_dac_en         <= 1'b1;
+                nextreg_ay_acb         <= 1'b0;
+                l2_wr_en               <= 1'b0;
+                l2_visible             <= 1'b0;
+                l2_rd_en               <= 1'b0;
+                l2_shadow              <= 1'b0;
+                l2_bank_sel            <= 2'd0;
+                nextreg_l2_active_bank <= 8'd8;
+                nextreg_l2_shadow_bank <= 8'd11;
+                nextreg_l2_trans_color <= 8'he3;
+                nextreg_l2_priority    <= 3'd0;
+                nextreg_l2_scroll_x    <= 8'd0;
+                nextreg_l2_scroll_y    <= 8'd0;
             end else begin
                 if (ulaplus_reg_we)
                     ulaplus_reg <= cpu_DO;
                 if (ulaplus_data_we && (ulaplus_reg[7:6] == 2'b01))
                     ulaplus_en <= cpu_DO[0];
+                if (decoded_l2_port_we) begin
+                    l2_wr_en    <= cpu_DO[0];
+                    l2_visible  <= cpu_DO[1];
+                    l2_rd_en    <= cpu_DO[2];
+                    l2_shadow   <= cpu_DO[3];
+                    l2_bank_sel <= cpu_DO[7:6];
+                end
                 if (nextreg_sel_we)
                     nextreg_sel <= cpu_DO;
                 if (nextreg_data_we) begin
@@ -706,6 +796,12 @@ module core_subsystem #(
                             nextreg_dac_en        <= cpu_DO[3];
                             nextreg_ay_acb        <= cpu_DO[5];
                         end
+                        8'h12: nextreg_l2_active_bank <= cpu_DO;
+                        8'h13: nextreg_l2_shadow_bank <= cpu_DO;
+                        8'h14: nextreg_l2_trans_color <= cpu_DO;
+                        8'h15: nextreg_l2_priority    <= cpu_DO[4:2];
+                        8'h16: nextreg_l2_scroll_x    <= cpu_DO;
+                        8'h17: nextreg_l2_scroll_y    <= cpu_DO;
                         8'h43: ulaplus_en <= cpu_DO[0];
                         default: ;
                     endcase
@@ -723,6 +819,8 @@ module core_subsystem #(
         .screen_rd_offset(screen_rd_offset), .screen_rd_valid(screen_rd_valid),
         .screen_rd_data(screen_rd_data), .ula_px_ce(ula_px_ce), .ula_color(ula_color),
         .ula_pal_idx(ula_pal_idx),
+        .ula_in_picture(ula_in_picture), .ula_draw_x(ula_draw_x),
+        .ula_next_pic_line(ula_next_pic_line), .ula_next_row(ula_next_row),
         .ula_x(ula_x), .ula_y(ula_y), .ula_hs_n(ula_hs_n), .ula_vs_n(ula_vs_n),
         .ula_blank(ula_blank), .int_n(ula_int_n), .ula_bus_valid(ula_bus_valid),
         .ula_bus_is_ram(ula_bus_is_ram), .ula_bus_ram_bank(ula_bus_ram_bank),
@@ -798,6 +896,7 @@ module core_subsystem #(
         .divmmc_spi_req(decoded_divmmc_spi_req),
         .divmmc_spi_we(decoded_divmmc_spi_we),
         .divmmc_spi_rdata(divmmc_spi_rdata_r),
+        .l2_port_we(decoded_l2_port_we),
         .rdata(io_rdata)
     );
 endmodule

@@ -23,6 +23,7 @@ module mem_arbiter (
     input  wire [7:0]  ld_mem_wdata,
     output wire        ld_mem_rvalid,
     output wire [7:0]  ld_mem_rdata,
+    output wire [15:0] ld_mem_rdata16,
 
     output wire        issue_req,
     input  wire        issue_accept,
@@ -31,7 +32,8 @@ module mem_arbiter (
     output wire [7:0]  issue_wdata,
     input  wire        issue_busy,
     input  wire        issue_rvalid,
-    input  wire [7:0]  issue_rdata
+    input  wire [7:0]  issue_rdata,
+    input  wire [15:0] issue_rdata16
 );
     reg        pending;
     reg        pending_loader;
@@ -58,6 +60,7 @@ module mem_arbiter (
     assign ld_mem_rvalid = issue_rvalid && active_loader;
     assign cpu_mem_rdata = issue_rdata;
     assign ld_mem_rdata = issue_rdata;
+    assign ld_mem_rdata16 = issue_rdata16;
     assign mem_idle = mem_ready && !pending && !issue_busy && !issue_rvalid;
 
     always @(posedge clk_sys or negedge rst_n) begin

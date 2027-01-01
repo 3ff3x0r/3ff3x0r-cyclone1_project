@@ -32,6 +32,7 @@ set_global_assignment -name VERILOG_FILE ../../rtl/core/spectrum_ula.v
 set_global_assignment -name VERILOG_FILE ../../rtl/video/video_subsystem.v
 set_global_assignment -name VERILOG_FILE ../../rtl/video/video_clock_enables.v
 set_global_assignment -name VERILOG_FILE ../../rtl/video/video_scandoubler.v
+set_global_assignment -name VERILOG_FILE ../../rtl/video/layer2_engine.v
 set_global_assignment -name VERILOG_FILE ../../rtl/io/input_subsystem.v
 set_global_assignment -name VERILOG_FILE ../../rtl/io/esp_uart.v
 set_global_assignment -name VERILOG_FILE ../../rtl/io/ps2_receiver.v

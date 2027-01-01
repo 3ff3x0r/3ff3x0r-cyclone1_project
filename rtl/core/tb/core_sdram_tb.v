@@ -89,7 +89,10 @@ module core_sdram_tb;
         .uart_req(), .uart_we(), .uart_reg(), .uart_wdata(), .uart_rdata(8'hff),
         .cfg_turbosound_en(), .cfg_dac_en(), .cfg_ay_acb(), .dac_we(), .dac_wdata(),
         .divmmc_spi_cs_we(), .divmmc_spi_cs_n(), .divmmc_spi_tx_start(),
-        .divmmc_spi_tx_data(), .divmmc_spi_rdata(8'hff)
+        .divmmc_spi_tx_data(), .divmmc_spi_rdata(8'hff),
+        .l2_enable(), .l2_active_bank(), .l2_scroll_x(), .l2_scroll_y(),
+        .ula_in_picture(), .ula_draw_x(), .ula_next_pic_line(), .ula_next_row(),
+        .l2_active_px(1'b0), .l2_pixel(8'd0)
     );
     mem_subsystem #(.ROW_BITS(11), .COL_BITS(8), .POWERUP_CYCLES(16)) memory (
         .clk_sys(clk_sys), .rst_n(rst_n), .mem_ready(mem_ready), .mem_idle(mem_idle),

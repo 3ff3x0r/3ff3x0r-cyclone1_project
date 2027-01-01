@@ -16,6 +16,10 @@ module spectrum_ula (
     output wire        ula_px_ce,
     output wire [3:0]  ula_color,
     output wire [5:0]  ula_pal_idx,
+    output wire        ula_in_picture,
+    output reg  [7:0]  ula_draw_x,
+    output wire        ula_next_pic_line,
+    output wire [7:0]  ula_next_row,
     output reg  [9:0]  ula_x,
     output reg  [8:0]  ula_y,
     output wire        ula_hs_n,
@@ -109,6 +113,10 @@ module spectrum_ula (
     wire [9:0] next_ula_x = last_x ? 10'd0 : ula_x + 10'd1;
     wire [8:0] next_ula_y = last_x ? (last_y ? 9'd0 : ula_y + 9'd1) : ula_y;
     wire [8:0] next_row = next_ula_y - picture_y;
+    wire [8:0] next_line_y = last_y ? 9'd0 : (ula_y + 9'd1);
+    wire [8:0] next_line_row = next_line_y - picture_y;
+    assign ula_next_pic_line = next_line_row < 9'd192;
+    assign ula_next_row = next_line_row[7:0];
     wire [9:0] next_bus_x = next_ula_x - bus_start_x;
     wire [9:0] next_draw_x = next_ula_x - picture_x;
     // Prefetch each pair of cells eight pixels before it is drawn. The
@@ -142,6 +150,7 @@ module spectrum_ula (
                            (bus_x_lo[1] ? active_attr_even : pixel_pair[15:8]);
     wire video_transfer = ula_px_ce && float_active && !bus_x_lo[0];
     wire in_picture = in_picture_r;
+    assign ula_in_picture = in_picture_r;
     assign ula_color = ula_blank ? 4'd0 :
                        in_picture ?
                            {attr[6], ink ? attr[2:0] : attr[5:3]} : {1'b0, border};
@@ -179,6 +188,7 @@ module spectrum_ula (
             bus_x_lo <= 3'd0;
             in_picture_r <= 1'b0;
             draw_x_lo <= 4'd0;
+            ula_draw_x <= 8'd0;
         end else if (!run) begin
             running <= 1'b0;
             ula_x <= 10'd0;
@@ -221,6 +231,7 @@ module spectrum_ula (
                 bus_x_lo <= next_bus_x[2:0];
                 in_picture_r <= (next_row < 9'd192) && (next_draw_x < 10'd256);
                 draw_x_lo <= next_draw_x[3:0];
+                ula_draw_x <= next_draw_x[7:0];
                 if (last_x && last_y) begin
                     flash_count <= flash_count + 4'd1;
                     if (&flash_count)

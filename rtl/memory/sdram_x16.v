@@ -25,6 +25,7 @@ module sdram_x16 #(
     input  wire [7:0]  wdata,
     output reg         rvalid,
     output reg  [7:0]  rdata,
+    output reg  [15:0] rdata16,
     output wire        user_busy,
     output wire        write_commit,
     output wire [21:0] write_addr,
@@ -260,7 +261,7 @@ module sdram_x16 #(
                         pin_command <= active_we ? CMD_WRITE : CMD_READ;
                         sdram_a <= col_pins;
                         sdram_ba <= bank_pins;
-                        sdram_dqm <= byte_mask;
+                        sdram_dqm <= active_we ? byte_mask : 2'b00;
                     end
                     PRECHARGE: begin
                         pin_command <= CMD_PRE;
@@ -285,13 +286,16 @@ module sdram_x16 #(
             read_high_lane <= 1'b0;
             rvalid <= 1'b0;
             rdata <= 8'b0;
+            rdata16 <= 16'b0;
         end else begin
             read_pipeline <= {read_pipeline[READ_RETURN-2:0], read_cycle};
             rvalid <= read_pipeline[READ_RETURN-1];
             if (read_cycle)
                 read_high_lane <= active_addr[0];
-            if (read_pipeline[READ_RETURN-1])
+            if (read_pipeline[READ_RETURN-1]) begin
                 rdata <= read_high_lane ? captured_dq[15:8] : captured_dq[7:0];
+                rdata16 <= captured_dq;
+            end
             if (read_cycle || write_commit)
                 transfer_pending <= 1'b0;
 

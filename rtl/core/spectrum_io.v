@@ -50,6 +50,7 @@ module spectrum_io (
     output wire        divmmc_spi_req,
     output wire        divmmc_spi_we,
     input  wire [7:0]  divmmc_spi_rdata,
+    output wire        l2_port_we,
     output reg  [7:0]  rdata
 );
     wire fe_select = !addr[0];
@@ -150,6 +151,9 @@ module spectrum_io (
     assign divmmc_cs_we   = write_done && divmmc_enable && (addr[7:0] == 8'he7);
     assign divmmc_spi_req = cycle_done && divmmc_spi_sel;
     assign divmmc_spi_we  = write_cycle;
+
+    // ZX Spectrum Next Layer 2 Access Port: 123Bh (write)
+    assign l2_port_we = write_done && (addr == 16'h123b);
 
     reg [4:0] selected_keys_r;
     reg sel_asic_r, sel_fe_r, sel_kempston_r, sel_ay_read_r;

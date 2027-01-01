@@ -4,7 +4,7 @@ module spectrum_top #(
     parameter [14:0] ROM_SLOT_BYTES = 15'd16384,
     parameter USE_INTERNAL_LOADER_REGS = 1'b0,
     parameter [0:0] EPCS_SIM_MODEL = 1'b0,
-    parameter [7:0]  CORE_VER_MAJ_MIN = 8'h08,
+    parameter [7:0]  CORE_VER_MAJ_MIN = 8'h09,
     parameter [7:0]  CORE_VER_PATCH   = 8'd0,
     parameter [27:0] CORE_GIT_HASH    = 28'h0000000
 ) (
@@ -100,7 +100,7 @@ module spectrum_top #(
     wire        cpu_quiesced;
     wire        media_quiesce;
     wire        sd_idle;
-    wire        tap_idle, disk_idle;
+    wire        tap_idle, disk_idle, l2_idle;
     wire        loader_regs_idle;
     wire        boot_media_idle_raw = sd_idle &&
                                       (!USE_INTERNAL_LOADER_REGS || loader_regs_idle);
@@ -111,7 +111,7 @@ module spectrum_top #(
         else
             boot_media_idle <= boot_media_idle_raw && (!boot_overlay || media_quiesce);
     end
-    wire        media_idle = boot_media_idle && tap_idle && disk_idle;
+    wire        media_idle = boot_media_idle && tap_idle && disk_idle && l2_idle;
 
     wire        sd_owner_boot;
     wire        cpu_reset_n;
@@ -256,33 +256,40 @@ module spectrum_top #(
     // Promotion is exclusive. Only one staged media type can be mounted.
     // Remember each accepted read's owner across quiesce, rewind and abort.
     localparam [2:0] LD_NONE = 3'd0, LD_PROMO = 3'd1,
-                     LD_TAP = 3'd2, LD_LOADER = 3'd3, LD_DISK = 3'd4;
+                     LD_TAP = 3'd2, LD_LOADER = 3'd3, LD_DISK = 3'd4, LD_L2 = 3'd5;
+    wire        l2_rd_req, l2_rd_accept, l2_rd_valid;
+    wire [21:0] l2_rd_addr;
     reg  [2:0]  ld_read_owner;
     wire        ld_can_issue = ld_read_owner == LD_NONE;
     wire        select_tap = !promo_active && !boot_overlay && tap_mem_req;
     wire        select_disk = !promo_active && !boot_overlay && !tap_mem_req && disk_rd_req;
+    wire        select_l2 = !promo_active && !boot_overlay && !tap_mem_req && !disk_rd_req && l2_rd_req;
     wire        select_loader = !promo_active && !media_quiesce &&
                                 (USE_INTERNAL_LOADER_REGS ? boot_overlay
-                                                          : (!tap_mem_req && !disk_rd_req));
+                                                          : (!tap_mem_req && !disk_rd_req && !l2_rd_req));
     wire        ld_mem_req = ld_can_issue && (promo_active ? promo_mem_req :
-                                            (select_tap || select_disk ||
+                                            (select_tap || select_disk || select_l2 ||
                                              (select_loader && loader_ext_ld_mem_req)));
     wire [21:0] ld_mem_addr = promo_active ? promo_mem_addr :
                              select_tap ? {3'b001, tap_cache_addr} :
-                             select_disk ? disk_rd_addr : loader_ext_ld_mem_addr;
+                             select_disk ? disk_rd_addr :
+                             select_l2 ? l2_rd_addr : loader_ext_ld_mem_addr;
     wire        ld_mem_we = promo_active ? promo_mem_we : select_loader && loader_ext_ld_mem_we;
     wire [7:0]  ld_mem_wdata = promo_active ? promo_mem_wdata : loader_ext_ld_mem_wdata;
     wire        ld_mem_accept;
     wire        ld_mem_rvalid;
     wire [7:0]  ld_mem_rdata;
+    wire [15:0] ld_mem_rdata16;
 
     assign promo_mem_accept  = ld_can_issue && promo_active && ld_mem_accept;
     assign tap_rd_accept     = ld_can_issue && select_tap && ld_mem_accept;
     assign disk_rd_accept    = ld_can_issue && select_disk && ld_mem_accept;
+    assign l2_rd_accept      = ld_can_issue && select_l2 && ld_mem_accept;
     assign ext_ld_mem_accept = ld_can_issue && select_loader && ld_mem_accept;
     assign promo_mem_rvalid  = ld_mem_rvalid && ld_read_owner == LD_PROMO;
     assign tap_rd_valid      = ld_mem_rvalid && ld_read_owner == LD_TAP;
     assign disk_rd_valid     = ld_mem_rvalid && ld_read_owner == LD_DISK;
+    assign l2_rd_valid       = ld_mem_rvalid && ld_read_owner == LD_L2;
     assign ext_ld_mem_rvalid = ld_mem_rvalid && ld_read_owner == LD_LOADER;
     assign promo_mem_rdata   = ld_mem_rdata;
     assign ext_ld_mem_rdata  = ld_mem_rdata;
@@ -294,7 +301,7 @@ module spectrum_top #(
             ld_read_owner <= LD_NONE;
         else if (ld_mem_req && ld_mem_accept && !ld_mem_we)
             ld_read_owner <= promo_active ? LD_PROMO : select_tap ? LD_TAP :
-                             select_disk ? LD_DISK : LD_LOADER;
+                             select_disk ? LD_DISK : select_l2 ? LD_L2 : LD_LOADER;
     end
 
     // Boot CPU bus & raw SPI bridge wires
@@ -574,6 +581,7 @@ module spectrum_top #(
         .ld_mem_addr(ld_mem_addr), .ld_mem_we(ld_mem_we),
         .ld_mem_wdata(ld_mem_wdata),
         .ld_mem_rvalid(ld_mem_rvalid), .ld_mem_rdata(ld_mem_rdata),
+        .ld_mem_rdata16(ld_mem_rdata16),
         .screen_rd_req(screen_rd_req), .screen_rd_bank7(screen_rd_bank7),
         .screen_rd_offset(screen_rd_offset),
         .screen_rd_valid(screen_rd_valid), .screen_rd_data(screen_rd_data),
@@ -582,6 +590,10 @@ module spectrum_top #(
         .sdram_we_n(sdram_we_n), .sdram_a(sdram_a), .sdram_ba(sdram_ba),
         .sdram_dqm(sdram_dqm), .sdram_dq(sdram_dq)
     );
+
+    wire        l2_enable, ula_in_picture, ula_next_pic_line, l2_active_px;
+    wire [2:0]  l2_active_bank;
+    wire [7:0]  l2_scroll_x, l2_scroll_y, ula_draw_x, ula_next_row, l2_pixel;
 
     core_subsystem #(
         .OVERLAY_TIMING_ID(USE_INTERNAL_LOADER_REGS ? BOOT_TIMING_ID : 3'd0)
@@ -633,7 +645,26 @@ module spectrum_top #(
         .cfg_ay_acb(cfg_ay_acb), .dac_we(dac_we), .dac_wdata(dac_wdata),
         .divmmc_spi_cs_we(divmmc_spi_cs_we), .divmmc_spi_cs_n(divmmc_spi_cs_n),
         .divmmc_spi_tx_start(divmmc_spi_tx_start), .divmmc_spi_tx_data(divmmc_spi_tx_data),
-        .divmmc_spi_rdata(spi_rx_data)
+        .divmmc_spi_rdata(spi_rx_data),
+        .l2_enable(l2_enable), .l2_active_bank(l2_active_bank),
+        .l2_scroll_x(l2_scroll_x), .l2_scroll_y(l2_scroll_y),
+        .ula_in_picture(ula_in_picture), .ula_draw_x(ula_draw_x),
+        .ula_next_pic_line(ula_next_pic_line), .ula_next_row(ula_next_row),
+        .l2_active_px(l2_active_px), .l2_pixel(l2_pixel)
+    );
+
+    layer2_engine layer2 (
+        .clk_sys(clk_sys), .rst_n(rst_n),
+        .l2_enable(l2_enable && !media_quiesce),
+        .l2_active_bank(l2_active_bank),
+        .l2_scroll_x(l2_scroll_x), .l2_scroll_y(l2_scroll_y),
+        .ula_px_ce(core_ula_px_ce), .ula_line_start(core_ula_x == 10'd0),
+        .ula_in_picture(ula_in_picture), .ula_draw_x(ula_draw_x),
+        .ula_next_pic_line(ula_next_pic_line), .ula_next_row(ula_next_row),
+        .l2_rd_req(l2_rd_req), .l2_rd_accept(l2_rd_accept),
+        .l2_rd_addr(l2_rd_addr), .l2_rd_valid(l2_rd_valid),
+        .l2_rd_data16(ld_mem_rdata16), .l2_idle(l2_idle),
+        .l2_active_px(l2_active_px), .l2_pixel(l2_pixel)
     );
 
     esp_uart uart (

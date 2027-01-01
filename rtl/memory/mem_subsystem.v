@@ -32,6 +32,7 @@ module mem_subsystem #(
     input  wire [7:0]  ld_mem_wdata,
     output wire        ld_mem_rvalid,
     output wire [7:0]  ld_mem_rdata,
+    output wire [15:0] ld_mem_rdata16,
 
     input  wire        screen_rd_req,
     input  wire        screen_rd_bank7,
@@ -57,6 +58,7 @@ module mem_subsystem #(
     wire        issue_busy;
     wire        issue_rvalid;
     wire [7:0]  issue_rdata;
+    wire [15:0] issue_rdata16;
     wire        write_commit;
     wire [21:0] write_addr;
     wire [7:0]  write_data;
@@ -80,6 +82,7 @@ module mem_subsystem #(
         .ld_mem_wdata(ld_mem_wdata),
         .ld_mem_rvalid(ld_mem_rvalid),
         .ld_mem_rdata(ld_mem_rdata),
+        .ld_mem_rdata16(ld_mem_rdata16),
         .issue_req(issue_req),
         .issue_accept(issue_accept),
         .issue_addr(issue_addr),
@@ -87,7 +90,8 @@ module mem_subsystem #(
         .issue_wdata(issue_wdata),
         .issue_busy(issue_busy),
         .issue_rvalid(issue_rvalid),
-        .issue_rdata(issue_rdata)
+        .issue_rdata(issue_rdata),
+        .issue_rdata16(issue_rdata16)
     );
 
     sdram_x16 #(
@@ -114,6 +118,7 @@ module mem_subsystem #(
         .wdata(issue_wdata),
         .rvalid(issue_rvalid),
         .rdata(issue_rdata),
+        .rdata16(issue_rdata16),
         .user_busy(issue_busy),
         .write_commit(write_commit),
         .write_addr(write_addr),
