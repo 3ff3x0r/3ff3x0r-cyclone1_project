@@ -21,7 +21,7 @@ module cpu_clock_bridge (
     output reg        rd_n,
     output reg        wr_n,
     output reg        rfsh_n,
-    output reg        read_on_neg,
+    output reg        early_read,
     output reg        strobed_memory,
     output reg        strobed_read,
     output reg        strobed_write,
@@ -55,8 +55,12 @@ module cpu_clock_bridge (
     wire cpu_read = cpu_memory && !cpu_rd_n;
     wire cpu_write = cpu_memory && !cpu_wr_n;
     wire cpu_io = !cpu_iorq_n && cpu_m1_n && (!cpu_rd_n || !cpu_wr_n);
+    // Publish the early read decode with the address so that MMU traps
+    // need no raw strobe qualification on the request clock.
+    wire cpu_early_read = cpu_read_on_neg && cpu_rfsh_n && cpu_wr_n &&
+                          !cpu_read && !cpu_io;
     wire [36:0] cpu_bus = {cpu_im_mode, cpu_addr, cpu_data_out, cpu_m1_n, cpu_mreq_n,
-                           cpu_iorq_n, cpu_rd_n, cpu_wr_n, cpu_rfsh_n, cpu_read_on_neg,
+                           cpu_iorq_n, cpu_rd_n, cpu_wr_n, cpu_rfsh_n, cpu_early_read,
                            cpu_memory, cpu_read, cpu_write, cpu_io};
     always @(posedge clk_sys or negedge rst_n) begin
         if (!rst_n) begin
@@ -69,7 +73,7 @@ module cpu_clock_bridge (
             request_data <= 8'hff;
             was_running <= 1'b0;
             reset_owed <= 1'b0;
-            {im_mode, addr, data_out, m1_n, mreq_n, iorq_n, rd_n, wr_n, rfsh_n, read_on_neg,
+            {im_mode, addr, data_out, m1_n, mreq_n, iorq_n, rd_n, wr_n, rfsh_n, early_read,
              strobed_memory, strobed_read, strobed_write, strobed_io} <= BUS_RESET;
             nr_tog_prev      <= 1'b0;
             nextreg_z80n_we  <= 1'b0;
@@ -103,11 +107,11 @@ module cpu_clock_bridge (
             if (published_id != accepted_id)
                 accepted_id <= published_id;
             if (!run || reset_requested) begin
-                {im_mode, addr, data_out, m1_n, mreq_n, iorq_n, rd_n, wr_n, rfsh_n, read_on_neg,
+                {im_mode, addr, data_out, m1_n, mreq_n, iorq_n, rd_n, wr_n, rfsh_n, early_read,
                  strobed_memory, strobed_read, strobed_write, strobed_io} <= BUS_RESET;
                 nr_tog_prev <= 1'b0;
             end else if (published_id != accepted_id) begin
-                {im_mode, addr, data_out, m1_n, mreq_n, iorq_n, rd_n, wr_n, rfsh_n, read_on_neg,
+                {im_mode, addr, data_out, m1_n, mreq_n, iorq_n, rd_n, wr_n, rfsh_n, early_read,
                  strobed_memory, strobed_read, strobed_write, strobed_io} <= cpu_bus;
                 if (cpu_nr_tog != nr_tog_prev) begin
                     nr_tog_prev      <= cpu_nr_tog;

@@ -181,9 +181,9 @@ module core_subsystem #(
     wire m1_n, mreq_n, iorq_n, rd_n, wr_n, rfsh_n;
     wire cpu_ce_p, cpu_ce_n, mem_ce_n, ula_int_n;
     wire phase_ready, phase_pending;
-    wire read_on_neg;
+    wire early_read;
     wire strobed_memory, strobed_read, mem_write, io_cycle;
-    wire unused_raw_strobes = &{mreq_n, rd_n};
+    wire unused_raw_strobes = &{mreq_n, rd_n, rfsh_n};
     reg confirmed_read;
     wire guest_read_before_strobes = guest_on && confirmed_read;
     wire memory_cycle = strobed_memory || guest_read_before_strobes;
@@ -268,7 +268,7 @@ module core_subsystem #(
             confirmed_read <= 1'b0;
         else if (!guest_on || strobed_read)
             confirmed_read <= 1'b0;
-        else if (mem_ce_n && read_on_neg && rfsh_n && wr_n && !access_cycle)
+        else if (mem_ce_n && early_read && !confirmed_read)
             confirmed_read <= 1'b1;
     end
 
@@ -494,8 +494,10 @@ module core_subsystem #(
             dma_mem_owner   <= 1'b0;
             dma_rd_pending  <= 1'b0;
         end else begin
-            if (!cpu_mem_req_r)
-                cpu_mem_addr_r <= dma_bus_grant_r ? dma_phys_addr : cpu_phys_addr;
+            if (!cpu_mem_req_r) begin
+                cpu_mem_addr_r  <= dma_bus_grant_r ? dma_phys_addr : cpu_phys_addr;
+                cpu_mem_wdata_r <= dma_bus_grant_r ? dma_mem_wdata : cpu_DO;
+            end
 
             if (dma_mem_owner && mem_take && !cpu_mem_we_r)
                 dma_rd_pending <= 1'b1;
@@ -510,13 +512,11 @@ module core_subsystem #(
                 end else if (!cpu_mem_req_r) begin
                     cpu_mem_req_r   <= 1'b1;
                     cpu_mem_we_r    <= dma_mem_we;
-                    cpu_mem_wdata_r <= dma_mem_wdata;
                     dma_mem_owner   <= 1'b1;
                 end
             end else if (read_issue_valid) begin
                 cpu_mem_req_r   <= 1'b1;
                 cpu_mem_we_r    <= 1'b0;
-                cpu_mem_wdata_r <= 8'd0;
                 dma_mem_owner   <= 1'b0;
             end else if (!guest_access || access_taken || read_pending || mem_take) begin
                 cpu_mem_req_r   <= 1'b0;
@@ -525,7 +525,6 @@ module core_subsystem #(
             end else if (!cpu_mem_req_r) begin
                 cpu_mem_req_r   <= 1'b1;
                 cpu_mem_we_r    <= mem_write && !snap_read_ok && !nmi_read_ok;
-                cpu_mem_wdata_r <= cpu_DO;
                 dma_mem_owner   <= 1'b0;
             end
         end
@@ -648,9 +647,8 @@ module core_subsystem #(
     // Identical to mem_ce_n when !access_cycle (late_write is 0 when !mem_write,
     // and boot_wait is 0 when guest_on), without a combinational dependency on
     // late_write/guest_access/mapped.
-    assign start_confirmed_read = guest_on && !strobed_read &&
-                                  phase_ready && neg_phase && !hold_idle &&
-                                  read_on_neg && rfsh_n && wr_n && !access_cycle;
+    assign start_confirmed_read = guest_on && early_read && !confirmed_read &&
+                                  phase_ready && neg_phase && !hold_idle;
     assign cpu_ce_p = cpu_clock_run && pos_phase && !mem_delay && !boot_wait && !late_read;
     assign cpu_ce_n = neg_ready && !hold_idle && !boot_wait;
     assign io_done = guest_on && io_cycle && neg_ready && io_age == 2'd2;
@@ -748,7 +746,7 @@ module core_subsystem #(
         .nmi_n(!(nmi_armed || divmmc_nmi_armed)), .im_mode(cpu_im_mode),
         .m1_n(m1_n), .mreq_n(mreq_n),
         .iorq_n(iorq_n), .rd_n(rd_n), .wr_n(wr_n), .rfsh_n(rfsh_n), .addr(addr),
-        .data_in(cpu_DI), .data_out(cpu_DO), .read_on_neg(read_on_neg),
+        .data_in(cpu_DI), .data_out(cpu_DO), .early_read(early_read),
         .strobed_memory(strobed_memory), .strobed_read(strobed_read),
         .strobed_write(mem_write), .strobed_io(io_cycle),
         .nextreg_z80n_we(nextreg_z80n_we),
