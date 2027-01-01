@@ -2,10 +2,10 @@
 
 As of 2026-12-31
 
-## Quick status — PHASE 5.7 `v0.10.0` TIMING-CLOSED ON EP1C12 (`c2d95c1`, `main`)
+## Quick status — PHASE 5.7 `v0.10.0` HARDWARE-CONFIRMED ON TRHMSX (`c2d95c1`, `main`)
 
 1. **Timing-closed Phase 5.7 `v0.10.0` EP1C12 `.pof` & `.pld` (`c2d95c1`, Quartus II 11.0 SP1):**
-   - **Files:** `../xp-quartus-reports/c2d95c1/ep1c12-menu-c2d95c1.pof` (524,489 bytes) & `SPEC100.PLD` (524,288 bytes, OCM `PLDFLASH.COM`-compatible via `scripts/pof2pld.py`) — staged on XP `SharedDocs` and ready to flash via USB-Blaster.
+   - **Files:** `../xp-quartus-reports/c2d95c1/ep1c12-menu-c2d95c1.pof` (524,489 bytes, EPCS4 checksum `0x0629BF5E`) & `SPEC100.PLD` (524,288 bytes, OCM `PLDFLASH.COM`-compatible via `scripts/pof2pld.py`) — flashed & verified on EPCS4 via USB-Blaster, hardware-confirmed on TRHMSX via `DMADEMO.SNA` & `DEMO2.SNA`!
    - **SHA-256:** `.pof` `e36ac45c0d29f754a6c9e78c25380fc5781a7e5533df856dc90e5d6d5e4e76ca` | `.pld` `6c3bc2cd239b752e64a94ec90c60048dce5a4ae2ac7d54a9c1d06590698b7c78`
    - **Resources:** **9,495 / 12,060 LEs (79%, `2,565` free LEs)**, **40 / 52 M4Ks (77%, `0` extra M4Ks vs `v0.9.0`, `12` free M4Ks)**, **1 / 1 ASMI Block**, 161,280 / 239,616 RAM bits (67%), 1 / 2 PLLs (50%).
    - **TimeQuest:** 0 unconstrained clocks, fabric setup **`+0.278 ns` WNS / `0.000 ns` TNS** (`clk[1]` **`+1.385 ns`**, `extclk[0]` **`+4.357 ns`**), hold **`+0.822 ns`**, recovery **`+2.815 ns`**, removal **`+6.541 ns`**, minimum pulse width **`+4.002 ns`**.
