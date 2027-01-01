@@ -317,6 +317,7 @@ int main(int argc, char **argv) {
     if (committed && (reg_joy2_b & 0x10)) {
         static uint8_t snap_ay[16];
         static uint8_t snap_border, snap_7ffd, snap_1ffd, snap_aysel;
+        static uint8_t nextreg, layer2_bank, layer2_access;
         static int snap_ov;
         uint8_t stub_mem_in(void *u, uint16_t a) {
             (void)u;
@@ -333,6 +334,9 @@ int main(int argc, char **argv) {
         void stub_io_out(z80 *c, uint8_t p, uint8_t d) {
             uint16_t full = ((uint16_t)c->b << 8) | p;
             if (p == 0xfe) snap_border = d & 7;
+            else if (full == 0x243b) nextreg = d;
+            else if (full == 0x253b && nextreg == 0x12) layer2_bank = d;
+            else if (full == 0x123b) layer2_access = d;
             else if (full == 0x7ffd) snap_7ffd = d;
             else if (full == 0x1ffd) snap_1ffd = d;
             else if (full == 0xfffd) snap_aysel = d & 0x0f;
@@ -356,13 +360,14 @@ int main(int argc, char **argv) {
         printf("SNAP pc=%04x sp=%04x af=%02x%02x bc=%02x%02x de=%02x%02x hl=%02x%02x "
                "af2=%02x%02x bc2=%02x%02x de2=%02x%02x hl2=%02x%02x "
                "ix=%04x iy=%04x i=%02x r=%02x im=%u iff1=%u "
-               "border=%u p7ffd=%02x aysel=%u ay0=%02x ay7=%02x ay15=%02x\n",
+               "border=%u p7ffd=%02x aysel=%u ay0=%02x ay7=%02x ay15=%02x l2bank=%02x l2access=%02x\n",
                scpu.pc, scpu.sp,
                scpu.a, (unsigned)((scpu.sf<<7)|(scpu.zf<<6)|(scpu.yf<<5)|(scpu.hf<<4)|(scpu.xf<<3)|(scpu.pf<<2)|(scpu.nf<<1)|scpu.cf),
                scpu.b, scpu.c, scpu.d, scpu.e, scpu.h, scpu.l,
                scpu.a_, scpu.f_, scpu.b_, scpu.c_, scpu.d_, scpu.e_, scpu.h_, scpu.l_,
                scpu.ix, scpu.iy, scpu.i, scpu.r, scpu.interrupt_mode, scpu.iff1,
-               snap_border, snap_7ffd, snap_aysel, snap_ay[0], snap_ay[7], snap_ay[15]);
+               snap_border, snap_7ffd, snap_aysel, snap_ay[0], snap_ay[7], snap_ay[15],
+               layer2_bank, layer2_access);
     }
     return 0;
 }

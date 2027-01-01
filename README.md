@@ -2,7 +2,9 @@
 
 A standalone, timing-closed **ZX Spectrum / TK90X / Pentagon 128** FPGA implementation for the **TRHMSX v1.51** (`EP1C12Q240C8N`, `EPCS4`, 16-bit SDR SDRAM). It boots directly from a FAT16 or FAT32 microSD card into a full-speed Z80 startup menu (`MENU.BIN`) supporting 9 classic machine profiles, **Next-Lite extensions** (**NextREG `0x50–0x57` 8 KiB MMU** with **1 MiB Next RAM** (`128 × 8 KiB` pages), **Z80-DMA** (`6Bh`/`0Bh`, zxnDMA WR0–WR6 block copy/fill/I/O), **20 Z80N hardware opcodes** incl. `NEXTREG r,n` (`ED 91`) & `NEXTREG r,A` (`ED 92`), **Layer 2** `256×192×8bpp` 1-M4K SDRAM scanline engine via `123Bh` + NextREG `0x12–0x17` with 96 KiB double-buffering & hardware X/Y scroll, **DivMMC + esxDOS** `E3h`/`E7h`/`EBh` with 128 KiB SDRAM RAM + 8 KiB EEPROM + **`Ctrl+F8` DivMMC NMI** into `NMI.SYS`, **NextREG** `243Bh`/`253Bh`, **ULAplus** 64-color 18-bit VGA palette `BF3Bh`/`FF3Bh`, **TurboSound** dual AY-3-8912 stereo, and **SpecDrum/Covox** 8-bit DAC `DFh`/`FBh`), **7.16 MHz 2× Turbo** (`F11` live toggle + faster SD menu boot), onboard **ESP8266 Wi-Fi UART** (Spectrum Next `133Bh–153Bh` + `/APPS/WIFICFG.BIN`), instant `.SNA`/`.Z80` snapshots, `F8` NMI save/load states (SDRAM slots + SD `.SNA` via `CMD24`), in-system fast EPCS4 core flashing (`.POF`/`.PLD`/`.RPD`), real-time `.TAP` cassette loading with audible tape monitor + live `PgUp`/`PgDn` volume, read-only Pentagon 128 Beta Disk (`.TRD` / TR-DOS), and full 6-input custom joystick remapping—all fitting in **79% of the EP1C12's logic elements (`2,565` LEs free)** and **40 / 52 M4Ks (`12` M4Ks free)** with zero TimeQuest timing violations across every clock domain (`+0.278 ns` `clk[0]` WNS, `+1.385 ns` `clk[1]` WNS).
 
-> **Latest Pre-Release:** [Phase 5.7 `v0.10.0` · `spectrum-v0.10.0-c2d95c1`](https://github.com/3ff3x0r/3ff3x0r-cyclone1_project/releases/tag/spectrum-v0.10.0-c2d95c1) — downloadable `.pof`, OCM-compatible `.pld`, `MENU.BIN`, `FLASH.BIN`, `SAVEMGR.BIN`, `WIFICFG.BIN`, `DMADEMO.SNA`, `LAYER2.SNA`, SHA-256 checksums, and third-party notices.
+> **SD app** · [NEXLOAD 1.0, BANKTEST v3 and Layer 2 demos](https://github.com/3ff3x0r/3ff3x0r-cyclone1_project/releases/tag/nexload-v1.0.0) · [Install and use](firmware/apps/nexload/README.md)
+>
+> **FPGA and menu:** [Phase 5.7 `v0.10.0` · `spectrum-v0.10.0-c2d95c1`](https://github.com/3ff3x0r/3ff3x0r-cyclone1_project/releases/tag/spectrum-v0.10.0-c2d95c1) — downloadable `.pof`, OCM-compatible `.pld`, `MENU.BIN`, `FLASH.BIN`, `SAVEMGR.BIN`, `WIFICFG.BIN`, `DMADEMO.SNA`, `LAYER2.SNA`, SHA-256 checksums, and third-party notices.
 >
 > **Project Plan:** [docs/ROADMAP.md](docs/ROADMAP.md) — phased roadmap, LE/M4K optimization budget, and guide for contributors/forks.
 
@@ -41,8 +43,9 @@ A standalone, timing-closed **ZX Spectrum / TK90X / Pentagon 128** FPGA implemen
 
 All **Phase 1–4** and **Phase 5.1–5.7 (`ULAplus`, `TurboSound`, `SpecDrum/Covox`, `20 Z80N opcodes` incl. `NEXTREG`, `NextREG 0x50–0x57` 1 MiB MMU, `Z80-DMA`, `DivMMC + esxDOS + Ctrl+F8 NMI`, `7.16 MHz 2× Turbo`, and `Layer 2 256×192×8bpp`)** milestones are complete and timing-closed on EP1C12 (`9,495 / 12,060` LEs, **`2,565` free LEs**, **`12` free M4Ks**, **`+0.278 ns` `clk[0]` WNS / `+1.385 ns` `clk[1]` WNS**).
 
-1. **Next — Climbing the Next-Lite Ladder:** Software **`.NEX` loader** (`0` LEs) → **27→2 M4K `screen_mirror` scanline refactor** (reclaiming 25 M4Ks → 37 free M4Ks!) → **Hardware Sprites** → **Tilemaps**. See [`docs/ROADMAP.md`](docs/ROADMAP.md).
-2. **Toolchain note:** Cyclone I (`EP1C12`) synthesis/P&R/TimeQuest uses Quartus II 11.0 SP1 Web Edition; all RTL linting, Yosys checks, mixed-language simulations, and Z80 firmware builds run natively on modern Linux.
+1. **NEXLOAD 1.0** runs as an SD app. The TRHMSX passed all 19 BANKTEST v3 rows and ran SimpleLayer2 and the JNEXT border demo. See the [loader guide](firmware/apps/nexload/README.md) for supported files and final build verification.
+2. **Next hardware work** — reduce `screen_mirror` from 27 to 2 M4Ks. The target is 37 free M4Ks for sprites and tilemaps. See [the roadmap](docs/ROADMAP.md).
+3. **Toolchain note:** Cyclone I (`EP1C12`) synthesis/P&R/TimeQuest uses Quartus II 11.0 SP1 Web Edition; all RTL linting, Yosys checks, mixed-language simulations, and Z80 firmware builds run natively on modern Linux.
 
 ---
 
@@ -63,7 +66,7 @@ Machine hardware configuration and ROM selection are cleanly decoupled inside `M
 | **Pentagon 128** | 128 KiB | Pentagon (224×320, uncontended) | `7FFDh` + Beta TR-DOS ROM (slot 2) | `PENTAGON.ROM` (`128.ROM`) 32 KiB + `TRDOS.ROM` 16 KiB | On |
 
 ### Stage-2 Startup Menu (`MENU.BIN`, `v0.10.0`) & Modular `/APPS/*.BIN` Highlights
-- **Home options:** `Start machine`, `Browse SD card` (FAT16/32 folders up to 8 deep, A–Z sort, `ALL`/`SNAP`/`TAP`/`ROM`/`TRD` filter, pagination), `Machine and ROM`, `TR-DOS`, `Save / Load states` (`/APPS/SAVEMGR.BIN`), `Settings and tools` (Input mapping incl. `P1 Custom+P2 IF2` + `Remap Joy 1` with 4 presets, Joy 1/2 Button B, AY PSG, CPU speed, Volume preset, **`DivMMC: Off / On (esxDOS)`**, Eject media, Input monitor, VGA test, Speaker check, Retry SD, `/APPS` launcher incl. `/APPS/FLASH.BIN` and `/APPS/WIFICFG.BIN`, Core recovery guide, and **`About & credits`** displaying Core `v0.10.0 (<7-char git hash>)` & Menu version), and `Resume game` when frozen.
+- **Home options:** `Start machine`, `Browse SD card` (FAT16/32 folders up to 8 deep, A–Z sort, `ALL`/`SNAP`/`TAP`/`ROM`/`TRD` filter, pagination), `Machine and ROM`, `TR-DOS`, `Save / Load states` (`/APPS/SAVEMGR.BIN`), `Settings and tools` (Input mapping incl. `P1 Custom+P2 IF2` + `Remap Joy 1` with 4 presets, Joy 1/2 Button B, AY PSG, CPU speed, Volume preset, **`DivMMC: Off / On (esxDOS)`**, Eject media, Input monitor, VGA test, Speaker check, Retry SD, `/APPS` launcher incl. `/APPS/NEXLOAD.BIN`, `/APPS/FLASH.BIN` and `/APPS/WIFICFG.BIN`, Core recovery guide, and **`About & credits`** displaying Core `v0.10.0 (<7-char git hash>)` & Menu version), and `Resume game` when frozen.
 - **In-guest hotkeys:** `F8` NMI freeze to menu (press `F8` again on Home for instant direct resume), **`Ctrl+F8` DivMMC NMI** (opens esxDOS `NMI.SYS` browser when DivMMC is On), `F9` TAP play/pause (auto-pauses Turbo during tape playback), `F10` TAP rewind, `F11` live Normal (3.5 MHz) ↔ **Turbo (7.16 MHz)** toggle, `PgUp`/`PgDn` 6-level master volume, `F12` soft guest reset, `Ctrl+F12` return to startup menu (persisting setup in SDRAM `0x050000`).
 
 ---
@@ -76,7 +79,7 @@ Full frozen hardware contracts are documented in [`docs/contracts/interfaces.md`
 - Board oscillator: **21.47727 MHz** crystal (`PIN_28`).
 - Single Cyclone I `altpll` generates:
   - `clk[0]` = **85.909 MHz** (`clk_sys`): unified fabric, SDRAM controller, arbiter, ULA, audio, SD SPI, media, and VGA scanout clock.
-  - `clk[1]` = **42.955 MHz** (`clk_cpu`): drives `T80pa` (enabled via `ce_cpu` at nominal 3.5 / 3.547 MHz or 5.37 MHz Turbo).
+  - `clk[1]` = **42.955 MHz** (`clk_cpu`): drives `T80pa` (enabled via `ce_cpu` at nominal 3.5 / 3.547 MHz or 7.16 MHz Turbo).
   - `extclk[0]` = **85.909 MHz** (phase-shifted): forwarded SDRAM clock pad (`sdram_clk`, `PIN_38`).
 - `video_clock_enables.v` derives model-specific registered `ce_ula`, `ce_cpu`, and `ce_psg` pulses via phase accumulators while preserving exact CPU/ULA phase ordering.
 
@@ -92,12 +95,13 @@ Full frozen hardware contracts are documented in [`docs/contracts/interfaces.md`
 | `0x020000–0x02FFFF` | 64 KiB | Active guest ROM slots 0–3 (promoted atomically during commit) |
 | `0x030000–0x03FFFF` | 64 KiB | Boot-menu ROM staging buffer (copied to `0x020000` on commit) |
 | `0x040000–0x04FFFF` | 64 KiB | Reserved loader workspace |
-| `0x050000–0x05FFFF` | 64 KiB | Persistent `MenuState` across `F12` recovery (magic `"TRHM"` + CRC-16) |
+| `0x050000–0x05FFFF` | 64 KiB | Menu state, NEX browser bookmark, NMI screen backup and temporary bank 5 ([map](docs/contracts/interfaces.md#external-sdram-byte-map)) |
 | `0x060000–0x0FFFFF` | 640 KiB | Mounted read-only `.TRD` Beta Disk image (exact 655,360 bytes) |
 | `0x080000–0x0FFFFF` | 512 KiB | Mounted `.TAP` image (1–524,288 bytes; mutually exclusive with `.TRD`) |
 | `0x100000–0x27FFFF` | 1.5 MiB | SDRAM quick-save state slots (`SAVEMGR.BIN`) & staging |
 | `0x280000–0x2BFFFF` | 256 KiB | DivMMC (`0x280000` 8 KiB `ESXMMC.ROM` + `0x2A0000` 128 KiB RAM) |
 | `0x2C0000–0x2D7FFF` | 96 KiB | Layer 2 double-buffered VRAM (`256×192×8bpp`, MMU pages `16–27`) |
+| `0x2D8000–0x2DFFFF` | 32 KiB | Gap between Layer 2 and extended MMU pages |
 | `0x2E0000–0x3A7FFF` | 800 KiB | Extended Next 8 KiB MMU RAM (pages `28–127`, total **1 MiB** with `0..27`) |
 | `0x3A8000–0x3FFFFF` | 352 KiB | Free inside 4 MiB verified window |
 
@@ -112,7 +116,7 @@ Full frozen hardware contracts are documented in [`docs/contracts/interfaces.md`
 - **Shared raw SD SPI (`raw_spi_master.v`, `boot_spi_bridge.v`):** Lean Mode-0 8-bit SPI byte shifter (`F2h`/`F3h`) supporting 400 kHz SD init, 21.48 MHz fast reads (`CMD17`), and sector writes (`CMD24`) in software.
 - **EPCS4 ASMI bridge (`epcs_asmi_bridge.v`):** Cyclone I `cyclone_asmiblock` behind ports `F1h` (control) and `F8h` (5.37 MHz hardware 8-bit Mode-0 SPI shifter), strictly gated to `boot_overlay == 1`.
 - **Stage-1 ROM (`firmware/menu/boot.c` → `boot.hex`, 4 KiB, 8 M4Ks):** Embedded in the FPGA bitstream. Mounts a bare volume or primary MBR FAT16/32 partition (types `04h`/`06h`/`0Bh`/`0Ch`/`0Eh`, 512 B sectors), backs up Bank 5 screen on `F8` NMI freeze, locates `/MENU.BIN`, follows fragmented cluster chains, verifies trailing little-endian CRC-16/CCITT-FALSE, and jumps to `0x6000`. Displays diagnostic lamp codes `A1–A5` on failure (see [`firmware/menu/BOOT.md`](firmware/menu/BOOT.md)).
-- **Stage-2 Menu (`firmware/menu/MENU.BIN`, 31,695 / 36,864 B) & Modular Apps (`/APPS/*.BIN`):** Compiled with SDCC 4.6.0 (`code 0x6000`, `RAM 0xE200`). Includes `/APPS/FLASH.BIN` (EPCS4 `.POF`/`.PLD`/`.RPD` flasher with Z80-asm accelerated staging), `/APPS/SAVEMGR.BIN` (8 SDRAM slots + SD `.SNA`), and `/APPS/WIFICFG.BIN` (ESP-01 AT/Zimodem setup & mini terminal). See [`firmware/menu/MENU.md`](firmware/menu/MENU.md).
+- **Stage-2 Menu (`firmware/menu/MENU.BIN`, 32,262 / 36,864 B) & Modular Apps (`/APPS/*.BIN`):** Compiled with SDCC 4.6.0 (`code 0x6000`, `RAM 0xE200`). Includes `/APPS/FLASH.BIN` (EPCS4 `.POF`/`.PLD`/`.RPD` flasher with Z80-asm accelerated staging), `/APPS/SAVEMGR.BIN` (8 SDRAM slots + SD `.SNA`), and `/APPS/WIFICFG.BIN` (ESP-01 AT/Zimodem setup & mini terminal). See [`firmware/menu/MENU.md`](firmware/menu/MENU.md).
 
 ### 5. Video (`Layer 2` + `ULAplus`), Audio, Inputs, Wi-Fi UART & Media (`rtl/video/`, `rtl/audio/`, `rtl/io/`, `rtl/media/`)
 - **Layer 2 (`layer2_engine.v`):** ZX Spectrum Next **`256×192×8bpp`** (RGB332) bitmap graphics backed by 96 KiB SDRAM (`0x2C0000–0x2D7FFF`, double-buffered via NextREG `0x12`/`0x13`), port `123Bh` write/read/48K paging & visibility, NextREG `0x14` transparency (default `0xE3`), `0x15` ULA/L2 priority, and `0x16`/`0x17` smooth hardware X/Y scroll—using **only 1 M4K** (`256×16` ping-pong line buffer with 16-bit SDRAM word prefetch at ~31% bandwidth).
@@ -131,7 +135,7 @@ Full frozen hardware contracts are documented in [`docs/contracts/interfaces.md`
 Fitted in **Quartus II 11.0 SP1 Web Edition** for **EP1C12Q240C8**:
 
 - **Total Logic Elements:** `9,495 / 12,060` (**79%**, `2,565` LEs free — includes 1 MiB 8 KiB MMU, 20 Z80N opcodes incl. `NEXTREG`, Z80-DMA, Layer 2, DivMMC, TurboSound, DAC, ULAplus, ESP8266 UART, and all 9 classic machines!)
-- **Total M4K Blocks:** `40 / 52` (**77%**, `12` M4Ks / `78,336` bits free — `0` extra M4Ks for MMU + Z80-DMA!)
+- **Total M4K Blocks:** `40 / 52` (**77%**, `12` M4Ks free — `0` extra M4Ks for MMU + Z80-DMA!)
 - **ASMI Blocks:** `1 / 1` (**100%**, `cyclone_asmiblock` gated strictly to `boot_overlay == 1`)
 - **PLLs:** `1 / 2` (**50%**)
 - **TimeQuest Static Timing (`0` unconstrained clocks):**
@@ -149,6 +153,7 @@ Full fit history across all revisions is archived in [`results/ep1c12-timing.md`
 ```text
 boards/trhmsx_v151/     Quartus II 11.0 SP1 project (.qpf/.qsf/.sdc), pins.csv, top wrapper, XP packager
 docs/                   ROADMAP.md, TRHMSX-Spectrum-Port.md, contracts/interfaces.md, THIRD_PARTY_NOTICES.txt
+firmware/apps/          NEXLOAD, FLASH, SAVEMGR and WIFICFG on SD
 firmware/menu/          Stage-1 FAT boot ROM (boot.c/boot.hex) & stage-2 startup menu (menu.c/stage.c/ui.c/tools.c/MENU.BIN)
 results/                ep1c12-timing.md (full Quartus fit history, hashes, physical board log)
 rtl/audio/              AY-3-8912 PSG & stereo audio mixer + testbenches
@@ -167,9 +172,10 @@ vendor/                 (gitignored) Local pinned upstream checkouts per docs/VE
 ## Quick Start: Flash & Prepare SD Card
 
 1. **Back up OCM first:** Keep your known-good OCM `.pof` / `.pld` (including EPBIOS) safe.
-2. **Flash EPCS4:** Download `ep1c12-menu-d514b1c.pof` (or `ep1c12-menu-d514b1c.pld` for MSX `PLDFLASH.COM` / `/APPS/FLASH.BIN`) from the [v0.9.0 pre-release](https://github.com/3ff3x0r/3ff3x0r-cyclone1_project/releases/tag/spectrum-v0.9.0-d514b1c) and program EPCS4 via the TRHMSX **J8 Active Serial** header or in-system flasher.
+2. **Install the v0.10.0 core if needed.** Use `ep1c12-menu-c2d95c1.pof` via J8 Active Serial or `SPEC100.PLD` with the in-system flasher from the [v0.10.0 release](https://github.com/3ff3x0r/3ff3x0r-cyclone1_project/releases/tag/spectrum-v0.10.0-c2d95c1). Existing v0.10.0 boards can go directly to the SD update.
 3. **Prepare a FAT16 or FAT32 SD card:**
    - Copy `MENU.BIN` to the root directory (`/MENU.BIN`).
+   - For [NEX files](firmware/apps/nexload/README.md), copy `NEXLOAD.BIN` to `/APPS/`, place the demos in `/SPECTRUM/` and open **Settings and tools → SD apps → NEXLOAD.BIN**.
    - Copy `FLASH.BIN`, `SAVEMGR.BIN`, and `WIFICFG.BIN` into `/APPS/`.
    - Place your Spectrum ROM files in `/ROMS/` (see [`firmware/menu/MENU.md`](firmware/menu/MENU.md)).
    - Place `.SNA`, `.Z80`, `.TAP` (≤ 512 KiB), and `.TRD` (exact 655,360 B) files in any folder (clean 8.3 uppercase names recommended).
@@ -192,6 +198,7 @@ vendor/                 (gitignored) Local pinned upstream checkouts per docs/VE
 ### Rebuilding Z80 Firmware (Linux, SDCC 4.6.0)
 ```bash
 python3 firmware/menu/build_boot.py   # Rebuilds embedded 4 KiB firmware/menu/boot.hex (requires Quartus rebuild)
+python3 firmware/apps/nexload/build_nexload.py
 python3 firmware/menu/build_menu.py   # Rebuilds SD-hosted firmware/menu/MENU.BIN (drop-in on SD card)
 ```
 
@@ -204,8 +211,10 @@ bash rtl/top/tb/run_checks.sh         # Mixed-language spectrum_top_tb + Verilat
 bash firmware/tb/run_checks.sh
 bash tests/beta/run.sh                # Full-top T80 Pentagon Beta Disk
 python3 tests/menu/boot/run.py        # 25 stage-1 FAT16/32 boot & error cases
-python3 tests/menu/app/run.py         # 5 end-to-end stage-1 -> stage-2 menu scenarios
+python3 tests/menu/app/run.py         # 12 end-to-end menu scenarios
 ```
+
+The [NEXLOAD guide](firmware/apps/nexload/README.md#rebuild-and-verify) covers the additional NEX tests and demo builds.
 
 Interested in forking or contributing? Read [`docs/ROADMAP.md`](docs/ROADMAP.md) for the phased architecture, LE/M4K optimization rules, and contributor checklist.
 

@@ -45,6 +45,10 @@ Target EP1C12Q240C8. Fits use Quartus II 11.0 SP1 Web Edition and the 85.909 MHz
 
 The archived baseline reports are `trhmsx_spectrum.fit.rpt` and `trhmsx_spectrum.sta.rpt`. The later fits have fitter reports, timing reports and build logs under `ep1c12-video-3df2ac8`, `ep1c12-ay-3fa71dc`, `ep1c12-fabric-5d0db9c`, `ep1c12-cpu-bus-6af431f`, `ep1c12-decode-6e538de` and `ep1c12-sdram-c8d6e25`. The last two have full setup path and unconstrained port reports.
 
+## NEXLOAD 1.0 bench record — 1 January 2027
+
+The SD loader uses the existing `c2d95c1` fit. The board owner confirmed BANKTEST v3 (19/19), SimpleLayer2 and JNEXT Hello after the extended-memory address correction. The 16 selected MMU pages include both ends of each mapped region. These checks sample memory and do not establish exhaustive SDRAM coverage. Final Phase D screen loading and UI have Linux coverage pending a board run.
+
 ## Timing-closed raw-SD build
 
 Quartus assembled `ep1c12-sdram-c8d6e25.pof` for the EPCS4. Its SHA-256 is `03df9013bf535afb8258e2cc7f675673921bdbdc569579392776565d2ef6f32c`. The assembler report, pinout and flow report are archived with the same prefix.

@@ -143,9 +143,16 @@ and ROM slots are zero-based and 16 KiB each.
 | `000000–01FFFF` | Guest RAM. Bank i starts at `i << 14`. C maps only the banks populated by the profile. |
 | `020000–02FFFF` | Active ROM. Slot i starts at `020000 + (i << 14)`. Guest read-only. Only boot promotion writes here. |
 | `030000–03FFFF` | Staging ROM. Same slot offsets as active ROM. Loader writes and validates here before promotion. |
-| `040000–07FFFF` | Loader workspace and media metadata. Reserve `060000–07FFFF` for the first 128 KiB of a mounted Beta disk. |
+| `040000–04FFFF` | Loader workspace, including the guest entry stub at `04A000` and NMI stub at `04A100`. |
+| `050000–05FFFF` | Menu state at `050000`, NEXLOAD bookmark at `051000`, NMI screen backup at `058000–059FFF`, temporary NEX bank 5 at `05A000–05DFFF`. |
+| `060000–07FFFF` | First 128 KiB of a mounted Beta disk. |
 | `080000–0FFFFF` | TAP cache, or remaining 512 KiB of a read-only TRD spanning `060000–0FFFFF`. The two mounts are mutually exclusive. |
-| `100000–3FFFFF` | Unallocated within the lower 4 MiB validation ceiling. Bench diagnostics may test this range under exclusive ownership. |
+| `100000–27FFFF` | Quick-save slots and save staging. |
+| `280000–2BFFFF` | DivMMC ROM and RAM. |
+| `2C0000–2D7FFF` | Layer 2, MMU pages 16–27. |
+| `2D8000–2DFFFF` | 32 KiB gap outside the Next MMU mapping. |
+| `2E0000–3A7FFF` | Extended RAM, MMU pages 28–127. |
+| `3A8000–3FFFFF` | 352 KiB available inside the 4 MiB ceiling. |
 | `400000` and above | Outside the ceiling. Reject before address narrowing. |
 
 The map is private to the fabric. The on-chip boot ROM occupies a reset
@@ -319,10 +326,9 @@ while waiting. While `boot_overlay=1`, decode these inclusive byte ranges.
 | `4000–5FFF` | First 8 KiB of physical RAM bank 5 at fabric `014000–015FFF`. `4000–5AFF` is the mirrored screen. |
 | `6000–FFFF` | Loader RAM at fabric `040000–049FFF`. |
 
-Unmapped memory reads return `FF`. If FAT16/32 and the menu exceed
-4 KiB, the boot ROM may act as stage 1, load a stage-2 menu binary from SD
-into loader RAM, and transfer execution there with the overlay still
-active. Loader I/O registers and any banked staging access through them
+Unmapped memory reads return `FF`. The 4 KiB boot ROM loads `MENU.BIN`
+from FAT16/32 into loader RAM and transfers execution to `6000` with the
+overlay still active. Loader I/O registers and any banked staging access through them
 are internal to E. The boot adapter passes only bounded fabric accesses
 to B. No guest bus cycle reaches these loader registers.
 

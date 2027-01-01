@@ -1,6 +1,6 @@
 # Project Roadmap — ZX Spectrum for TRHMSX (EP1C12)
 
-Last updated: 2026-12-31 · Current fitted build: `v0.10.0` (`c2d95c1` on `main` · [v0.10.0 Pre-Release](https://github.com/3ff3x0r/3ff3x0r-cyclone1_project/releases/tag/spectrum-v0.10.0-c2d95c1))
+Last updated: 2027-01-01 · Current fitted build: `v0.10.0` (`c2d95c1` on `main` · [v0.10.0 Pre-Release](https://github.com/3ff3x0r/3ff3x0r-cyclone1_project/releases/tag/spectrum-v0.10.0-c2d95c1))
 
 This document is the authoritative engineering roadmap for the TRHMSX Cyclone I ZX Spectrum port. It is structured so contributors or forks can pick up any phase independently while respecting the **EP1C12Q240C8** hardware limits and static timing closure at **85.909 MHz**.
 
@@ -24,6 +24,7 @@ This document is the authoritative engineering roadmap for the TRHMSX Cyclone I 
 | **Phase 5.5 · `v0.8.0` 7.16 MHz Turbo, 18 Z80N Opcodes & `Ctrl+F8` DivMMC NMI** | **Hardware Confirmed** | `656e1d4` (`spectrum-v0.8.0-656e1d4`) | 2-state `cpu_clock_bridge` (**7.16 MHz 2× Turbo**), 4 extra Z80N opcodes (`TEST n`, `ADD HL/DE/BC,nn` — 18 total), `Ctrl+F8` DivMMC NMI (`NMI.SYS`), and full fabric timing overhaul (2-stage `screen_mirror` M4K mux, registered SDRAM request bus). |
 | **Phase 5.6 · `v0.9.0` Layer 2 (`256×192×8bpp`, 1-M4K SDRAM Engine)** | **Hardware Confirmed** | `d514b1c` (`spectrum-v0.9.0-d514b1c`) | Only `+233` LEs / `+1` M4K: `256×16` ping-pong 16-bit SDRAM scanline prefetcher (~31% bandwidth), 96 KiB double-buffered SDRAM (`0x2C0000–0x2D7FFF`), port `123Bh` paging, NextREG `0x12–0x17` (banks, `0xE3` transparency, priority, smooth X/Y scroll). Confirmed on TRHMSX via `LAYER2.SNA`. |
 | **Phase 5.7 · `v0.10.0` 1 MiB 8 KiB MMU, `NEXTREG` Opcodes & Z80-DMA** | **Hardware Confirmed** | `c2d95c1` (`spectrum-v0.10.0-c2d95c1`) | `0` extra M4Ks: NextREG `0x50–0x57` 8 KiB MMU (`128 × 8 KiB` = 1 MiB RAM, precomputed SDRAM bases), `ED 91`/`ED 92` `NEXTREG` Z80N opcodes (20 total), and `6Bh`/`0Bh` `zxnDMA` engine. **`+0.278 ns` `clk[0]` WNS / `+1.385 ns` `clk[1]` WNS**. Confirmed on TRHMSX via `DMADEMO.SNA` & `DEMO2.SNA`. |
+| **Phase 5.8 · NEXLOAD 1.0** | SD app | Uses `c2d95c1` | BANKTEST v3 passed 19/19 on TRHMSX. SimpleLayer2 and JNEXT Hello ran on the board. The polished build adds screen loading, metadata, warm bookmarks and optional readback. |
 
 ### EP1C12Q240C8 Resource Budget (`c2d95c1` `v0.10.0` Fitter Baseline)
 
@@ -43,12 +44,14 @@ This document is the authoritative engineering roadmap for the TRHMSX Cyclone I 
 To maximize room on the EP1C12 for high-value Phase 5 **Next-Lite** features, follow three rules across all phases:
 
 1. **Push control, UI, and file parsing into on-SD Z80 apps (`/APPS/*.BIN`)**: Keep FPGA gates strictly for cycle-accurate timing, audio/video datapaths, and minimal hardware bridges. Everything else (snapshot parsing, EPCS4 flashing UI, save-state management, Wi-Fi setup) runs on the Z80 from SD card at **0 LEs**.
-2. **Unify duplicate hardware instead of stacking peripherals:** One raw 8-bit SPI byte shifter can serve SD boot, `CMD24` SD writes, and DivMMC—reclaiming `~500 LEs` from the current hardware SD-init FSM.
+2. **Share peripherals.** SD boot, block writes and DivMMC already share the raw SPI byte shifter introduced in Phase 3.
 3. **Don't push timing-critical I/O into fragile software:** Keep the ESP8266 UART + 512 B RX FIFO in hardware (software bit-bang drops bytes at 115,200 baud) and keep `T80_Reg` in LEs (M4Ks are scarcer than LEs on EP1C12).
 
 ---
 
 ## 3. Phased Development Plan
+
+Completed phases retain their original estimates and design proposals. The milestone table and measured fit above describe the shipped hardware.
 
 ### Phase 1 — Hardware Validation, Stabilization & Classic Tape Audio *(Complete)*
 **Goal:** Close out physical M2 board testing, fix bench kinks, restore classic tape-loading sound, and reclaim easy LEs before adding new subsystems.
@@ -100,7 +103,7 @@ To maximize room on the EP1C12 for high-value Phase 5 **Next-Lite** features, fo
 - **3.3 Software-first Save / Load Memory States (`/APPS/SAVEMGR.BIN`) (`~50–70 LEs`, saves ~250 LEs vs HW dumper):**
   - Add a compact **NMI-to-overlay hook** (Multiface 128 / DivMMC NMI pattern) plus readback mirrors for write-only latches (`7FFDh`, `1FFDh`, border color).
   - **Step 3.3a (SDRAM quick-save slots):** Freeze/restore full 128 KiB RAM + CPU/paging/AY/border state into reserved SDRAM slots (`0x100000+`, 16+ instant slots while powered on).
-  - **Step 3.3b (SD `.SNA` persistence):** Persist/load save slots via `CMD24` into pre-allocated `.SNA` files on SD (`SAVE01.SNA`–`SAVE08.SNA`), avoiding complex FAT cluster-allocation code on the Z80.
+  - **Step 3.3b (SD `.SNA` persistence):** Persist/load save slots via `CMD24` into pre-allocated `.SNA` files on SD (`SAVE01.SNA`–`SAVE04.SNA`), avoiding complex FAT cluster-allocation code on the Z80.
 - **Exit criteria:** Bit-banged `cyclone_asmiblock` verified on disposable EPCS4 sector test + full round-trip `.pof` flash & OCM switchback; SDRAM and SD save/load states verified across 48K and 128K games; Quartus timing closed.
 
 ---
@@ -134,9 +137,9 @@ To maximize room on the EP1C12 for high-value Phase 5 **Next-Lite** features, fo
 5. **`5.5 7.16 MHz 2× Turbo, 18 Z80N Opcodes & Ctrl+F8 DivMMC NMI` — *Complete & Hardware-Confirmed in `656e1d4` (`v0.8.0`)!*** (2-state `cpu_clock_bridge`, `TEST n`, `ADD HL/DE/BC,nn`, `Ctrl+F8` into esxDOS `NMI.SYS`, and full fabric timing pipeline overhaul).
 6. **`5.6 Layer 2 (256×192×8bpp)` — *Complete & Hardware-Confirmed in `d514b1c` (`v0.9.0`)!*** (Only **`+233` LEs** and **`+1` M4K** via 16-bit SDRAM scanline prefetch into a `256×16` ping-pong M4K; 96 KiB double-buffered SDRAM `0x2C0000–0x2D7FFF`, port `123Bh`, NextREG `0x12–0x17`, **`+0.478 ns` `clk[0]` WNS / `+1.632 ns` `clk[1]` WNS**).
 7. **`5.7 NextREG 0x50–0x57 8 KiB MMU (1 MiB), NEXTREG ED 91/92 Opcodes & Z80-DMA (6Bh/0Bh)` — *Complete & Timing-Closed in `c2d95c1` (`v0.10.0`)!*** (`0` extra M4Ks; `128 × 8 KiB` pages = 1 MiB RAM with precomputed SDRAM bases, 20 Z80N opcodes total, full `zxnDMA` WR0–WR6 block copy/fill/DAC/NextREG streaming; **`9,495 / 12,060` LEs (79%, `2,565` free)**, **`+0.278 ns` `clk[0]` WNS / `+1.385 ns` `clk[1]` WNS**).
-8. **Software `.NEX` Loader (`0` LEs, Next Up):**
-   - Load modern ZX Spectrum Next `.NEX` demos and homebrew directly from `MENU.BIN` or `/APPS/NEXLOAD.BIN` into the 1 MiB MMU RAM + Layer 2 + Z80-DMA core.
-9. **M4K Reserve ("Ace in the Hole" — Unlocks Sprites & Tilemaps):**
+8. **Phase 5.8 · [NEXLOAD 1.0](../firmware/apps/nexload/README.md)** (SD app, 0 added LEs or M4Ks).
+   - Launch `/APPS/NEXLOAD.BIN` from the SD apps menu to browse NEX V1.0–V1.2 files. Phase D adds loading screens, file details and verification. The next hardware milestone is the screen mirror refactor.
+9. **Next · Screen mirror and M4K budget for sprites and tilemaps**
    - Replace the 27-M4K `screen_mirror` with a **2-M4K SDRAM scanline prefetch buffer**, reclaiming **25 M4Ks** (jumping from 12 to **37 free M4Ks**)—unlocking **Hardware Sprites** and **Tilemaps** on EP1C12 while still keeping `~2,565` LEs of room!
 10. **Optional separate `.pof` builds (if single-bitstream LE/M4K/timing limits are reached):**
     - **Spectrum `+3` (`uPD765` FDC + `.DSK`)** or specialized builds can ship as alternate `.pof`/`.pld` files—made effortless to swap on the board thanks to Phase 3.5's fast `/APPS/FLASH.BIN`!

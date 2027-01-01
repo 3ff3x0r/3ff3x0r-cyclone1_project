@@ -32,9 +32,10 @@ short names, sorted directories-first A–Z).
 - **File browser:** `F` cycles filter (`ALL` / `SNAP` / `TAP` / `ROM` / `TRD`); `Left`/`Right` turn pages.
 - **In guest machine:**
   - `F8`: NMI freeze to startup menu (press `F8` again on Home for instant direct resume, or open `Save / Load states`)
+  - `Ctrl+F8`: DivMMC NMI when esxDOS is enabled.
   - `F9`: TAP play / pause (start `LOAD ""` in BASIC first; automatically drops Turbo to 3.5 MHz during playback)
   - `F10`: TAP rewind to start
-  - `F11`: Live toggle Normal (3.5 MHz) ↔ Turbo (5.37 MHz uncontended)
+  - `F11`: Live toggle Normal (3.5 MHz) ↔ Turbo (7.16 MHz)
   - `PgUp` / `PgDn`: Live 6-level master audio volume (`Mute / 12% / 25% / 50% / 75% / 100%`)
   - `F12`: Soft guest reset (preserves active ROMs and mounted media; clears one-shot snapshot boot)
   - `Ctrl+F12`: Return to this menu (restores your machine, ROM, media, and settings from SDRAM `0x050000`)
@@ -66,8 +67,9 @@ short names, sorted directories-first A–Z).
    `PgUp`/`PgDn`), Eject media, live keyboard/joystick Input monitor, VGA
    color-bar pattern, J11 Speaker check, Retry SD card, **SD apps (`/APPS`)**
    modular `.BIN` launcher (incl. `/APPS/FLASH.BIN` for `.POF`/`.PLD`/`.RPD`,
+   [`/APPS/NEXLOAD.BIN`](../apps/nexload/README.md) for NEX files,
    `/APPS/SAVEMGR.BIN`, and `/APPS/WIFICFG.BIN` for ESP8266 Wi-Fi/BBS), Core
-   recovery guide, and **`About & credits`** (Core `v0.5.0 (<7-char git hash>)`,
+   recovery guide, and **`About & credits`** (Core `v0.10.0 (c2d95c1)`,
    Menu version, and upstream attributions).
 7. **Resume game (shown when frozen via `F8`):** Restores Bank 5 screen from
    `0x058000` and resumes the frozen guest directly in < 30 ms with zero SD
@@ -82,6 +84,7 @@ python3 firmware/menu/build_menu.py
 python3 firmware/apps/flash/build_flash.py
 python3 firmware/apps/savemgr/build_savemgr.py
 python3 firmware/apps/wificfg/build_wificfg.py
+python3 firmware/apps/nexload/build_nexload.py
 ```
 
 Run the end-to-end stage-1 + stage-2 + app Z80 test suites:

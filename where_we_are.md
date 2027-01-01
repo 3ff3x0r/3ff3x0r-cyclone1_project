@@ -1,6 +1,13 @@
-# Where we are: Phase 5.7 — 1 MiB 8 KiB MMU, `NEXTREG` Opcodes & Z80-DMA (`v0.10.0`) timing-closed
+# Where we are — NEXLOAD 1.0 on the v0.10.0 core
 
-As of 2026-12-31
+As of 2027-01-01
+
+## Phase 5.8 — NEXLOAD 1.0
+
+- [Loader guide and verification](firmware/apps/nexload/README.md) · [SD release](https://github.com/3ff3x0r/3ff3x0r-cyclone1_project/releases/tag/nexload-v1.0.0)
+- The owner confirmed BANKTEST v3 (19/19), SimpleLayer2 and the JNEXT border demo on TRHMSX. Earlier page 30/31 failures came from missing the 32 KiB gap before page 28. The verifier now runs the RTL translation function independently.
+- Phase D adds ULA and Layer 2 loading images, metadata, directory and file recall across warm returns, optional readback and named errors. The Linux runner passed cold and warm launches. The final UI and the NEX editions of LAYER2 and DMADEMO await board confirmation.
+- The next hardware work is the 27→2 M4K `screen_mirror` target. The projected 25-block saving needs a new fit.
 
 ## Quick status — PHASE 5.7 `v0.10.0` HARDWARE-CONFIRMED ON TRHMSX (`c2d95c1`, `main`)
 
@@ -26,4 +33,4 @@ As of 2026-12-31
 1. Verify `Settings and tools` -> `About & credits` shows **`Core: v0.10.0 (c2d95c1)`** and **`Menu: v0.10.0`**.
 2. Browse to **`/SPECTRUM/DMADEMO.SNA`** and launch it: builds a 48 KiB RGB332 pattern in extended 1 MiB MMU RAM (pages 30–35), blasts it to Layer 2 (pages 16–21) via Z80-DMA, cuts a 96×64 transparent window via fixed-source Z80-DMA fill, and scrolls smoothly over a classic ULA checkerboard.
 3. Launch **`/SPECTRUM/DEMO2.SNA`** to test your custom demo.
-4. **Next up on the ladder:** Software **`.NEX` loader** (`0` LEs) → `screen_mirror` 27→2 M4K refactor (`+25` free M4Ks → 37 free!) → **Hardware Sprites** → **Tilemaps**.
+4. Open **Settings and tools → SD apps → NEXLOAD.BIN**. Launch `BANKTEST.NEX` and confirm all 19 rows. Try `LAYER2.NEX`, `DMADEMO.NEX` and `SIMPLEL2.NEX` with verification enabled and disabled.

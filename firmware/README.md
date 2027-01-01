@@ -1,7 +1,11 @@
-# Raw TK90X boot ROM
+# TRHMSX firmware
+
+For current boards, use [FAT boot](menu/BOOT.md), [MENU.BIN and SD apps](menu/MENU.md) and [NEXLOAD](apps/nexload/README.md). The v0.10.0 FPGA image embeds `menu/boot.hex`.
+
+## Historical Milestone 1 raw TK90X boot ROM
 
 Milestone 1 stages one 16 KiB TK90X ROM from SD, clears physical RAM bank 5,
-and requests the fixed 48K, 60 Hz profile. The TRHMSX Quartus project embeds
+and requests the fixed 48K, 60 Hz profile. The Milestone 1 Quartus project embeds
 `boot_raw_tk90x.hex` through `BOOT_ROM_FILE`. The hex file contains the bootloader,
 and the SD card supplies the guest ROM.
 
@@ -21,7 +25,7 @@ source under `vendor/ZX_Spectrum-128K_MIST/T80` in the current or primary Git
 checkout. Set `T80_DIR` to use another copy of the pinned source.
 [Vendor inventory](../docs/VENDOR_INVENTORY.md)
 
-## Prepare an SD card
+## Prepare a raw Milestone 1 test card
 
 Use a disposable SD card and a user-supplied, exactly 16,384-byte TK90X ROM
 file. Put the file's bytes in order at raw LBA 1 through 32, with 512 bytes per

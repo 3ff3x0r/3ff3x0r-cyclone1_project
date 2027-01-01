@@ -1,5 +1,6 @@
 /* SDRAM staging, profile validation, persistent state and commit handshake. */
 #include "stage.h"
+#include "stage_io.h"
 #include "snap.h"
 #include <string.h>
 
@@ -66,7 +67,7 @@ typedef struct {
     uint16_t crc;
 } SavedState;
 
-static void sdram_seek(uint32_t addr) {
+void sdram_seek(uint32_t addr) {
     dma_addr0 = (uint8_t)addr;
     dma_addr1 = (uint8_t)(addr >> 8);
     dma_addr2 = (uint8_t)((addr >> 16) & 0x3f);
@@ -91,7 +92,7 @@ static void sdram_in256(uint8_t *ptr) __naked {
     __endasm;
 }
 
-static void sdram_write_bytes(const uint8_t *buf, uint16_t len) {
+void sdram_write_bytes(const uint8_t *buf, uint16_t len) {
     while (len >= 256) {
         sdram_out256(buf);
         buf += 256;
@@ -102,7 +103,7 @@ static void sdram_write_bytes(const uint8_t *buf, uint16_t len) {
     }
 }
 
-static void sdram_read_bytes(uint8_t *buf, uint16_t len) {
+void sdram_read_bytes(uint8_t *buf, uint16_t len) {
     while (len--) {
         *buf++ = dma_data;
     }
@@ -119,7 +120,7 @@ static void sdram_zero_region(uint32_t addr, uint32_t len) {
     }
 }
 
-static uint16_t crc16_ccitt(const uint8_t *data, uint16_t len) {
+uint16_t crc16_ccitt(const uint8_t *data, uint16_t len) {
     uint16_t crc = 0xffff;
     while (len--) {
         crc ^= (uint16_t)(*data++) << 8;
