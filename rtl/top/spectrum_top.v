@@ -100,7 +100,7 @@ module spectrum_top #(
     wire        cpu_quiesced;
     wire        media_quiesce;
     wire        sd_idle;
-    wire        tap_idle, disk_idle, l2_idle, scan_idle;
+    wire        tap_idle, disk_idle, l2_idle, scan_idle, tile_idle;
     wire        loader_regs_idle;
     wire        boot_media_idle_raw = sd_idle &&
                                       (!USE_INTERNAL_LOADER_REGS || loader_regs_idle);
@@ -111,7 +111,7 @@ module spectrum_top #(
         else
             boot_media_idle <= boot_media_idle_raw && (!boot_overlay || media_quiesce);
     end
-    wire        media_idle = boot_media_idle && tap_idle && disk_idle && l2_idle && scan_idle;
+    wire        media_idle = boot_media_idle && tap_idle && disk_idle && l2_idle && scan_idle && tile_idle;
 
     wire        sd_owner_boot;
     wire        cpu_reset_n;
@@ -257,11 +257,13 @@ module spectrum_top #(
     // Remember each accepted read's owner across quiesce, rewind and abort.
     localparam [2:0] LD_NONE = 3'd0, LD_PROMO = 3'd1,
                      LD_TAP = 3'd2, LD_LOADER = 3'd3, LD_DISK = 3'd4, LD_L2 = 3'd5,
-                     LD_SCAN = 3'd6;
+                     LD_SCAN = 3'd6, LD_TILE = 3'd7;
     wire        scan_req, scan_accept, scan_valid;
     wire [21:0] scan_addr;
     wire        l2_rd_req, l2_rd_accept, l2_rd_valid;
     wire [21:0] l2_rd_addr;
+    wire tile_req, tile_accept, tile_valid;
+    wire [21:0] tile_addr;
     reg  [2:0]  ld_read_owner;
     wire        ld_can_issue = ld_read_owner == LD_NONE;
     wire        select_tap = !promo_active && !boot_overlay && tap_mem_req;
@@ -270,17 +272,20 @@ module spectrum_top #(
     // retaining promotion exclusivity and the original media priorities.
     wire        select_scan = !promo_active && (boot_overlay || (!tap_mem_req && !disk_rd_req)) && scan_req;
     wire        select_l2 = !scan_req && !promo_active && !boot_overlay && !tap_mem_req && !disk_rd_req && l2_rd_req;
+    wire        select_tile = !scan_req && !promo_active && !boot_overlay && !tap_mem_req &&
+                              !disk_rd_req && !l2_rd_req && tile_req;
     wire        select_loader = !scan_req && !promo_active && !media_quiesce &&
                                 (USE_INTERNAL_LOADER_REGS ? boot_overlay
-                                                          : (!tap_mem_req && !disk_rd_req && !l2_rd_req));
+                                                          : (!tap_mem_req && !disk_rd_req && !l2_rd_req && !tile_req));
     wire        ld_mem_req = ld_can_issue && (promo_active ? promo_mem_req :
-                                            (select_tap || select_disk || select_scan || select_l2 ||
+                                            (select_tap || select_disk || select_scan || select_l2 || select_tile ||
                                              (select_loader && loader_ext_ld_mem_req)));
     wire [21:0] ld_mem_addr = promo_active ? promo_mem_addr :
                              select_tap ? {3'b001, tap_cache_addr} :
                              select_disk ? disk_rd_addr :
                              select_scan ? scan_addr :
-                             select_l2 ? l2_rd_addr : loader_ext_ld_mem_addr;
+                             select_l2 ? l2_rd_addr :
+                             select_tile ? tile_addr : loader_ext_ld_mem_addr;
     wire        ld_mem_we = promo_active ? promo_mem_we : select_loader && loader_ext_ld_mem_we;
     wire [7:0]  ld_mem_wdata = promo_active ? promo_mem_wdata : loader_ext_ld_mem_wdata;
     wire        ld_mem_accept;
@@ -293,6 +298,8 @@ module spectrum_top #(
     assign disk_rd_accept    = ld_can_issue && select_disk && ld_mem_accept;
     assign scan_accept       = ld_can_issue && select_scan && ld_mem_accept;
     assign scan_valid        = ld_mem_rvalid && ld_read_owner == LD_SCAN;
+    assign tile_accept       = ld_can_issue && select_tile && ld_mem_accept;
+    assign tile_valid        = ld_mem_rvalid && ld_read_owner == LD_TILE;
     assign l2_rd_accept      = ld_can_issue && select_l2 && ld_mem_accept;
     assign ext_ld_mem_accept = ld_can_issue && select_loader && ld_mem_accept;
     assign promo_mem_rvalid  = ld_mem_rvalid && ld_read_owner == LD_PROMO;
@@ -311,7 +318,7 @@ module spectrum_top #(
         else if (ld_mem_req && ld_mem_accept && !ld_mem_we)
             ld_read_owner <= promo_active ? LD_PROMO : select_tap ? LD_TAP :
                              select_disk ? LD_DISK : select_scan ? LD_SCAN :
-                             select_l2 ? LD_L2 : LD_LOADER;
+                             select_l2 ? LD_L2 : select_tile ? LD_TILE : LD_LOADER;
     end
 
     // Boot CPU bus & raw SPI bridge wires
@@ -665,7 +672,10 @@ module spectrum_top #(
         .l2_scroll_x(l2_scroll_x), .l2_scroll_y(l2_scroll_y),
         .ula_in_picture(ula_in_picture), .ula_draw_x(ula_draw_x),
         .ula_next_pic_line(ula_next_pic_line), .ula_next_row(ula_next_row),
-        .l2_active_px(l2_active_px), .l2_pixel(l2_pixel)
+        .l2_active_px(l2_active_px), .l2_pixel(l2_pixel),
+        .tile_pause(media_quiesce), .tile_req(tile_req), .tile_addr(tile_addr),
+        .tile_accept(tile_accept), .tile_valid(tile_valid),
+        .tile_data(ld_mem_rdata16), .tile_idle(tile_idle)
     );
 
     layer2_engine layer2 (

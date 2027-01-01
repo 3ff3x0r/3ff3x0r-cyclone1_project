@@ -92,7 +92,9 @@ module core_sdram_tb;
         .divmmc_spi_tx_data(), .divmmc_spi_rdata(8'hff),
         .l2_enable(), .l2_active_bank(), .l2_scroll_x(), .l2_scroll_y(),
         .ula_in_picture(), .ula_draw_x(), .ula_next_pic_line(), .ula_next_row(),
-        .l2_active_px(1'b0), .l2_pixel(8'd0)
+        .l2_active_px(1'b0), .l2_pixel(8'd0),
+        .tile_pause(1'b0), .tile_req(), .tile_addr(), .tile_accept(1'b0),
+        .tile_valid(1'b0), .tile_data(16'd0), .tile_idle()
     );
     mem_subsystem #(.ROW_BITS(11), .COL_BITS(8), .POWERUP_CYCLES(16)) memory (
         .clk_sys(clk_sys), .rst_n(rst_n), .mem_ready(mem_ready), .mem_idle(mem_idle),

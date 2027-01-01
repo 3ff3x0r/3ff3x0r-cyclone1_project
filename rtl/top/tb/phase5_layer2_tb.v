@@ -112,6 +112,15 @@ module phase5_layer2_tb;
         end
     endtask
 
+    task nextreg(input [7:0] number, input [7:0] value);
+        begin
+            gemit(8'h01); gemit(8'h3b); gemit(8'h24);
+            gemit(8'h3e); gemit(number); gemit(8'hed); gemit(8'h79);
+            gemit(8'h06); gemit(8'h25); gemit(8'h3e); gemit(value);
+            gemit(8'hed); gemit(8'h79);
+        end
+    endtask
+
     task check_ram(input [15:0] zaddr, input [7:0] exp, input [8*24-1:0] label);
         reg [7:0] got;
         begin
@@ -130,7 +139,7 @@ module phase5_layer2_tb;
         if (rst_n && !boot_overlay) begin
             if (dut.memory.write_commit && (dut.scan_valid || dut.memory.raster.cache.high_pending))
                 $fatal(1, "SDRAM commit collided with scan fill");
-            if (dut.core_ula_px_ce && dut.core_ula_x == 0 && (!dut.scan_idle || !dut.l2_idle))
+            if (dut.core_ula_px_ce && dut.core_ula_x == 0 && (!dut.scan_idle || !dut.l2_idle || !dut.tile_idle))
                 $fatal(1, "Video prefetch missed scanline deadline");
             if (dut.screen_rd_req) begin
                 expected <= read_sdram_byte(22'h014000 + dut.screen_rd_offset);
@@ -143,6 +152,45 @@ module phase5_layer2_tb;
         end
     end
 
+    integer tile_reads = 0, line_ticks = 0, max_ticks = 0, rows_done = 0;
+    reg measuring = 0;
+    always @(posedge clk_sys) begin
+        if (dut.core_ula_px_ce && dut.core_ula_x == 0 && dut.ula_next_pic_line) begin
+            line_ticks <= 0;
+            measuring <= 1;
+        end else if (measuring) begin
+            line_ticks <= line_ticks + 1;
+            if (dut.core.tiles.complete) begin
+                if (line_ticks > max_ticks) max_ticks <= line_ticks;
+                rows_done <= rows_done + 1;
+                measuring <= 0;
+            end
+        end
+    end
+    reg saw_tile = 0, saw_key = 0, check_color = 0;
+    always @(posedge clk_sys) begin
+        if (dut.tile_valid) tile_reads <= tile_reads + 1;
+        // Scanout captures palette enable at pixel CE and RGB one fabric edge later.
+        if (check_color && dut.core_ula_pal_rgb !== 8'he0)
+            $fatal(1,"Tile RGB332 scanout mismatch: %h",dut.core_ula_pal_rgb);
+        check_color <= 0;
+        if (dut.core_ula_px_ce && dut.ula_in_picture && dut.ula_next_row == 1) begin
+            if (dut.ula_draw_x == 0 && (!dut.core.tile_opaque || !dut.core.l2_show))
+                $fatal(1,"Layer 2 must cover the tile at x=0");
+            if (dut.ula_draw_x == 2) begin
+                if (!dut.core.tile_show || dut.core.tile_pixel !== 8'h1c || tile_reads != 99)
+                    $fatal(1,"Tile did not show through keyed Layer 2: %h reads=%d",dut.core.tile_pixel,tile_reads);
+                if (dut.core_ula_pal_en !== 1) $fatal(1,"Missing palette enable");
+                check_color <= 1;
+                saw_tile <= 1;
+            end
+            if (dut.ula_draw_x == 3) begin
+                if (dut.core.tile_opaque !== 0 || dut.core.l2_show !== 0)
+                    $fatal(1,"Tile key failed");
+                saw_key <= 1;
+            end
+        end
+    end
     reg saw_l2_red = 1'b0;
     reg saw_l2_trans = 1'b0;
     reg saw_l2_prefetch = 1'b0;
@@ -181,6 +229,16 @@ module phase5_layer2_tb;
         for (cyc = 0; cyc < 256; cyc = cyc + 1)
             write_sdram_byte(22'h2c0000 + cyc, 8'he3);
 
+        // Bank 7 map row 4, column 4. Pattern 1 in bank 5, high nibble first.
+        for (cyc=0;cyc<80;cyc=cyc+2) begin
+            write_sdram_byte(22'h01cd40+cyc, 1);
+            write_sdram_byte(22'h01cd41+cyc, 8'h20);
+        end
+        write_sdram_byte(22'h014c20, 8'h11);
+        write_sdram_byte(22'h014c21, 8'h1f);
+        write_sdram_byte(22'h014c22, 8'h11);
+        write_sdram_byte(22'h014c23, 8'h11);
+
         // Guest ROM at 0x0000:
         // Copy small routine to 0x8000 (RAM) and jump there so we can test 123Bh
         // read-enable over 0x0000-0x3FFF cleanly!
@@ -206,6 +264,14 @@ module phase5_layer2_tb;
         // Set NextREG 0x16 (X scroll) = 0x00, 0x17 (Y scroll) = 0x00
         gemit(8'h06); gemit(8'h24); gemit(8'h3e); gemit(8'h16); gemit(8'hed); gemit(8'h79);
         gemit(8'h06); gemit(8'h25); gemit(8'h3e); gemit(8'h00); gemit(8'hed); gemit(8'h79);
+        nextreg(8'h43,8'h30);
+        nextreg(8'h40,8'h21);
+        nextreg(8'h41,8'h1c);
+        nextreg(8'h6e,8'h8c);
+        nextreg(8'h6b,8'h81);
+        gemit(8'hed); gemit(8'h78); // 253Bh readback of NR6B
+        gemit(8'h32); gemit(8'h03); gemit(8'h40);
+        nextreg(8'h07,8'h01); // Turbo guest fetches while all three readers run
         // Mark CPU done at 0x4002 = 0x5A, then spin so ULA scans row 0
         gemit(8'h3e); gemit(8'h5a);
         gemit(8'h32); gemit(8'h02); gemit(8'h40);
@@ -225,13 +291,20 @@ module phase5_layer2_tb;
                 cyc = 120000;
         end
 
-        // Continue running until ULA scans past picture row 0 (~65 lines * 5376 clocks max)
-        for (cyc = 0; cyc < 450000; cyc = cyc + 1) begin
+        // Cross a character boundary under simultaneous ULA and Layer 2 traffic.
+        for (cyc = 0; cyc < 500000; cyc = cyc + 1) begin
             @(posedge clk_sys);
-            if (saw_l2_prefetch && saw_l2_red && saw_l2_trans && ula_reads >= 64 && !check_reply && !check_byte)
-                cyc = 450000;
+            if (rows_done >= 10 && saw_tile && saw_key && saw_l2_prefetch && saw_l2_red && saw_l2_trans && ula_reads >= 64 && !check_reply && !check_byte)
+                cyc = 500000;
         end
 
+        if (rows_done < 10 || !dut.core.turbo_active)
+            $fatal(1,"Insufficient simultaneous prefetch coverage at turbo");
+        check_ram(16'h4003,8'h81,"NextREG 6B readback");
+        $display("Tilemap: %0d rows, worst fetch %0d fabric clocks",rows_done,max_ticks);
+        if (!saw_tile || !saw_key)
+            $fatal(1,"Missing tile pixels: words=%d",tile_reads);
+        $display("PASS Next tilemap: 99 reads, bank 7 map, bank 5 patterns, palette and Layer 2 priority");
         if (ula_reads < 64)
             $fatal(1, "Incomplete ULA scanline under Layer 2 load");
         check_ram(16'h4000, 8'hf3, "L2 wr-only ROM read");

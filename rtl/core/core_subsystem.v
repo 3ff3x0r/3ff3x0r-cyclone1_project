@@ -119,7 +119,14 @@ module core_subsystem #(
     output wire        ula_next_pic_line,
     output wire [7:0]  ula_next_row,
     input  wire        l2_active_px,
-    input  wire [7:0]  l2_pixel
+    input  wire [7:0]  l2_pixel,
+    input  wire        tile_pause,
+    output wire        tile_req,
+    output wire [21:0] tile_addr,
+    input  wire        tile_accept,
+    input  wire        tile_valid,
+    input  wire [15:0] tile_data,
+    output wire        tile_idle
 );
     wire cpu_run = cpu_reset_n && (boot_overlay || guest_reset_n);
     reg  cpu_on /* synthesis maxfan = 16 */;
@@ -794,24 +801,27 @@ module core_subsystem #(
                                (ulaplus_reg[7:6] == 2'b01) ? {7'd0, ulaplus_en} :
                                8'hff;
 
-    // Layer 2 compositing over/under ULA & ULAplus (RRRGGGBB -> GGGRRRBB).
+    // Composite sprites, Layer 2 and the combined tile/ULA plane (RRRGGGBB -> GGGRRRBB).
     // l2_show aligns with ula_px_ce (captured by scandoubler into capture_pal_en);
     // l2_show_d1/l2_rgb_d1 align with ulaplus_ram_q one clock later.
     wire       l2_opaque    = l2_active_px && (l2_pixel != nextreg_l2_trans_color);
-    wire sprite_opaque;
+    wire sprite_opaque, tile_opaque;
+    wire [7:0] tile_pixel, tile_readback;
     // NR15: SLU, LSU, SUL, LUS, USL, ULS. Keep the existing black
     // colour key for the ULA and normal SLU fallback for blend modes.
-    wire ula_opaque = |ula_color[2:0];
+    wire ula_ink = |ula_color[2:0];
+    wire ula_opaque = ula_ink || tile_opaque;
     wire [2:0] order = nextreg_l2_priority;
     wire l2_show = l2_opaque && !((order == 2 || order == 4 || order == 5) && ula_opaque);
     wire sprite_show = sprite_opaque &&
                        !((order == 1 || order == 3 || order == 5) && l2_opaque) &&
                        !((order == 3 || order == 4 || order == 5) && ula_opaque);
-    wire [7:0] color_index = sprite_show ? sprite_pixel : l2_pixel;
+    wire tile_show = tile_opaque && !l2_show && !sprite_show;
+    wire [7:0] color_index = sprite_show ? sprite_pixel : l2_show ? l2_pixel : tile_pixel;
     reg l2_show_d1;
     reg [7:0] l2_rgb_d1;
 
-    assign ula_pal_en  = sprite_show || l2_show || ulaplus_active;
+    assign ula_pal_en  = sprite_show || l2_show || tile_show || ulaplus_active;
     assign ula_pal_rgb = l2_show_d1 ? l2_rgb_d1 : ulaplus_ram_q;
     assign cfg_turbosound_en = nextreg_turbosound_en;
     assign cfg_dac_en        = nextreg_dac_en;
@@ -841,7 +851,9 @@ module core_subsystem #(
                 8'h4b:   nextreg_rdata_c = sprite_trans;
                 8'h16:   nextreg_rdata_c = nextreg_l2_scroll_x;
                 8'h17:   nextreg_rdata_c = nextreg_l2_scroll_y;
-                8'h43:   nextreg_rdata_c = {7'd0, ulaplus_en};
+                8'h2f, 8'h30, 8'h31, 8'h40, 8'h4c, 8'h6b, 8'h6c, 8'h6e, 8'h6f:
+                    nextreg_rdata_c = tile_readback;
+                8'h43:   nextreg_rdata_c = {tile_readback[7:1], ulaplus_en};
                 8'h50:   nextreg_rdata_c = mmu_override[0] ? {1'b0, mmu_page0} : 8'hff;
                 8'h51:   nextreg_rdata_c = mmu_override[1] ? {1'b0, mmu_page1} : 8'hff;
                 8'h52:   nextreg_rdata_c = {1'b0, mmu_page2};
@@ -875,6 +887,17 @@ module core_subsystem #(
         sprite_next_row <= ula_next_row;
     end
 
+    next_tilemap tiles (
+        .clk(clk_sys), .rst_n(rst_n), .run(guest_run), .pause(tile_pause),
+        .nr_we(nr_write_en_r), .nr_addr(nr_write_reg_r), .nr_data(nr_write_val_r),
+        .selected(nextreg_sel), .readback(tile_readback),
+        .line_start(sprite_line_start), .next_picture(sprite_next_picture),
+        .next_row(sprite_next_row), .draw_x(ula_draw_x), .in_picture(ula_in_picture),
+        .ula_opaque(ula_ink), .opaque(tile_opaque), .rgb(tile_pixel),
+        .req(tile_req), .addr(tile_addr), .accept(tile_accept),
+        .valid(tile_valid), .data(tile_data), .idle(tile_idle)
+    );
+
     next_sprites sprites (
         .clk(clk_sys), .run(rst_n && guest_run),
         .io_we(io_write_done || dma_io_we),
@@ -890,7 +913,7 @@ module core_subsystem #(
         if (ulaplus_pal_we)
             ulaplus_pal[ulaplus_reg[5:0]] <= cpu_DO;
         ulaplus_ram_q <= ulaplus_pal[ulaplus_rd_addr];
-        l2_show_d1    <= l2_show || sprite_show;
+        l2_show_d1    <= l2_show || sprite_show || tile_show;
         l2_rgb_d1     <= {color_index[4:2], color_index[7:5], color_index[1:0]};
         nextreg_rdata <= nextreg_rdata_c;
         dac_wdata     <= dma_dac_we ? dma_io_wdata : cpu_DO;

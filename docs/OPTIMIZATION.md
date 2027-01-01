@@ -50,9 +50,16 @@ For a 256 × 192 target with 4-bit indexed pixels, these are initial estimates f
 one 128 × 34 block and both lines into one 512 × 9 block. Patterns use 32
 blocks. The first fit missed setup on a pattern read feeding the line RAM.
 The [timing-closed sprite fit](../results/ep1c12-timing.md#independent-sprite-fit) adds 397 LEs and 34 blocks over the scanline build.
-With four spare blocks, the original 11-block tilemap estimate requires a
-different storage plan. Measure SDRAM tile fetches against existing video
-deadlines before deciding whether to shorten pattern memory.
+
+### SDRAM tilemap
+
+The [tilemap](ROADMAP.md#40-column-tilemap) streams 33 map entries plus
+66 pattern words per 4 bpp row. The second line bank holds completed data
+during prefetch. Target three M4Ks for 256 × 16 pattern words, 128 × 8
+attributes and 512 × 8 palette entries. The ten-row turbo test with ULA and
+Layer 2 measured a maximum of 2,996 fabric cycles, including the eighth-row
+attribute refill. This leaves 2,380 clocks on a 5,376-clock line in that
+simulation. Recheck refresh, media and 60 Hz timing on the board.
 
 ## Measurement procedure
 

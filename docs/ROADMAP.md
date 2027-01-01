@@ -144,7 +144,8 @@ Completed phases retain their original estimates and design proposals. The miles
 9. **ULA scanline cache · board-tested on the feature branch**
    - The fit exceeded the two-block target by using one M4K. The owner confirmed the [extended board checklist](../where_we_are.md). Keep all current capabilities in the default build.
 10. **[Independent sprites](#independent-sprites)** · [Timing closed](../results/ep1c12-timing.md#independent-sprite-fit) on `f7b4ad7`. The owner confirmed the sprite demo at both speeds and a clean menu return.
-11. **Optional separate `.pof` builds (if single-bitstream LE/M4K/timing limits are reached):**
+11. **[40-column tilemap](#40-column-tilemap)** · SDRAM rows on the feature branch.
+12. **Optional separate `.pof` builds (if single-bitstream LE/M4K/timing limits are reached):**
     - **Spectrum `+3` (`uPD765` FDC + `.DSK`)** or specialized builds can ship as alternate `.pof`/`.pld` files—made effortless to swap on the board thanks to Phase 3.5's fast `/APPS/FLASH.BIN`!
 
 ### Independent sprites
@@ -170,6 +171,36 @@ scratch directory. Launch `SPRITES.SNA` on the sprite fit. Look for two
 yellow arrows moving in opposite directions across striped paper. The
 stationary diamond should cover the upper arrow during overlap. Check both
 normal and turbo speeds, then return to the menu and check for stale pixels.
+
+### 40-column tilemap
+
+This first [Next tilemap](https://wiki.specnext.dev/Tilemap) implementation
+uses the 256×192 picture inside a 320×256 map. Tile (4,4) appears at the
+top left with zero scroll. The ULA handles the border. Use these NextRegs
+to configure the display.
+
+| Register | Behaviour |
+| --- | --- |
+| `$6B` | Bit 7 enables the tilemap, bit 5 selects one byte per cell, bit 4 selects the second palette, bit 3 selects text, bit 1 extends IDs to nine bits and bit 0 forces tiles above the ULA. Bit 6 hides the unsupported 80-column mode. |
+| `$6C` | Attribute for compact one-byte cells. Otherwise each cell holds the ID followed by the attribute. |
+| `$6E`, `$6F` | Map and patterns. Bit 7 selects bank 7 (8 KiB wrap) or bank 5 (16 KiB wrap). Bits 5–0 select a 256-byte page. Defaults are $6C00 and $4C00. |
+| `$2F`, `$30`, `$31` | X high and low bytes (0–319) and Y (0–255). Positive offsets move the sampled origin right and down. |
+| `$4C` | Key the four-bit pen before applying the palette offset. The default is 15. Text keys on the eight-bit colour in `$14`. |
+| `$43`, `$40`, `$41`, `$44` | Select tile palette `$30` or `$70`, set index and stream RGB332. Two-byte writes consume both bytes and retain the DAC's upper eight bits. Bit 7 of `$43` inhibits auto-increment. |
+
+A 4 bpp tile uses 32 bytes, high nibble first. Attribute bits 7–4 select
+the palette group and bits 3 and 2 mirror X and Y. Bit 0 selects ULA
+priority or tile ID bit 8 in extended mode. Text uses eight bytes per glyph,
+MSB first, and attribute bits 7–1 select a colour pair. The existing ULA
+black key and six layer orders apply to the combined plane. The current
+subset omits rotation, border extension, custom clip windows, blending and
+palette data readback.
+
+Assemble [tilemap.asm](../tests/nextlite/tilemap.asm) in a scratch directory
+with `sjasmplus`. Launch `TILEMAP.SNA` from the snapshot browser. Check
+coloured tiles moving left over fixed blue and cyan stripes, a stationary
+white cross above them and seamless wrap every 320 frames. Test both CPU
+speeds, warm return and the sprite and Layer 2 snapshots.
 
 ---
 

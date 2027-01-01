@@ -41,7 +41,7 @@ endmodule
 VERILOG
 
 sources=(
-    rtl/core/{core_subsystem,cpu_clock_bridge,spectrum_mmu,next_sprites,spectrum_io,spectrum_ula}.v
+    rtl/core/{core_subsystem,cpu_clock_bridge,spectrum_mmu,next_sprites,next_tilemap,spectrum_io,spectrum_ula}.v
     rtl/core/tb/cpu_clock_model.v
     rtl/top/boot_bus_adapter.v
     rtl/storage/{boot_sd_bridge,sd_spi_reader}.v

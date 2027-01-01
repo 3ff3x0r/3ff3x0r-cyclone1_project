@@ -122,9 +122,17 @@ screen contributes 16 aligned x16 bitmap reads and another 16 attribute
 reads every eighth line. The cache holds two 32-byte rows per bank and
 type. Bitmap slots alternate on Y bit 0, attribute slots on Y bit 3.
 The loader arbiter serves promotion exclusively, then mounted media,
-ULA, Layer 2 and the loader. ULA can fetch during boot. Both video
+ULA, Layer 2, tilemap and the loader. ULA can fetch during boot. All three
 engines must finish before the next line and drain accepted reads at
 quiesce. The CPU retains its existing priority and pending slot.
+
+The tilemap uses the remaining loader owner code (7). `tile_req` with
+`tile_accept` transfers an aligned 22-bit byte address. `tile_valid` returns
+one little-endian 16-bit word. The renderer has one accepted read at most.
+On pause, reset or an interrupted row it drains the response and discards
+the incomplete line. The next display bank becomes visible only after all
+33 cells complete. Map and pattern writes become visible on a later fetch.
+The ULA cache retains its own byte-forwarding contract.
 
 SDRAM is authoritative. Writes from either client patch matching resident
 bytes at commit, forwarding the new byte on an exact read collision. The
