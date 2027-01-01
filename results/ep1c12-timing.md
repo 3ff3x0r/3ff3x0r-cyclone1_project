@@ -49,6 +49,29 @@ Target EP1C12Q240C8. Fits use Quartus II 11.0 SP1 Web Edition and the 85.909 MHz
 | `63d8ef5` independent sprites, first fit | All three suites passed, including 128 overlapping descriptors | 9,668 LEs, 48 M4Ks. Setup −1.930 ns, TNS −150.120 ns | Failed setup from pattern memory to sprite line writes. Exclude from programming. |
 | `7efb285` eight pipelined pattern banks | All three suites and Z80 port-to-pixel simulation passed | 9,729 LEs, 48 M4Ks. Setup −0.116 ns, TNS −0.116 ns | Two failing ULAplus address paths. Exclude from programming. |
 | `230f10c` bitmap lookahead and early slot advance | Six raster comparisons, sprite demo and three suites passed | 9,728 LEs, 48 M4Ks. Setup −0.494 ns, TNS −2.807 ns | Failed sprite line start and UART transmit timer. Exclude from programming. |
+| `f7b4ad7` registered line request and UART divider preload | Three required suites, six rasters, sprite overlap, demo simulation and UART passed | 9,712 LEs, 48 M4Ks. Setup +0.361 ns, TNS 0.000 ns | Timing closed. Physical sprite confirmation pending. |
+
+## Independent sprite fit
+
+`f7b4ad7` adds 397 LEs and 34 M4Ks over `2df1998`. Quartus attributes 348 LEs
+and 140,032 bits to the sprite module. The fit leaves 2,348 LEs and four
+M4Ks. Standard Fit, original constraints, one PLL. All reported TNS values
+are 0.000 ns with zero unconstrained clocks.
+
+| Clock | Setup (ns) | Hold (ns) |
+| --- | ---: | ---: |
+| Fabric | +0.361 | +0.822 |
+| CPU bridge | +1.189 | +0.822 |
+| External SDRAM | +4.357 | +4.216 |
+
+Recovery +2.581 ns, removal +6.754 ns and minimum pulse width +4.002 ns.
+Core and top Yosys checks report zero loops and latches. Quartus retains
+warning 10240 on the `spectrum_io` loop variable. The existing I/O constraints
+leave 18 input and 51 output paths unconstrained, as on the scanline baseline.
+The separate audio fixture reports DAC 0/0 instead of 32/32 on both the
+baseline and sprite sources. The standalone UART regression passed in both
+Verilog modes. Local reports, source ZIP, POF, PLD, snapshot and checksums
+are under `../xp-quartus-reports/f7b4ad7/`.
 
 ## Scanline fit
 

@@ -142,7 +142,7 @@ Completed phases retain their original estimates and design proposals. The miles
    - Launch `/APPS/NEXLOAD.BIN` from the SD apps menu to browse NEX V1.0–V1.2 files. Phase D adds loading screens, file details and verification. The owner confirmed Phase D on the scanline build.
 9. **ULA scanline cache · board-tested on the feature branch**
    - The fit exceeded the two-block target by using one M4K. The owner confirmed the [extended board checklist](../where_we_are.md). Keep all current capabilities in the default build.
-10. **[Independent sprites](#independent-sprites)** · first hardware implementation on the feature branch.
+10. **[Independent sprites](#independent-sprites)** · [Timing closed](../results/ep1c12-timing.md#independent-sprite-fit) on `f7b4ad7`. Board check pending.
 11. **Optional separate `.pof` builds (if single-bitstream LE/M4K/timing limits are reached):**
     - **Spectrum `+3` (`uPD765` FDC + `.DSK`)** or specialized builds can ship as alternate `.pof`/`.pld` files—made effortless to swap on the board thanks to Phase 3.5's fast `/APPS/FLASH.BIN`!
 
