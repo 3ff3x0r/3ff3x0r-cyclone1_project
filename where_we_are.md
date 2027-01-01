@@ -1,4 +1,4 @@
-# After lunch · ULA scanline handoff
+# Independent sprites on the scanline branch
 
 As of 2027-01-01
 
@@ -8,8 +8,8 @@ As of 2027-01-01
 
 1. Start Linux and XP when needed. Run `git status -sb`, `git branch -vv` and `git log -5 --oneline`. Preserve local Codex preferences, the conversion helper and emulator index. Check that the temporary compiler and Z80 checkout still exist after reboot. If the temporary tools are gone, restore them with `tar -xzf ../xp-quartus-reports/2df1998/linux-tools.tar.gz -C /tmp` into an empty toolchain location. See [toolchain](AGENTS.md) and [menu test setup](tests/menu/app/README.md).
 2. The EPCS4 already contains `2df1998`. Programming and verification succeeded. The owner reported normal operation after the cold-boot, classic game and DMA demo checklist. Keep the current SD contents. No repeat flash is needed to continue testing.
-3. **Next board pass** — record profile, video mode and result for each case. Check bank 5/7 shadow changes, scrolling, attributes and mid-frame writes at both speeds. Exercise 50/60 Hz, Layer 2 with DMA and tape or disk traffic, F8 freeze/resume and warm menu return, DivMMC entry/exit and Ctrl+F8, boot UART, and cold reset. Check NEXLOAD Phase D separately. Record any flicker, stale pixels or missed input and compare with v0.10.0 before changing RTL.
-4. Review [fit history](results/ep1c12-timing.md#scanline-fit), [interfaces](docs/contracts/interfaces.md#screen-scanlines-and-contention), [optimization candidates](docs/OPTIMIZATION.md) and [DivMMC overlap](docs/DIVMMC-OVERLAP.md). Choose whether to measure Z80N adder sharing or budget sprites first. No feature cuts approved.
+3. **Extended board pass complete.** The owner reported all tests passed on `2df1998`, including the bank 5/7 and raster checks at both speeds, 50/60 Hz, DMA and media, F8, warm return, DivMMC, UART, cold reset and NEXLOAD Phase D.
+4. **Next board pass** — [independent sprites](docs/ROADMAP.md#independent-sprites). Compare against the known-good scanline build. Check the Layer 2 and classic demos alongside the new snapshot.
 5. For any refit, run all three checks in AGENTS.md, then package the exact committed revision into a fresh XP directory. Use the local SSH wrapper documented in the personal AGENTS.md. Check all clocks, TNS, hold and unconstrained clocks before programming. Ask for a fresh USB-Blaster confirmation. Use normal chat for questions.
 
 Local archive: `../xp-quartus-reports/2df1998/` contains the source ZIP, POF, fit, paths, TimeQuest, programmer and Linux logs. POF SHA-256: `fbdf657f9671bcecec48b041cbcf855edf5b3bea120c79d0bd8d1ef0124d3ed8`. Keep the failed images at `f4c3ef1` and `89fcdea` out of programming. The board-tested fit uses 9,315 LEs and 14 M4Ks. The limiting path now runs through Layer 2 mapping and floating bus selection to CPU request data.
@@ -18,7 +18,7 @@ Local archive: `../xp-quartus-reports/2df1998/` contains the source ZIP, POF, fi
 
 - [Loader guide and verification](firmware/apps/nexload/README.md) · [SD release](https://github.com/3ff3x0r/3ff3x0r-cyclone1_project/releases/tag/nexload-v1.0.0)
 - The owner confirmed BANKTEST v3 (19/19), SimpleLayer2 and the JNEXT border demo on TRHMSX. Earlier page 30/31 failures came from missing the 32 KiB gap before page 28. The verifier now runs the RTL translation function independently.
-- Phase D adds ULA and Layer 2 loading images, metadata, directory and file recall across warm returns, optional readback and named errors. The Linux runner passed cold and warm launches. The final UI and the NEX editions of LAYER2 and DMADEMO await board confirmation.
+- Phase D adds ULA and Layer 2 loading images, metadata, directory and file recall across warm returns, optional readback and named errors. The Linux runner passed cold and warm launches. The owner confirmed the full Phase D checklist on `2df1998`.
 
 
 ## Historical baseline · Phase 5.7 hardware confirmation and test instructions

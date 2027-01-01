@@ -296,7 +296,8 @@ module core_subsystem #(
     reg  [7:0] nextreg_l2_active_bank;
     reg  [7:0] nextreg_l2_shadow_bank;
     reg  [7:0] nextreg_l2_trans_color;
-    reg  [2:0] nextreg_l2_priority;
+    wire [7:0] sprite_ctrl, sprite_trans, sprite_pixel;
+    wire [2:0] nextreg_l2_priority = sprite_ctrl[4:2];
     reg  [7:0] nextreg_l2_scroll_x;
     reg  [7:0] nextreg_l2_scroll_y;
     wire [7:0] l2_active_bank_sub = nextreg_l2_active_bank - 8'd8;
@@ -797,13 +798,20 @@ module core_subsystem #(
     // l2_show aligns with ula_px_ce (captured by scandoubler into capture_pal_en);
     // l2_show_d1/l2_rgb_d1 align with ulaplus_ram_q one clock later.
     wire       l2_opaque    = l2_active_px && (l2_pixel != nextreg_l2_trans_color);
-    wire       l2_under_ula = (nextreg_l2_priority == 3'd4 || nextreg_l2_priority == 3'd5);
-    wire       l2_show      = l2_opaque && (!l2_under_ula || (ula_color[2:0] == 3'd0));
-    wire [7:0] l2_gggrrrbb  = {l2_pixel[4:2], l2_pixel[7:5], l2_pixel[1:0]};
-    reg        l2_show_d1;
-    reg  [7:0] l2_rgb_d1;
+    wire sprite_opaque;
+    // NR15: SLU, LSU, SUL, LUS, USL, ULS. Keep the existing black
+    // colour key for the ULA and normal SLU fallback for blend modes.
+    wire ula_opaque = |ula_color[2:0];
+    wire [2:0] order = nextreg_l2_priority;
+    wire l2_show = l2_opaque && !((order == 2 || order == 4 || order == 5) && ula_opaque);
+    wire sprite_show = sprite_opaque &&
+                       !((order == 1 || order == 3 || order == 5) && l2_opaque) &&
+                       !((order == 3 || order == 4 || order == 5) && ula_opaque);
+    wire [7:0] color_index = sprite_show ? sprite_pixel : l2_pixel;
+    reg l2_show_d1;
+    reg [7:0] l2_rgb_d1;
 
-    assign ula_pal_en  = l2_show || ulaplus_active;
+    assign ula_pal_en  = sprite_show || l2_show || ulaplus_active;
     assign ula_pal_rgb = l2_show_d1 ? l2_rgb_d1 : ulaplus_ram_q;
     assign cfg_turbosound_en = nextreg_turbosound_en;
     assign cfg_dac_en        = nextreg_dac_en;
@@ -829,7 +837,8 @@ module core_subsystem #(
                 8'h12:   nextreg_rdata_c = nextreg_l2_active_bank;
                 8'h13:   nextreg_rdata_c = nextreg_l2_shadow_bank;
                 8'h14:   nextreg_rdata_c = nextreg_l2_trans_color;
-                8'h15:   nextreg_rdata_c = {3'b000, nextreg_l2_priority, 2'b00};
+                8'h15:   nextreg_rdata_c = sprite_ctrl;
+                8'h4b:   nextreg_rdata_c = sprite_trans;
                 8'h16:   nextreg_rdata_c = nextreg_l2_scroll_x;
                 8'h17:   nextreg_rdata_c = nextreg_l2_scroll_y;
                 8'h43:   nextreg_rdata_c = {7'd0, ulaplus_en};
@@ -856,12 +865,23 @@ module core_subsystem #(
     reg  [7:0] nr_write_reg_r;
     reg  [7:0] nr_write_val_r;
 
+    next_sprites sprites (
+        .clk(clk_sys), .run(rst_n && guest_run),
+        .io_we(io_write_done || dma_io_we),
+        .port_addr(dma_io_we ? dma_io_addr : addr),
+        .data(dma_io_we ? dma_io_wdata : cpu_DO),
+        .nr_we(nr_write_en_r), .nr_addr(nr_write_reg_r), .nr_data(nr_write_val_r),
+        .line_start(ula_px_ce && ula_x == 0), .next_picture(ula_next_pic_line),
+        .next_row(ula_next_row), .draw_x(ula_draw_x), .in_picture(ula_in_picture),
+        .opaque(sprite_opaque), .rgb(sprite_pixel),
+        .control(sprite_ctrl), .transparent(sprite_trans)
+    );
     always @(posedge clk_sys) begin
         if (ulaplus_pal_we)
             ulaplus_pal[ulaplus_reg[5:0]] <= cpu_DO;
         ulaplus_ram_q <= ulaplus_pal[ulaplus_rd_addr];
-        l2_show_d1    <= l2_show;
-        l2_rgb_d1     <= l2_gggrrrbb;
+        l2_show_d1    <= l2_show || sprite_show;
+        l2_rgb_d1     <= {color_index[4:2], color_index[7:5], color_index[1:0]};
         nextreg_rdata <= nextreg_rdata_c;
         dac_wdata     <= dma_dac_we ? dma_io_wdata : cpu_DO;
         divmmc_spi_rdata_r <= divmmc_spi_rdata;
@@ -889,7 +909,6 @@ module core_subsystem #(
             nextreg_l2_active_bank <= 8'd8;
             nextreg_l2_shadow_bank <= 8'd11;
             nextreg_l2_trans_color <= 8'he3;
-            nextreg_l2_priority    <= 3'd0;
             nextreg_l2_scroll_x    <= 8'd0;
             nextreg_l2_scroll_y    <= 8'd0;
             mmu_override           <= 8'h00;
@@ -934,7 +953,6 @@ module core_subsystem #(
                 nextreg_l2_active_bank <= 8'd8;
                 nextreg_l2_shadow_bank <= 8'd11;
                 nextreg_l2_trans_color <= 8'he3;
-                nextreg_l2_priority    <= 3'd0;
                 nextreg_l2_scroll_x    <= 8'd0;
                 nextreg_l2_scroll_y    <= 8'd0;
                 mmu_override           <= 8'h00;
@@ -990,7 +1008,6 @@ module core_subsystem #(
                         8'h12: nextreg_l2_active_bank <= nr_write_val_r;
                         8'h13: nextreg_l2_shadow_bank <= nr_write_val_r;
                         8'h14: nextreg_l2_trans_color <= nr_write_val_r;
-                        8'h15: nextreg_l2_priority    <= nr_write_val_r[4:2];
                         8'h16: nextreg_l2_scroll_x    <= nr_write_val_r;
                         8'h17: nextreg_l2_scroll_y    <= nr_write_val_r;
                         8'h43: ulaplus_en             <= nr_write_val_r[0];

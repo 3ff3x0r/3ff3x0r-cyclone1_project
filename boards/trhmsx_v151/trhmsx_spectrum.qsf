@@ -31,6 +31,7 @@ set_global_assignment -name VERILOG_FILE ../../rtl/memory/screen_scanline.v
 set_global_assignment -name VERILOG_FILE ../../rtl/core/core_subsystem.v
 set_global_assignment -name VERILOG_FILE ../../rtl/core/cpu_clock_bridge.v
 set_global_assignment -name VERILOG_FILE ../../rtl/core/spectrum_mmu.v
+set_global_assignment -name VERILOG_FILE ../../rtl/core/next_sprites.v
 set_global_assignment -name VERILOG_FILE ../../rtl/core/spectrum_io.v
 set_global_assignment -name VERILOG_FILE ../../rtl/core/z80_dma.v
 set_global_assignment -name VERILOG_FILE ../../rtl/core/spectrum_ula.v

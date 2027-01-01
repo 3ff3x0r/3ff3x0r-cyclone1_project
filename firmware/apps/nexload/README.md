@@ -21,7 +21,7 @@ Readback defaults to off. Enable it to reread the payload and compare it with st
 | `LAYER2.NEX` | ULA loading image, then scrolling colour bars with a transparent window. |
 | `DMADEMO.NEX` | Monochrome preview, then hardware DMA and a scrolling RGB332 pattern with a transparent cutout. |
 
-Open the two `.SNA` editions from **Browse SD card** on the startup menu. The board owner confirmed those originals on the corresponding hardware builds. BANKTEST v3, SimpleLayer2 and the JNEXT border example ran on v0.10.0 with the earlier loader. The final 1.0 UI and new NEX editions have passed Linux loader checks and await a board run.
+Open the two `.SNA` editions from **Browse SD card** on the startup menu. The board owner confirmed those originals on the corresponding hardware builds. BANKTEST v3, SimpleLayer2 and the JNEXT border example ran on v0.10.0 with the earlier loader. The owner confirmed the final 1.0 UI and new NEX editions on branch build `2df1998` after Linux loader verification.
 
 ## Compatibility
 

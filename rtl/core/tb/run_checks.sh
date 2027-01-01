@@ -21,7 +21,7 @@ if [[ ${1:-} == --mmu-only ]]; then
 fi
 
 donor=vendor/ZX_Spectrum-128K_MIST/T80
-rtl=(rtl/core/{core_subsystem,cpu_clock_bridge,spectrum_mmu,spectrum_io,spectrum_ula,z80_dma}.v)
+rtl=(rtl/core/{core_subsystem,cpu_clock_bridge,spectrum_mmu,next_sprites,spectrum_io,spectrum_ula,z80_dma}.v)
 wrapper=rtl/core/spectrum_cpu.vhd
 native_tb=rtl/core/tb/spectrum_cpu_tb.vhd
 ghdl_opts=(--std=93 -fsynopsys -fexplicit --syn-binding)
@@ -107,13 +107,14 @@ memory_collect
 check -assert
 scc -expect 0
 select -assert-none t:\$dlatch t:\$adlatch t:\$dlatchsr t:\$_DLATCH*
-select -assert-count 1 t:\$mem*
+select -assert-count 4 t:\$mem*
 stat
 YOSYS
 yosys -Q -T -s "$build/core.ys" > "$build/yosys.log"
-printf 'PASS integrated Yosys check, zero combinational loops, latches and inferred RAMs\n'
+printf 'PASS integrated Yosys check, zero combinational loops, latches, four expected memories\n'
 
 run_iverilog core_subsystem_tb -g2001 rtl/core/tb/cpu_clock_model.v "${rtl[@]}" "$build/cpu_netlist.v"
+run_iverilog next_sprites_tb -g2012 rtl/core/next_sprites.v
 run_iverilog spectrum_ula_tb -g2001 rtl/core/spectrum_ula.v
 # Ticket B's existing SDRAM verification model uses SystemVerilog casts.
 run_iverilog core_sdram_tb -g2012 -DREGISTERED_CPU_CLOCK rtl/core/tb/cpu_clock_model.v "${rtl[@]}" "$build/cpu_netlist.v" \

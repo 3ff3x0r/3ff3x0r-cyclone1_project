@@ -43,10 +43,10 @@ A standalone, timing-closed **ZX Spectrum / TK90X / Pentagon 128** FPGA implemen
 
 ### Current Status & Immediate Next Steps
 
-**Board-tested development build** [`2df1998`](results/ep1c12-timing.md#scanline-fit) on `feature/screen-mirror-scanline` frees 26 M4Ks and 180 LEs versus v0.10.0. The owner reported normal behavior after programming. The published core and menu remain v0.10.0.
+**Board-tested development build** [`2df1998`](results/ep1c12-timing.md#scanline-fit) on `feature/screen-mirror-scanline` frees 26 M4Ks and 180 LEs versus v0.10.0. The owner confirmed the extended board and NEXLOAD Phase D checks. The published core and menu remain v0.10.0.
 
 1. **NEXLOAD 1.0** runs as an SD app. The TRHMSX passed all 19 BANKTEST v3 rows and ran SimpleLayer2 and the JNEXT border demo. See the [loader guide](firmware/apps/nexload/README.md) for supported files and final build verification.
-2. **Next hardware work** — [review the remaining board tests](where_we_are.md) and [compare optimization targets](docs/OPTIMIZATION.md) before budgeting sprites and tilemaps.
+2. **Next hardware work** — [independent sprites](docs/ROADMAP.md#independent-sprites) on the scanline branch.
 3. **Toolchain note:** Cyclone I (`EP1C12`) synthesis/P&R/TimeQuest uses Quartus II 11.0 SP1 Web Edition; all RTL linting, Yosys checks, mixed-language simulations, and Z80 firmware builds run natively on modern Linux.
 
 ---

@@ -24,8 +24,8 @@ This document is the authoritative engineering roadmap for the TRHMSX Cyclone I 
 | **Phase 5.5 · `v0.8.0` 7.16 MHz Turbo, 18 Z80N Opcodes & `Ctrl+F8` DivMMC NMI** | **Hardware Confirmed** | `656e1d4` (`spectrum-v0.8.0-656e1d4`) | 2-state `cpu_clock_bridge` (**7.16 MHz 2× Turbo**), 4 extra Z80N opcodes (`TEST n`, `ADD HL/DE/BC,nn` — 18 total), `Ctrl+F8` DivMMC NMI (`NMI.SYS`), and full fabric timing overhaul (2-stage `screen_mirror` M4K mux, registered SDRAM request bus). |
 | **Phase 5.6 · `v0.9.0` Layer 2 (`256×192×8bpp`, 1-M4K SDRAM Engine)** | **Hardware Confirmed** | `d514b1c` (`spectrum-v0.9.0-d514b1c`) | Only `+233` LEs / `+1` M4K: `256×16` ping-pong 16-bit SDRAM scanline prefetcher (~31% bandwidth), 96 KiB double-buffered SDRAM (`0x2C0000–0x2D7FFF`), port `123Bh` paging, NextREG `0x12–0x17` (banks, `0xE3` transparency, priority, smooth X/Y scroll). Confirmed on TRHMSX via `LAYER2.SNA`. |
 | **Phase 5.7 · `v0.10.0` 1 MiB 8 KiB MMU, `NEXTREG` Opcodes & Z80-DMA** | **Hardware Confirmed** | `c2d95c1` (`spectrum-v0.10.0-c2d95c1`) | `0` extra M4Ks: NextREG `0x50–0x57` 8 KiB MMU (`128 × 8 KiB` = 1 MiB RAM, precomputed SDRAM bases), `ED 91`/`ED 92` `NEXTREG` Z80N opcodes (20 total), and `6Bh`/`0Bh` `zxnDMA` engine. **`+0.278 ns` `clk[0]` WNS / `+1.385 ns` `clk[1]` WNS**. Confirmed on TRHMSX via `DMADEMO.SNA` & `DEMO2.SNA`. |
-| **Phase 5.8 · NEXLOAD 1.0** | SD app | Uses `c2d95c1` | BANKTEST v3 passed 19/19 on TRHMSX. SimpleLayer2 and JNEXT Hello ran on the board. The polished build adds screen loading, metadata, warm bookmarks and optional readback. |
-| ULA scanline cache | Board smoke test passed | `2df1998` | 27 → 1 M4K for both screens. Extended regression pending before merge. |
+| **Phase 5.8 · NEXLOAD 1.0** | SD app | Uses `c2d95c1` | BANKTEST v3 passed 19/19 on TRHMSX. SimpleLayer2 and JNEXT Hello ran on the board. Phase D loading, metadata, warm bookmarks and readback passed on `2df1998`. |
+| ULA scanline cache | Extended board pass complete | `2df1998` | 27 → 1 M4K for both screens. Owner confirmed the full checklist. |
 
 ### EP1C12Q240C8 Resource Budget (`2df1998` branch fit)
 
@@ -139,11 +139,36 @@ Completed phases retain their original estimates and design proposals. The miles
 6. **`5.6 Layer 2 (256×192×8bpp)` — *Complete & Hardware-Confirmed in `d514b1c` (`v0.9.0`)!*** (Only **`+233` LEs** and **`+1` M4K** via 16-bit SDRAM scanline prefetch into a `256×16` ping-pong M4K; 96 KiB double-buffered SDRAM `0x2C0000–0x2D7FFF`, port `123Bh`, NextREG `0x12–0x17`, **`+0.478 ns` `clk[0]` WNS / `+1.632 ns` `clk[1]` WNS**).
 7. **`5.7 NextREG 0x50–0x57 8 KiB MMU (1 MiB), NEXTREG ED 91/92 Opcodes & Z80-DMA (6Bh/0Bh)` — *Complete & Timing-Closed in `c2d95c1` (`v0.10.0`)!*** (`0` extra M4Ks; `128 × 8 KiB` pages = 1 MiB RAM with precomputed SDRAM bases, 20 Z80N opcodes total, full `zxnDMA` WR0–WR6 block copy/fill/DAC/NextREG streaming; **`9,495 / 12,060` LEs (79%, `2,565` free)**, **`+0.278 ns` `clk[0]` WNS / `+1.385 ns` `clk[1]` WNS**).
 8. **Phase 5.8 · [NEXLOAD 1.0](../firmware/apps/nexload/README.md)** (SD app, 0 added LEs or M4Ks).
-   - Launch `/APPS/NEXLOAD.BIN` from the SD apps menu to browse NEX V1.0–V1.2 files. Phase D adds loading screens, file details and verification. Confirm the polished app on the new branch fit.
+   - Launch `/APPS/NEXLOAD.BIN` from the SD apps menu to browse NEX V1.0–V1.2 files. Phase D adds loading screens, file details and verification. The owner confirmed Phase D on the scanline build.
 9. **ULA scanline cache · board-tested on the feature branch**
-   - The fit exceeded the two-block target by using one M4K. [Close the remaining verification gaps](../where_we_are.md), then size sprites and tilemaps against [the measured budget](OPTIMIZATION.md). Keep all current capabilities in the default build.
-10. **Optional separate `.pof` builds (if single-bitstream LE/M4K/timing limits are reached):**
+   - The fit exceeded the two-block target by using one M4K. The owner confirmed the [extended board checklist](../where_we_are.md). Keep all current capabilities in the default build.
+10. **[Independent sprites](#independent-sprites)** · first hardware implementation on the feature branch.
+11. **Optional separate `.pof` builds (if single-bitstream LE/M4K/timing limits are reached):**
     - **Spectrum `+3` (`uPD765` FDC + `.DSK`)** or specialized builds can ship as alternate `.pof`/`.pld` files—made effortless to swap on the board thanks to Phase 3.5's fast `/APPS/FLASH.BIN`!
+
+### Independent sprites
+
+The first implementation uses the [Next sprite port protocol](https://wiki.specnext.dev/Sprites).
+Select a slot with `$303B`, stream patterns via `$xx5B` and four- or five-byte
+descriptors via `$xx57`. CPU and DMA use the same ports. The 16 KiB store
+holds 64 byte-indexed or 128 packed 4-bit patterns. All 128 slots can
+overlap a row at 1×. The engine draws the next line in up to 2,561 fabric
+cycles, including clear and pipeline drain. The two line banks share one M4K.
+
+Use NextReg `$15` bit 0 for visibility, bit 6 for reversed order and bits
+4–2 for [six layer orders](https://wiki.specnext.dev/Sprite_and_Layers_System_Register).
+NextReg `$4B` selects the transparent index (default `$E3`). Coordinates
+(32,32) align with the top left ULA pixel. The viewport clips to 256×192.
+Mirrors, clockwise rotation, palette offsets and RGB332 are supported.
+Relative groups, magnification, custom palettes, border drawing, collision
+status, blending and individual NextReg attribute writes remain future work.
+The ULA uses the existing black key for lower layers.
+
+Build [sprites.asm](../tests/nextlite/sprites.asm) with `sjasmplus` in a
+scratch directory. Launch `SPRITES.SNA` on the sprite fit. Look for two
+yellow arrows moving in opposite directions across striped paper. The
+stationary diamond should cover the upper arrow during overlap. Check both
+normal and turbo speeds, then return to the menu and check for stale pixels.
 
 ---
 

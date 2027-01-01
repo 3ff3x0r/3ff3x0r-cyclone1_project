@@ -27,7 +27,7 @@ build_fixture() {
         -Werror --out=verilog spectrum_cpu > "$build/$tag/cpu.v"
     # The ULA and mirror in each checkout must use the same read latency.
     iverilog -g2012 -s core_sdram_tb -o "$build/$tag.vvp" "${harness[@]}" "$tree"/rtl/memory/*.v \
-        "$core"/{core_subsystem,spectrum_mmu,spectrum_io,spectrum_ula}.v "$build/$tag/cpu.v" "$@"
+        "$core"/{core_subsystem,spectrum_mmu,next_sprites,spectrum_io,spectrum_ula}.v "$build/$tag/cpu.v" "$@"
 }
 
 build_fixture baseline "$baseline"

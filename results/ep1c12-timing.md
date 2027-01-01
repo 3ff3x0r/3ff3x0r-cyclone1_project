@@ -45,7 +45,7 @@ Target EP1C12Q240C8. Fits use Quartus II 11.0 SP1 Web Edition and the 85.909 MHz
 | `f4c3ef1` scanline prefetch | Linux passed | 9,354 LEs, 14 M4Ks. Setup −0.634 ns, TNS −11.817 ns | Failed timing |
 | `0b2b1d5` idle-slot address capture | Linux passed | 9,381 LEs, 14 M4Ks. Setup +0.012 ns, TNS 0.000 ns | Superseded |
 | `89fcdea` early read and idle write data | Linux passed | 9,351 LEs, 14 M4Ks. Setup −0.351 ns, TNS −1.623 ns | Failed timing |
-| `2df1998` M1 preview and boot read mux | All three suites passed | 9,315 LEs, 14 M4Ks. Setup +0.557 ns, TNS 0.000 ns | Programmed, verified and smoke-tested on TRHMSX |
+| `2df1998` M1 preview and boot read mux | All three suites passed | 9,315 LEs, 14 M4Ks. Setup +0.557 ns, TNS 0.000 ns | Programmed, verified and extended board regression passed on TRHMSX |
 
 ## Scanline fit
 
@@ -53,7 +53,7 @@ Target EP1C12Q240C8. Fits use Quartus II 11.0 SP1 Web Edition and the 85.909 MHz
 
 The idle request slot captures CPU or DMA translations and data before use. The CPU bridge publishes early-read eligibility with the address. The MMU previews M1 mapping and commits automap only on opcode reads. Boot readback uses parallel selects. The worst path now starts at CPU address bit 15 and ends at request data bit 2 through Layer 2 mapping and floating bus selection. UART TX timer follows at +0.567 ns.
 
-Core and full-top Yosys found zero loops and latches. Quartus warning 10240 refers to loop index `j` in `spectrum_io.v`. The scanline test matched 24,767 reads across both banks with forwarding. CPU and Layer 2 reported zero deadline misses. SD boot, MMU/DMA, DivMMC and all 12 menu cases passed. The owner reported normal behavior after programming and verification. See [remaining board checks](../where_we_are.md).
+Core and full-top Yosys found zero loops and latches. Quartus warning 10240 refers to loop index `j` in `spectrum_io.v`. The scanline test matched 24,767 reads across both banks with forwarding. CPU and Layer 2 reported zero deadline misses. SD boot, MMU/DMA, DivMMC and all 12 menu cases passed. The owner reported normal behavior after programming and verification. The owner subsequently confirmed the [extended checklist and NEXLOAD Phase D](../where_we_are.md).
 
 Local reports: `../xp-quartus-reports/2df1998/`. [Resource breakdown and experiments](../docs/OPTIMIZATION.md).
 

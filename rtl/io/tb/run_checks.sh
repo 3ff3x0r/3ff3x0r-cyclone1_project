@@ -64,7 +64,7 @@ run_iverilog esp_uart_tb rtl/io/tb/esp_uart_tb.v rtl/io/esp_uart.v
 if (( $# == 1 )); then
     core=$(realpath -- "$1/rtl/core")
     donor=$(realpath -- "$1/vendor/ZX_Spectrum-128K_MIST/T80")
-    core_rtl=("$core"/{core_subsystem,spectrum_io,spectrum_mmu,spectrum_ula}.v)
+    core_rtl=("$core"/{core_subsystem,next_sprites,spectrum_io,spectrum_mmu,spectrum_ula}.v)
     if [[ -f $core/cpu_clock_bridge.v ]]; then
         core_rtl+=("$core/cpu_clock_bridge.v" rtl/core/tb/cpu_clock_model.v -DREGISTERED_CPU_CLOCK)
     fi
