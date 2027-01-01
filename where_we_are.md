@@ -12,7 +12,7 @@ As of 2027-01-01
 4. **Next board pass** — [independent sprites](docs/ROADMAP.md#independent-sprites). Compare against the known-good scanline build. Check the Layer 2 and classic demos alongside the new snapshot.
 5. For any refit, run all three checks in AGENTS.md, then package the exact committed revision into a fresh XP directory. Use the local SSH wrapper documented in the personal AGENTS.md. Check all clocks, TNS, hold and unconstrained clocks before programming. Ask for a fresh USB-Blaster confirmation. Use normal chat for questions.
 
-Local archive: `../xp-quartus-reports/2df1998/` contains the source ZIP, POF, fit, paths, TimeQuest, programmer and Linux logs. POF SHA-256: `fbdf657f9671bcecec48b041cbcf855edf5b3bea120c79d0bd8d1ef0124d3ed8`. Keep the failed images at `f4c3ef1` and `89fcdea` out of programming. The board-tested fit uses 9,315 LEs and 14 M4Ks. The limiting path now runs through Layer 2 mapping and floating bus selection to CPU request data.
+Local archive: `../xp-quartus-reports/2df1998/` contains the source ZIP, POF, fit, paths, TimeQuest, programmer and Linux logs. POF SHA-256: `fbdf657f9671bcecec48b041cbcf855edf5b3bea120c79d0bd8d1ef0124d3ed8`. Exclude `f4c3ef1`, `89fcdea`, `63d8ef5` and `7efb285` from programming because they failed timing. The board-tested fit uses 9,315 LEs and 14 M4Ks. The limiting path now runs through Layer 2 mapping and floating bus selection to CPU request data.
 
 ## Phase 5.8 — NEXLOAD 1.0
 

@@ -88,7 +88,7 @@ module next_sprites (
     always @(posedge clk) begin
         if (clearing || commit)
             attributes[clearing ? clear_slot : slot] <= clearing ? 34'd0 : descriptor;
-        attr <= attributes[index];
+        if (state == FETCH) attr <= attributes[index];
         pixel <= lines[{bank,draw_x}];
     end
 
@@ -159,22 +159,23 @@ module next_sprites (
                     erase_x <= erase_x + 1'b1;
                     if (&erase_x) state <= FETCH;
                 end
-                FETCH: state <= CHECK;
+                // RAM samples the current index here. Advance while waiting
+                // for its output so the row test never drives the counter.
+                FETCH: begin
+                    index <= index + step;
+                    state <= CHECK;
+                end
                 CHECK: begin
                     column <= 0;
                     if (attr[33] && dy[8:4] == 0)
                         state <= DRAW;
-                    else begin
-                        index <= index + step;
-                        state <= index == (reverse_order ? 7'd0 : 7'd127) ? IDLE : FETCH;
-                    end
+                    else
+                        state <= index == (reverse_order ? 7'd127 : 7'd0) ? IDLE : FETCH;
                 end
                 DRAW: begin
                     column <= column + 1'b1;
-                    if (&column) begin
-                        index <= index + step;
-                        state <= index == (reverse_order ? 7'd0 : 7'd127) ? IDLE : FETCH;
-                    end
+                    if (&column)
+                        state <= index == (reverse_order ? 7'd127 : 7'd0) ? IDLE : FETCH;
                 end
                 default: state <= IDLE;
             endcase

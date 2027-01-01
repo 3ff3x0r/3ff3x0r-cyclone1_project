@@ -143,7 +143,11 @@ module spectrum_ula (
     reg in_picture_r;
     reg [3:0] draw_x_lo;
     wire [7:0] attr = draw_x_lo[3] ? active_attr_odd : active_attr_even;
-    wire ink = pixel_pair[~draw_x_lo] ^ (!ulaplus_en && attr[7] && flash_phase);
+    // Select the next bitmap bit on the raster advance so the 16:1 mux
+    // precedes the colour/ULAplus address path. Keep the pair for bus reads.
+    reg bitmap_bit;
+    wire [15:0] upcoming_bits = {pixel_pair[14:0],bitmap_even[7]};
+    wire ink = bitmap_bit ^ (!ulaplus_en && attr[7] && flash_phase);
     wire float_active = float_active_r;
     wire [7:0] video_bus = bus_x_lo[2] ?
                            (bus_x_lo[1] ? active_attr_odd : pixel_pair[7:0]) :
@@ -180,6 +184,7 @@ module spectrum_ula (
             attr_even <= 8'd0;
             attr_odd <= 8'd0;
             pixel_pair <= 16'd0;
+            bitmap_bit <= 1'b0;
             active_attr_even <= 8'd0;
             active_attr_odd <= 8'd0;
             last_asic_bus <= 8'hff;
@@ -231,6 +236,7 @@ module spectrum_ula (
                 bus_x_lo <= next_bus_x[2:0];
                 in_picture_r <= (next_row < 9'd192) && (next_draw_x < 10'd256);
                 draw_x_lo <= next_draw_x[3:0];
+                bitmap_bit <= upcoming_bits[~draw_x_lo];
                 ula_draw_x <= next_draw_x[7:0];
                 if (last_x && last_y) begin
                     flash_count <= flash_count + 4'd1;

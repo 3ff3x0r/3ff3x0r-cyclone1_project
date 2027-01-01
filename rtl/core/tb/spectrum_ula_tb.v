@@ -147,6 +147,10 @@ module spectrum_ula_tb;
                 row = y - picture_start;
                 expected_pixel = visible ? {1'b0, border} : 4'd0;
                 if ((row >= 0 && row < 192) && (x >= picture_left && x < picture_left + 256)) begin
+                    if (dut.bitmap_bit !== dut.pixel_pair[~dut.draw_x_lo]) begin
+                        $display("FAIL bitmap lookahead model=%d x=%d y=%d", model, x, y);
+                        $finish;
+                    end
                     col = x - picture_left;
                     case ({bank7, (((col % 8) == 0 || (col % 8) == 7) ^ ((col / 8) % 2 == 1))})
                         2'b00: expected_pixel = 4'ha;
