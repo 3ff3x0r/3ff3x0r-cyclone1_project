@@ -225,16 +225,29 @@ module core_subsystem #(
     end
 
     wire start_confirmed_read;
+    wire dma_active;
+    wire dma_bus_grant;
+    wire dma_mem_req, dma_mem_we;
+    wire [15:0] dma_mem_addr;
+    wire [7:0]  dma_mem_wdata;
+    wire dma_io_we;
+    wire [15:0] dma_io_addr;
+    wire [7:0]  dma_io_wdata;
+    wire [7:0]  dma_port_rdata;
+    wire        decoded_dma_port_we, decoded_dma_port_re;
+    wire        nextreg_z80n_we;
+    wire [7:0]  nextreg_z80n_reg, nextreg_z80n_val;
+    wire [15:0] eff_addr = dma_bus_grant ? dma_mem_addr : addr;
 
     spectrum_mmu mmu (
         .clk_sys(clk_sys), .rst_n(rst_n), .run(guest_run), .paging_id(paging_id_r),
-        .rom_valid_mask(rom_valid_mask_r), .addr(addr),
+        .rom_valid_mask(rom_valid_mask_r), .addr(eff_addr),
         .port_write(io_write_done), .port_data(cpu_DO[5:0]),
         .beta_enable(beta_enable_r),
         .divmmc_enable(divmmc_en_r),
         .divmmc_ctrl_we(decoded_divmmc_ctrl_we),
         .divmmc_ctrl_wdata(cpu_DO),
-        .opcode_read(guest_on && (mem_read || start_confirmed_read) && !m1_n),
+        .opcode_read(guest_on && !dma_bus_grant && (mem_read || start_confirmed_read) && !m1_n),
         .is_ram(ula_bus_is_ram), .ram_bank(ula_bus_ram_bank), .mapped(mapped),
         .physical_addr(physical_addr), .screen_bank7(screen_bank7),
         .paging_locked(paging_locked), .disk_motor(disk_motor),
@@ -285,15 +298,49 @@ module core_subsystem #(
     wire [2:0] l2_active_bank_idx = l2_active_bank_sub[2:0];
     wire [2:0] l2_shadow_bank_idx = l2_shadow_bank_sub[2:0];
     wire       l2_unused_bank_hi  = &{1'b0, l2_active_bank_sub[7:3], l2_shadow_bank_sub[7:3]};
-    wire       l2_in_win = (l2_bank_sel == 2'b11) ? (addr[15:14] != 2'b11) : (addr[15:14] == 2'b00);
+    wire       l2_in_win = (l2_bank_sel == 2'b11) ? (eff_addr[15:14] != 2'b11) : (eff_addr[15:14] == 2'b00);
     wire       l2_wr_ok  = l2_wr_en && mem_write && l2_in_win;
     wire       l2_rd_ok  = l2_rd_en && mem_read && l2_in_win;
     wire       l2_mem_ok = l2_wr_ok || l2_rd_ok;
     wire       next_l2_rd_ok = l2_rd_en && l2_in_win;
     wire [2:0] l2_page_base = l2_shadow ? l2_shadow_bank_idx : l2_active_bank_idx;
-    wire [2:0] l2_page_off  = (l2_bank_sel == 2'b11) ? {1'b0, addr[15:14]} : {1'b0, l2_bank_sel};
+    wire [2:0] l2_page_off  = (l2_bank_sel == 2'b11) ? {1'b0, eff_addr[15:14]} : {1'b0, l2_bank_sel};
     wire [2:0] l2_page_bank = l2_page_base + l2_page_off;
-    wire [21:0] l2_phys_addr = {5'b10110, l2_page_bank, addr[13:0]};
+    wire [21:0] l2_phys_addr = {5'b10110, l2_page_bank, eff_addr[13:0]};
+
+    // ZX Spectrum Next 8 KiB MMU (NextREG 0x50..0x57, 128 x 8 KiB = 1 MiB RAM):
+    //   pages  0..15  -> SDRAM 0x000000..0x01FFFF (128K classic RAM, 1:1 match)
+    //   pages 16..27  -> SDRAM 0x2C0000..0x2D7FFF (96 KiB Layer 2 double buffer)
+    //   pages 28..127 -> SDRAM 0x2E0000..0x3A7FFF (800 KiB extended Next RAM)
+    reg [7:0] mmu_override;
+    reg [6:0] mmu_page0, mmu_page1, mmu_page2, mmu_page3;
+    reg [6:0] mmu_page4, mmu_page5, mmu_page6, mmu_page7;
+    wire [2:0] mmu_slot = eff_addr[15:13];
+    wire       mmu_ovr_hit = mmu_override[mmu_slot];
+    reg  [6:0] mmu_cur_page;
+    always @* begin
+        case (mmu_slot)
+            3'd0: mmu_cur_page = mmu_page0;
+            3'd1: mmu_cur_page = mmu_page1;
+            3'd2: mmu_cur_page = mmu_page2;
+            3'd3: mmu_cur_page = mmu_page3;
+            3'd4: mmu_cur_page = mmu_page4;
+            3'd5: mmu_cur_page = mmu_page5;
+            3'd6: mmu_cur_page = mmu_page6;
+            default: mmu_cur_page = mmu_page7;
+        endcase
+    end
+    wire [6:0] mmu_page_m16 = mmu_cur_page - 7'd16;
+    wire [6:0] mmu_page_m28 = mmu_cur_page - 7'd28;
+    wire [21:0] mmu_phys_addr =
+        (mmu_cur_page < 7'd16) ? {5'b00000, mmu_cur_page[3:0], eff_addr[12:0]} :
+        (mmu_cur_page < 7'd28) ? (22'h2c0000 + {5'd0, mmu_page_m16[3:0], eff_addr[12:0]}) :
+                                 (22'h2e0000 + {2'd0, mmu_page_m28, eff_addr[12:0]});
+    wire       mmu_unused_hi = &{1'b0, mmu_page_m16[6:4]};
+    wire       dma_l2_ok = l2_in_win && (dma_mem_we ? l2_wr_en : l2_rd_en);
+    wire [21:0] dma_phys_addr = dma_l2_ok   ? l2_phys_addr :
+                                mmu_ovr_hit ? mmu_phys_addr :
+                                              physical_addr;
 
     assign l2_enable      = l2_visible && guest_run;
     assign l2_active_bank = l2_active_bank_idx;
@@ -306,8 +353,9 @@ module core_subsystem #(
     wire nmi_read_ok = nmi_overlay && mem_read && !mem_write && overlay_page0;
     wire nmi_write_ok = nmi_overlay && mem_write && overlay_page0 && (addr[7:6] == 2'b11);
     wire nmi_mem_ok = nmi_read_ok || nmi_write_ok;
-    wire guest_mapped = mapped || snap_read_ok || nmi_read_ok || l2_rd_ok;
-    wire guest_access = guest_on && (snap_read_ok || nmi_mem_ok || l2_mem_ok ||
+    wire mmu_mem_ok = mmu_ovr_hit && (mem_read || mem_write);
+    wire guest_mapped = mapped || snap_read_ok || nmi_read_ok || l2_rd_ok || mmu_ovr_hit;
+    wire guest_access = guest_on && (snap_read_ok || nmi_mem_ok || l2_mem_ok || mmu_mem_ok ||
                         (mapped && (mem_read || (mem_write && ula_bus_is_ram))));
     wire boot_access = cpu_on && boot_overlay && (strobed_read || mem_write || io_cycle);
     reg        cpu_mem_req_r;
@@ -403,10 +451,15 @@ module core_subsystem #(
         end
     end
 
+    reg dma_mem_owner;
+    reg dma_rd_pending;
+    wire dma_mem_accept = dma_mem_owner && mem_take;
+    wire dma_mem_rvalid = dma_rd_pending && cpu_mem_rvalid;
     wire next_snap_read_ok = snap_overlay && overlay_page0;
     wire next_nmi_read_ok  = nmi_overlay && overlay_page0;
     wire read_issue_valid  = start_confirmed_read && !access_taken && !read_pending &&
-                             (next_snap_read_ok || next_nmi_read_ok || next_l2_rd_ok || mapped);
+                             (next_snap_read_ok || next_nmi_read_ok || next_l2_rd_ok ||
+                              mmu_ovr_hit || mapped);
 
     always @(posedge clk_sys or negedge rst_n) begin
         if (!rst_n) begin
@@ -414,25 +467,51 @@ module core_subsystem #(
             cpu_mem_addr_r  <= 22'd0;
             cpu_mem_we_r    <= 1'b0;
             cpu_mem_wdata_r <= 8'd0;
-        end else if (read_issue_valid) begin
-            cpu_mem_req_r   <= 1'b1;
-            cpu_mem_addr_r  <= next_snap_read_ok ? {14'h04a0, addr[7:0]} :
-                               next_nmi_read_ok  ? {14'h04a1, addr[7:0]} :
-                               next_l2_rd_ok     ? l2_phys_addr :
-                                                   physical_addr;
-            cpu_mem_we_r    <= 1'b0;
-            cpu_mem_wdata_r <= 8'd0;
-        end else if (!guest_access || access_taken || read_pending || mem_take) begin
-            cpu_mem_req_r   <= 1'b0;
-            cpu_mem_we_r    <= 1'b0;
-        end else if (!cpu_mem_req_r) begin
-            cpu_mem_req_r   <= 1'b1;
-            cpu_mem_addr_r  <= snap_read_ok ? {14'h04a0, addr[7:0]} :
-                               nmi_mem_ok   ? {14'h04a1, addr[7:0]} :
-                               l2_mem_ok    ? l2_phys_addr :
-                                              physical_addr;
-            cpu_mem_we_r    <= mem_write && !snap_read_ok && !nmi_read_ok;
-            cpu_mem_wdata_r <= cpu_DO;
+            dma_mem_owner   <= 1'b0;
+            dma_rd_pending  <= 1'b0;
+        end else begin
+            if (dma_mem_owner && mem_take && !cpu_mem_we_r)
+                dma_rd_pending <= 1'b1;
+            else if (cpu_mem_rvalid)
+                dma_rd_pending <= 1'b0;
+
+            if (dma_bus_grant) begin
+                if (!dma_mem_req || (dma_mem_owner && mem_take)) begin
+                    cpu_mem_req_r <= 1'b0;
+                    cpu_mem_we_r  <= 1'b0;
+                    dma_mem_owner <= 1'b0;
+                end else if (!cpu_mem_req_r) begin
+                    cpu_mem_req_r   <= 1'b1;
+                    cpu_mem_addr_r  <= dma_phys_addr;
+                    cpu_mem_we_r    <= dma_mem_we;
+                    cpu_mem_wdata_r <= dma_mem_wdata;
+                    dma_mem_owner   <= 1'b1;
+                end
+            end else if (read_issue_valid) begin
+                cpu_mem_req_r   <= 1'b1;
+                cpu_mem_addr_r  <= next_snap_read_ok ? {14'h04a0, addr[7:0]} :
+                                   next_nmi_read_ok  ? {14'h04a1, addr[7:0]} :
+                                   next_l2_rd_ok     ? l2_phys_addr :
+                                   mmu_ovr_hit       ? mmu_phys_addr :
+                                                       physical_addr;
+                cpu_mem_we_r    <= 1'b0;
+                cpu_mem_wdata_r <= 8'd0;
+                dma_mem_owner   <= 1'b0;
+            end else if (!guest_access || access_taken || read_pending || mem_take) begin
+                cpu_mem_req_r   <= 1'b0;
+                cpu_mem_we_r    <= 1'b0;
+                dma_mem_owner   <= 1'b0;
+            end else if (!cpu_mem_req_r) begin
+                cpu_mem_req_r   <= 1'b1;
+                cpu_mem_addr_r  <= snap_read_ok ? {14'h04a0, addr[7:0]} :
+                                   nmi_mem_ok   ? {14'h04a1, addr[7:0]} :
+                                   l2_mem_ok    ? l2_phys_addr :
+                                   mmu_ovr_hit  ? mmu_phys_addr :
+                                                  physical_addr;
+                cpu_mem_we_r    <= mem_write && !snap_read_ok && !nmi_read_ok;
+                cpu_mem_wdata_r <= cpu_DO;
+                dma_mem_owner   <= 1'b0;
+            end
         end
     end
 
@@ -455,7 +534,7 @@ module core_subsystem #(
     always @(posedge clk_sys or negedge rst_n) begin
         if (!rst_n)
             read_pending <= 1'b0;
-        else if (mem_take && !cpu_mem_we)
+        else if (!dma_mem_owner && mem_take && !cpu_mem_we)
             read_pending <= 1'b1;
         else if (cpu_mem_rvalid)
             read_pending <= 1'b0;
@@ -502,10 +581,12 @@ module core_subsystem #(
     // phase pending and omits whole T-states from CPU time only.
     wire pos_phase = (turbo_active ? 1'b1 : ce_cpu) && !cpu_high;
     wire neg_phase = (turbo_active ? 1'b1 : (ce_ula && !ce_cpu)) && cpu_high;
-    wire hold_idle = !bus_busy && hold_idle_cond_r;
+    wire hold_idle = !bus_busy && (hold_idle_cond_r || dma_active);
+    assign dma_bus_grant = dma_active && guest_on && !bus_busy && !read_pending;
     wire cpu_clock_run = phase_ready && !hold_idle;
     assign cpu_quiesced = cpu_quiesce && cpu_quiesce_r && (!cpu_on || !bus_busy) &&
-                          !read_pending && !cpu_mem_req_r && !phase_pending;
+                          !read_pending && !cpu_mem_req_r && !phase_pending &&
+                          !dma_active && !dma_rd_pending;
     // Complete the fabric handshake before releasing the CPU phase.
     wire boot_wait = boot_access && !access_taken;
 
@@ -641,7 +722,23 @@ module core_subsystem #(
         .iorq_n(iorq_n), .rd_n(rd_n), .wr_n(wr_n), .rfsh_n(rfsh_n), .addr(addr),
         .data_in(cpu_DI), .data_out(cpu_DO), .read_on_neg(read_on_neg),
         .strobed_memory(strobed_memory), .strobed_read(strobed_read),
-        .strobed_write(mem_write), .strobed_io(io_cycle)
+        .strobed_write(mem_write), .strobed_io(io_cycle),
+        .nextreg_z80n_we(nextreg_z80n_we),
+        .nextreg_z80n_reg(nextreg_z80n_reg),
+        .nextreg_z80n_val(nextreg_z80n_val)
+    );
+
+    z80_dma dma (
+        .clk_sys(clk_sys), .rst_n(rst_n), .run(guest_run),
+        .port_we(decoded_dma_port_we), .port_re(decoded_dma_port_re),
+        .port_wdata(cpu_DO), .port_rdata(dma_port_rdata),
+        .dma_active(dma_active), .dma_bus_grant(dma_bus_grant),
+        .dma_mem_req(dma_mem_req), .dma_mem_addr(dma_mem_addr),
+        .dma_mem_we(dma_mem_we), .dma_mem_wdata(dma_mem_wdata),
+        .dma_mem_accept(dma_mem_accept), .dma_mem_rvalid(dma_mem_rvalid),
+        .dma_mem_rdata(cpu_mem_rdata),
+        .dma_io_we(dma_io_we), .dma_io_addr(dma_io_addr),
+        .dma_io_wdata(dma_io_wdata), .dma_io_rdata(io_rdata_r)
     );
 
     // ULAplus 64x8 palette RAM (1 M4K) + mode/register control
@@ -698,7 +795,7 @@ module core_subsystem #(
                 8'h07:   nextreg_rdata_c = {2'b00, eff_turbo_cfg, 1'b0, 2'b00, eff_turbo_cfg, 1'b0};
                 8'h08:   nextreg_rdata_c = {2'b00, nextreg_ay_acb, 1'b0, nextreg_dac_en, 1'b0, nextreg_turbosound_en, 1'b0};
                 8'h0a:   nextreg_rdata_c = {3'b000, divmmc_en_r, 4'b0000};
-                8'h0e:   nextreg_rdata_c = 8'h09; // Core Sub-version: v0.9.0 (Layer 2)
+                8'h0e:   nextreg_rdata_c = 8'h0a; // Core Sub-version: v0.10.0 (MMU + Z80-DMA)
                 8'h12:   nextreg_rdata_c = nextreg_l2_active_bank;
                 8'h13:   nextreg_rdata_c = nextreg_l2_shadow_bank;
                 8'h14:   nextreg_rdata_c = nextreg_l2_trans_color;
@@ -706,10 +803,25 @@ module core_subsystem #(
                 8'h16:   nextreg_rdata_c = nextreg_l2_scroll_x;
                 8'h17:   nextreg_rdata_c = nextreg_l2_scroll_y;
                 8'h43:   nextreg_rdata_c = {7'd0, ulaplus_en};
+                8'h50:   nextreg_rdata_c = mmu_override[0] ? {1'b0, mmu_page0} : 8'hff;
+                8'h51:   nextreg_rdata_c = mmu_override[1] ? {1'b0, mmu_page1} : 8'hff;
+                8'h52:   nextreg_rdata_c = {1'b0, mmu_page2};
+                8'h53:   nextreg_rdata_c = {1'b0, mmu_page3};
+                8'h54:   nextreg_rdata_c = {1'b0, mmu_page4};
+                8'h55:   nextreg_rdata_c = {1'b0, mmu_page5};
+                8'h56:   nextreg_rdata_c = {1'b0, mmu_page6};
+                8'h57:   nextreg_rdata_c = {1'b0, mmu_page7};
                 default: nextreg_rdata_c = 8'h00;
             endcase
         end
     end
+
+    wire       dma_dac_we = dma_io_we && (dma_io_addr[7:0] == 8'hdf || dma_io_addr[7:0] == 8'hfb);
+    wire       dma_nr_we  = dma_io_we && (dma_io_addr == 16'h253b);
+    wire       nr_write_en  = nextreg_data_we || nextreg_z80n_we || dma_nr_we;
+    wire [7:0] nr_write_reg = nextreg_z80n_we ? nextreg_z80n_reg : nextreg_sel;
+    wire [7:0] nr_write_val = nextreg_z80n_we ? nextreg_z80n_val :
+                              dma_nr_we       ? dma_io_wdata     : cpu_DO;
 
     always @(posedge clk_sys) begin
         if (ulaplus_pal_we)
@@ -718,7 +830,7 @@ module core_subsystem #(
         l2_show_d1    <= l2_show;
         l2_rgb_d1     <= l2_gggrrrbb;
         nextreg_rdata <= nextreg_rdata_c;
-        dac_wdata     <= cpu_DO;
+        dac_wdata     <= dma_dac_we ? dma_io_wdata : cpu_DO;
         divmmc_spi_rdata_r <= divmmc_spi_rdata;
     end
 
@@ -745,12 +857,21 @@ module core_subsystem #(
             nextreg_l2_priority    <= 3'd0;
             nextreg_l2_scroll_x    <= 8'd0;
             nextreg_l2_scroll_y    <= 8'd0;
+            mmu_override           <= 8'h00;
+            mmu_page0              <= 7'd0;
+            mmu_page1              <= 7'd1;
+            mmu_page2              <= 7'd10;
+            mmu_page3              <= 7'd11;
+            mmu_page4              <= 7'd4;
+            mmu_page5              <= 7'd5;
+            mmu_page6              <= 7'd0;
+            mmu_page7              <= 7'd1;
             dac_we                 <= 1'b0;
         end else begin
             ulaplus_rd_was_ula <= ula_px_ce;
             if (!ulaplus_rd_was_ula)
                 ulaplus_cpu_q <= ulaplus_ram_q;
-            dac_we <= guest_run && decoded_dac_we;
+            dac_we <= guest_run && (decoded_dac_we || dma_dac_we);
             if (!guest_run) begin
                 ulaplus_reg            <= 8'd0;
                 ulaplus_en             <= 1'b0;
@@ -771,6 +892,15 @@ module core_subsystem #(
                 nextreg_l2_priority    <= 3'd0;
                 nextreg_l2_scroll_x    <= 8'd0;
                 nextreg_l2_scroll_y    <= 8'd0;
+                mmu_override           <= 8'h00;
+                mmu_page0              <= 7'd0;
+                mmu_page1              <= 7'd1;
+                mmu_page2              <= 7'd10;
+                mmu_page3              <= 7'd11;
+                mmu_page4              <= 7'd4;
+                mmu_page5              <= 7'd5;
+                mmu_page6              <= 7'd0;
+                mmu_page7              <= 7'd1;
             end else begin
                 if (ulaplus_reg_we)
                     ulaplus_reg <= cpu_DO;
@@ -783,26 +913,46 @@ module core_subsystem #(
                     l2_shadow   <= cpu_DO[3];
                     l2_bank_sel <= cpu_DO[7:6];
                 end
+                // Classic 7FFDh paging clears MMU6/MMU7 NextREG override
+                if (io_write_done && !addr[15] && !addr[1] && (addr[14] || !is_plus3) && !paging_locked) begin
+                    mmu_override[7:6] <= 2'b00;
+                    mmu_page6         <= {3'd0, cpu_DO[2:0], 1'b0};
+                    mmu_page7         <= {3'd0, cpu_DO[2:0], 1'b1};
+                end
                 if (nextreg_sel_we)
                     nextreg_sel <= cpu_DO;
-                if (nextreg_data_we) begin
-                    case (nextreg_sel)
+                if (nr_write_en) begin
+                    case (nr_write_reg)
                         8'h07: begin
                             nextreg_turbo_ovr <= 1'b1;
-                            nextreg_turbo_val <= (cpu_DO[1:0] != 2'b00);
+                            nextreg_turbo_val <= (nr_write_val[1:0] != 2'b00);
                         end
                         8'h08: begin
-                            nextreg_turbosound_en <= cpu_DO[1];
-                            nextreg_dac_en        <= cpu_DO[3];
-                            nextreg_ay_acb        <= cpu_DO[5];
+                            nextreg_turbosound_en <= nr_write_val[1];
+                            nextreg_dac_en        <= nr_write_val[3];
+                            nextreg_ay_acb        <= nr_write_val[5];
                         end
-                        8'h12: nextreg_l2_active_bank <= cpu_DO;
-                        8'h13: nextreg_l2_shadow_bank <= cpu_DO;
-                        8'h14: nextreg_l2_trans_color <= cpu_DO;
-                        8'h15: nextreg_l2_priority    <= cpu_DO[4:2];
-                        8'h16: nextreg_l2_scroll_x    <= cpu_DO;
-                        8'h17: nextreg_l2_scroll_y    <= cpu_DO;
-                        8'h43: ulaplus_en <= cpu_DO[0];
+                        8'h12: nextreg_l2_active_bank <= nr_write_val;
+                        8'h13: nextreg_l2_shadow_bank <= nr_write_val;
+                        8'h14: nextreg_l2_trans_color <= nr_write_val;
+                        8'h15: nextreg_l2_priority    <= nr_write_val[4:2];
+                        8'h16: nextreg_l2_scroll_x    <= nr_write_val;
+                        8'h17: nextreg_l2_scroll_y    <= nr_write_val;
+                        8'h43: ulaplus_en             <= nr_write_val[0];
+                        8'h50: begin
+                            mmu_override[0] <= (nr_write_val != 8'hff);
+                            mmu_page0       <= nr_write_val[6:0];
+                        end
+                        8'h51: begin
+                            mmu_override[1] <= (nr_write_val != 8'hff);
+                            mmu_page1       <= nr_write_val[6:0];
+                        end
+                        8'h52: begin mmu_override[2] <= 1'b1; mmu_page2 <= nr_write_val[6:0]; end
+                        8'h53: begin mmu_override[3] <= 1'b1; mmu_page3 <= nr_write_val[6:0]; end
+                        8'h54: begin mmu_override[4] <= 1'b1; mmu_page4 <= nr_write_val[6:0]; end
+                        8'h55: begin mmu_override[5] <= 1'b1; mmu_page5 <= nr_write_val[6:0]; end
+                        8'h56: begin mmu_override[6] <= 1'b1; mmu_page6 <= nr_write_val[6:0]; end
+                        8'h57: begin mmu_override[7] <= 1'b1; mmu_page7 <= nr_write_val[6:0]; end
                         default: ;
                     endcase
                 end
@@ -897,6 +1047,9 @@ module core_subsystem #(
         .divmmc_spi_we(decoded_divmmc_spi_we),
         .divmmc_spi_rdata(divmmc_spi_rdata_r),
         .l2_port_we(decoded_l2_port_we),
+        .dma_port_we(decoded_dma_port_we),
+        .dma_port_re(decoded_dma_port_re),
+        .dma_port_rdata(dma_port_rdata),
         .rdata(io_rdata)
     );
 endmodule

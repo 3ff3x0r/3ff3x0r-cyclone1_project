@@ -4,7 +4,7 @@ module spectrum_top #(
     parameter [14:0] ROM_SLOT_BYTES = 15'd16384,
     parameter USE_INTERNAL_LOADER_REGS = 1'b0,
     parameter [0:0] EPCS_SIM_MODEL = 1'b0,
-    parameter [7:0]  CORE_VER_MAJ_MIN = 8'h09,
+    parameter [7:0]  CORE_VER_MAJ_MIN = 8'h0a,
     parameter [7:0]  CORE_VER_PATCH   = 8'd0,
     parameter [27:0] CORE_GIT_HASH    = 28'h0000000
 ) (

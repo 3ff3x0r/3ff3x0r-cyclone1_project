@@ -51,6 +51,9 @@ module spectrum_io (
     output wire        divmmc_spi_we,
     input  wire [7:0]  divmmc_spi_rdata,
     output wire        l2_port_we,
+    output wire        dma_port_we,
+    output wire        dma_port_re,
+    input  wire [7:0]  dma_port_rdata,
     output reg  [7:0]  rdata
 );
     wire fe_select = !addr[0];
@@ -155,9 +158,14 @@ module spectrum_io (
     // ZX Spectrum Next Layer 2 Access Port: 123Bh (write)
     assign l2_port_we = write_done && (addr == 16'h123b);
 
+    // ZX Spectrum Next Z80-DMA (zxnDMA): ports 6Bh and 0Bh (R/W)
+    wire dma_port_sel = (addr[7:0] == 8'h6b) || (addr[7:0] == 8'h0b);
+    assign dma_port_we = write_done && dma_port_sel;
+    assign dma_port_re = cycle_done && !write_cycle && dma_port_sel;
+
     reg [4:0] selected_keys_r;
     reg sel_asic_r, sel_fe_r, sel_kempston_r, sel_ay_read_r;
-    reg sel_disk_r, sel_uart_r, sel_ulaplus_r, sel_nextreg_r, sel_divmmc_r;
+    reg sel_disk_r, sel_uart_r, sel_ulaplus_r, sel_nextreg_r, sel_divmmc_r, sel_dma_r;
     always @(posedge clk_sys or negedge rst_n) begin
         if (!rst_n) begin
             selected_keys_r <= 5'h1f;
@@ -170,6 +178,7 @@ module spectrum_io (
             sel_ulaplus_r   <= 1'b0;
             sel_nextreg_r   <= 1'b0;
             sel_divmmc_r    <= 1'b0;
+            sel_dma_r       <= 1'b0;
         end else begin
             selected_keys_r <= selected_keys;
             sel_asic_r      <= is_plus3 && !paging_locked && (addr & 16'hf003) == 16'h0001;
@@ -181,6 +190,7 @@ module spectrum_io (
             sel_ulaplus_r   <= ulaplus_data_sel;
             sel_nextreg_r   <= nextreg_sel_hit || nextreg_data_hit;
             sel_divmmc_r    <= divmmc_spi_sel;
+            sel_dma_r       <= dma_port_sel;
         end
     end
 
@@ -206,6 +216,8 @@ module spectrum_io (
             rdata = nextreg_rdata;
         if (sel_divmmc_r)
             rdata = divmmc_spi_rdata;
+        if (sel_dma_r)
+            rdata = dma_port_rdata;
     end
 
     always @(posedge clk_sys or negedge rst_n) begin

@@ -89,7 +89,10 @@ entity T80pa is
         DO          : out std_logic_vector(7 downto 0);
         REG         : out std_logic_vector(211 downto 0); -- IFF2, IFF1, IM, IY, HL', DE', BC', IX, HL, DE, BC, PC, SP, R, I, F', A', F, A
         DIRSet      : in  std_logic := '0';
-        DIR         : in  std_logic_vector(211 downto 0) := (others => '0') -- IFF2, IFF1, IM, IY, HL', DE', BC', IX, HL, DE, BC, PC, SP, R, I, F', A', F, A
+        DIR         : in  std_logic_vector(211 downto 0) := (others => '0'); -- IFF2, IFF1, IM, IY, HL', DE', BC', IX, HL, DE, BC, PC, SP, R, I, F', A', F, A
+        NextReg_Tog  : out std_logic;
+        NextReg_Addr : out std_logic_vector(7 downto 0);
+        NextReg_Data : out std_logic_vector(7 downto 0)
     );
 end T80pa;
 
@@ -120,7 +123,7 @@ begin
                   (MCycle /= "001" and NoRead = '0' and IORQ = '0' and Write = '0'))
                  else '0';
 
-    u0 : T80
+    u0 : entity work.T80
         generic map(
             Mode    => Mode,
             IOWait  => 1
@@ -150,7 +153,10 @@ begin
             OUT0    => OUT0,
             IntCycle_n => IntCycle_n,
             DIRSet  => DIRSet,
-            DIR     => DIR
+            DIR     => DIR,
+            NextReg_Tog  => NextReg_Tog,
+            NextReg_Addr => NextReg_Addr,
+            NextReg_Data => NextReg_Data
         );
 
     process(CLK)

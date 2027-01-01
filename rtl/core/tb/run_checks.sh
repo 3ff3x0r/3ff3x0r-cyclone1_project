@@ -21,17 +21,26 @@ if [[ ${1:-} == --mmu-only ]]; then
 fi
 
 donor=vendor/ZX_Spectrum-128K_MIST/T80
-rtl=(rtl/core/{core_subsystem,cpu_clock_bridge,spectrum_mmu,spectrum_io,spectrum_ula}.v)
+rtl=(rtl/core/{core_subsystem,cpu_clock_bridge,spectrum_mmu,spectrum_io,spectrum_ula,z80_dma}.v)
 wrapper=rtl/core/spectrum_cpu.vhd
 native_tb=rtl/core/tb/spectrum_cpu_tb.vhd
 ghdl_opts=(--std=93 -fsynopsys -fexplicit --syn-binding)
 
 analyze_cpu() {
     local work=$1 source=$2
+    local t80pa=rtl/core/T80pa.vhd
     mkdir -p "$work"
+    if [[ "$source" == "$donor/T80.vhd" ]]; then
+        t80pa="$work/T80pa_donor.vhd"
+        sed -e 's/DIR     => DIR,/DIR     => DIR/' \
+            -e '/NextReg_Tog  =>/d' \
+            -e '/NextReg_Addr =>/d' \
+            -e '/NextReg_Data =>/d' \
+            rtl/core/T80pa.vhd > "$t80pa"
+    fi
     # T80_MCode's local F case-insensitively shadows the flags input.
     ghdl -a "${ghdl_opts[@]}" --workdir="$work" -Werror -Wno-hide \
-        "$donor"/T80_{Pack,ALU,MCode,Reg}.vhd "$source" rtl/core/T80pa.vhd
+        "$donor"/T80_{Pack,ALU,MCode,Reg}.vhd "$source" "$t80pa"
     ghdl -a --std=93 --workdir="$work" -Werror "$wrapper" "$native_tb"
     (cd "$work" && ghdl -e "${ghdl_opts[@]}" -Werror spectrum_cpu_tb)
 }
@@ -79,6 +88,9 @@ cat >> "$build/spectrum_cpu.v" <<'VERILOG'
     assign im_mode = 2'd0;
     assign addr = 16'd0;
     assign data_out = 8'd0;
+    assign nextreg_tog = 1'b0;
+    assign nextreg_addr = 8'd0;
+    assign nextreg_data = 8'd0;
 endmodule
 VERILOG
 verilator --lint-only -Wall --language 1364-2001 --top-module core_subsystem \

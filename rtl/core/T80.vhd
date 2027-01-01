@@ -163,7 +163,10 @@ entity T80 is
 		REG        : out std_logic_vector(211 downto 0); -- IFF2, IFF1, IM, IY, HL', DE', BC', IX, HL, DE, BC, PC, SP, R, I, F', A', F, A
 
 		DIRSet     : in  std_logic := '0';
-		DIR        : in  std_logic_vector(211 downto 0) := (others => '0') -- IFF2, IFF1, IM, IY, HL', DE', BC', IX, HL, DE, BC, PC, SP, R, I, F', A', F, A
+		DIR        : in  std_logic_vector(211 downto 0) := (others => '0'); -- IFF2, IFF1, IM, IY, HL', DE', BC', IX, HL, DE, BC, PC, SP, R, I, F', A', F, A
+		NextReg_Tog  : out std_logic;
+		NextReg_Addr : out std_logic_vector(7 downto 0);
+		NextReg_Data : out std_logic_vector(7 downto 0)
 	);
 end T80;
 
@@ -299,6 +302,9 @@ architecture rtl of T80 is
 	signal z80n_exec            : std_logic;
 	signal z80n_add16_exec      : std_logic;
 	signal z80n_imm_lo          : std_logic_vector(7 downto 0);
+	signal z80n_nr_tog          : std_logic;
+	signal z80n_nr_addr         : std_logic_vector(7 downto 0);
+	signal z80n_nr_data         : std_logic_vector(7 downto 0);
 	signal z80n_bc              : std_logic_vector(15 downto 0);
 	signal z80n_de              : std_logic_vector(15 downto 0);
 	signal z80n_hl              : std_logic_vector(15 downto 0);
@@ -453,6 +459,9 @@ begin
 			XY_Ind <= '0';
 			I_RXDD <= '0';
 			z80n_imm_lo <= (others => '0');
+			z80n_nr_tog <= '0';
+			z80n_nr_addr <= (others => '0');
+			z80n_nr_data <= (others => '0');
 
 		elsif rising_edge(CLK_n) then
 
@@ -473,10 +482,10 @@ begin
 				Save_ALU_r <= '0';
 				Read_To_Reg_r <= "00000";
 
-				if ISet = "10" and IR = x"27" then
-					MCycles <= "010"; -- Z80N TEST n
-				elsif ISet = "10" and (IR = x"34" or IR = x"35" or IR = x"36") then
-					MCycles <= "011"; -- Z80N ADD HL/DE/BC, nn
+				if ISet = "10" and (IR = x"27" or IR = x"92") then
+					MCycles <= "010"; -- Z80N TEST n / NEXTREG r, A
+				elsif ISet = "10" and (IR = x"34" or IR = x"35" or IR = x"36" or IR = x"91") then
+					MCycles <= "011"; -- Z80N ADD HL/DE/BC, nn / NEXTREG r, n
 				else
 					MCycles <= MCycles_d;
 				end if;
@@ -681,8 +690,8 @@ begin
 							WZ <= std_logic_vector(signed(PC) + signed(DI_Reg));
 						elsif Inc_PC = '1' or
 							(ISet = "10" and
-							 ((MCycle = "010" and (IR = x"27" or IR = x"34" or IR = x"35" or IR = x"36")) or
-							  (MCycle = "011" and (IR = x"34" or IR = x"35" or IR = x"36")))) then
+							 ((MCycle = "010" and (IR = x"27" or IR = x"34" or IR = x"35" or IR = x"36" or IR = x"91" or IR = x"92")) or
+							  (MCycle = "011" and (IR = x"34" or IR = x"35" or IR = x"36" or IR = x"91")))) then
 							PC <= PC + 1;
 						end if;
 						if BTR_r = '1' then
@@ -838,9 +847,19 @@ begin
 							z80n_test(4) xor z80n_test(5) xor z80n_test(6) xor z80n_test(7));
 						F(Flag_N) <= '0';
 						F(Flag_C) <= '0';
-					elsif IR = x"34" or IR = x"35" or IR = x"36" then
+					elsif IR = x"34" or IR = x"35" or IR = x"36" or IR = x"91" then
 						z80n_imm_lo <= DI_Reg;
+					elsif IR = x"92" then -- Z80N NEXTREG r, A
+						z80n_nr_tog  <= not z80n_nr_tog;
+						z80n_nr_addr <= DI_Reg;
+						z80n_nr_data <= ACC;
 					end if;
+				end if;
+				if T_Res = '1' and ISet = "10" and MCycle = "011" and IR = x"91" then
+					-- Z80N NEXTREG r, n
+					z80n_nr_tog  <= not z80n_nr_tog;
+					z80n_nr_addr <= z80n_imm_lo;
+					z80n_nr_data <= DI_Reg;
 				end if;
 
 				if TState = 1 and Auto_Wait_t1 = '0' then
@@ -952,6 +971,10 @@ begin
 			end if;
 		end if;
 	end process;
+
+	NextReg_Tog  <= z80n_nr_tog;
+	NextReg_Addr <= z80n_nr_addr;
+	NextReg_Data <= z80n_nr_data;
 
 	z80n_exec <= '1' when ISet = "10" and MCycle = "001" and TState = "011" else '0';
 	z80n_add16_exec <= '1' when ISet = "10" and MCycle = "011" and T_Res = '1' and

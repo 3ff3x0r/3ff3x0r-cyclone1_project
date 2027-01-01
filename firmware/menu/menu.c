@@ -5,7 +5,7 @@
 #include "snap.h"
 #include <string.h>
 
-#define MENU_VERSION "v0.9.0"
+#define MENU_VERSION "v0.10.0"
 
 #define MAX_ENTRIES 64
 #define PAGE_ROWS   13

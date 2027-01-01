@@ -19,8 +19,11 @@ entity spectrum_cpu is
         read_on_neg : out std_logic;
         im_mode     : out std_logic_vector(1 downto 0);
         addr        : out std_logic_vector(15 downto 0);
-        data_in     : in  std_logic_vector(7 downto 0);
-        data_out    : out std_logic_vector(7 downto 0)
+        data_in      : in  std_logic_vector(7 downto 0);
+        data_out     : out std_logic_vector(7 downto 0);
+        nextreg_tog  : out std_logic;
+        nextreg_addr : out std_logic_vector(7 downto 0);
+        nextreg_data : out std_logic_vector(7 downto 0)
     );
 end spectrum_cpu;
 
@@ -38,6 +41,8 @@ begin
             RD_n => rd_n, WR_n => wr_n, RFSH_n => rfsh_n, ReadOnNeg => read_on_neg,
             HALT_n => open, BUSAK_n => open, A => addr, DI => data_in,
             DO => data_out, REG => reg_out, OUT0 => '0', DIRSet => '0',
-            DIR => (others => '0')
+            DIR => (others => '0'),
+            NextReg_Tog => nextreg_tog, NextReg_Addr => nextreg_addr,
+            NextReg_Data => nextreg_data
         );
 end rtl;

@@ -31,6 +31,9 @@ cat >> "$build/spectrum_cpu.v" <<'VERILOG'
     assign im_mode = 2'd0;
     assign addr = 16'd0;
     assign data_out = 8'd0;
+    assign nextreg_tog = 1'b0;
+    assign nextreg_addr = 8'd0;
+    assign nextreg_data = 8'd0;
 endmodule
 VERILOG
 
@@ -46,6 +49,7 @@ rtl=(
     rtl/core/cpu_clock_bridge.v
     rtl/core/spectrum_mmu.v
     rtl/core/spectrum_io.v
+    rtl/core/z80_dma.v
     rtl/core/spectrum_ula.v
     rtl/video/video_subsystem.v
     rtl/video/video_clock_enables.v
@@ -113,7 +117,7 @@ iverilog -g2001 -s boot_bus_adapter_tb -o "$build/boot_bus_adapter.vvp" \
 vvp "$build/boot_bus_adapter.vvp"
 
 iverilog -g2001 -s boot_completion_tb -o "$build/boot_completion.vvp" \
-    rtl/core/{core_subsystem,cpu_clock_bridge,spectrum_mmu,spectrum_io,spectrum_ula}.v "$build/cpu_netlist.v" \
+    rtl/core/{core_subsystem,cpu_clock_bridge,spectrum_mmu,spectrum_io,z80_dma,spectrum_ula}.v "$build/cpu_netlist.v" \
     rtl/top/boot_bus_adapter.v rtl/storage/boot_spi_bridge.v rtl/storage/raw_spi_master.v \
     rtl/core/tb/cpu_clock_model.v rtl/top/tb/boot_completion_tb.v
 vvp -N "$build/boot_completion.vvp" "+cpu_align=${CPU_ALIGNMENT:-0}"
@@ -159,6 +163,11 @@ iverilog -g2012 -s phase5_layer2_tb -o "$build/phase5_layer2.vvp" \
     "${rtl[@]}" "$build/cpu_netlist.v" rtl/memory/tb/sdram_x16_model.v \
     rtl/core/tb/cpu_clock_model.v rtl/top/tb/phase5_layer2_tb.v
 vvp -N "$build/phase5_layer2.vvp"
+
+iverilog -g2012 -s phase5_mmu_dma_tb -o "$build/phase5_mmu_dma.vvp" \
+    "${rtl[@]}" "$build/cpu_netlist.v" rtl/memory/tb/sdram_x16_model.v \
+    rtl/core/tb/cpu_clock_model.v rtl/top/tb/phase5_mmu_dma_tb.v
+vvp -N "$build/phase5_mmu_dma.vvp"
 
 # Compile the long raw-SD boot in Verilator to run at production clock ratios.
 verilator --binary --timing --top-module sd_boot_tk90x_tb --Mdir "$build/sd_boot" -j 4 \

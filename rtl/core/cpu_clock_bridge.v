@@ -25,7 +25,10 @@ module cpu_clock_bridge (
     output reg        strobed_memory,
     output reg        strobed_read,
     output reg        strobed_write,
-    output reg        strobed_io
+    output reg        strobed_io,
+    output reg        nextreg_z80n_we,
+    output reg  [7:0] nextreg_z80n_reg,
+    output reg  [7:0] nextreg_z80n_val
 );
     localparam [5:0] BUS_INACTIVE = 6'b111111;
     localparam [36:0] BUS_RESET = {2'b00, 24'b0, BUS_INACTIVE, 5'b0};
@@ -44,6 +47,9 @@ module cpu_clock_bridge (
     wire [15:0] cpu_addr;
     wire [7:0] cpu_data_out;
     wire cpu_m1_n, cpu_mreq_n, cpu_iorq_n, cpu_rd_n, cpu_wr_n, cpu_rfsh_n, cpu_read_on_neg;
+    wire cpu_nr_tog;
+    wire [7:0] cpu_nr_addr, cpu_nr_data;
+    reg  nr_tog_prev;
     // Decode stable T80 strobes directly on the clk_sys capture edge.
     wire cpu_memory = !cpu_mreq_n && cpu_rfsh_n;
     wire cpu_read = cpu_memory && !cpu_rd_n;
@@ -65,7 +71,12 @@ module cpu_clock_bridge (
             reset_owed <= 1'b0;
             {im_mode, addr, data_out, m1_n, mreq_n, iorq_n, rd_n, wr_n, rfsh_n, read_on_neg,
              strobed_memory, strobed_read, strobed_write, strobed_io} <= BUS_RESET;
+            nr_tog_prev      <= 1'b0;
+            nextreg_z80n_we  <= 1'b0;
+            nextreg_z80n_reg <= 8'd0;
+            nextreg_z80n_val <= 8'd0;
         end else begin
+            nextreg_z80n_we <= 1'b0;
             was_running <= run;
             if (reset_requested) begin
                 // A warm reset can be shorter than a CPU clock. Queue it
@@ -91,12 +102,20 @@ module cpu_clock_bridge (
 
             if (published_id != accepted_id)
                 accepted_id <= published_id;
-            if (!run || reset_requested)
+            if (!run || reset_requested) begin
                 {im_mode, addr, data_out, m1_n, mreq_n, iorq_n, rd_n, wr_n, rfsh_n, read_on_neg,
                  strobed_memory, strobed_read, strobed_write, strobed_io} <= BUS_RESET;
-            else if (published_id != accepted_id)
+                nr_tog_prev <= 1'b0;
+            end else if (published_id != accepted_id) begin
                 {im_mode, addr, data_out, m1_n, mreq_n, iorq_n, rd_n, wr_n, rfsh_n, read_on_neg,
                  strobed_memory, strobed_read, strobed_write, strobed_io} <= cpu_bus;
+                if (cpu_nr_tog != nr_tog_prev) begin
+                    nr_tog_prev      <= cpu_nr_tog;
+                    nextreg_z80n_we  <= 1'b1;
+                    nextreg_z80n_reg <= cpu_nr_addr;
+                    nextreg_z80n_val <= cpu_nr_data;
+                end
+            end
         end
     end
 
@@ -143,6 +162,7 @@ module cpu_clock_bridge (
         .int_n(cpu_int_n), .nmi_n(cpu_nmi_n), .m1_n(cpu_m1_n), .mreq_n(cpu_mreq_n),
         .iorq_n(cpu_iorq_n), .rd_n(cpu_rd_n), .wr_n(cpu_wr_n), .rfsh_n(cpu_rfsh_n),
         .im_mode(cpu_im_mode), .addr(cpu_addr), .data_in(cpu_data_in),
-        .data_out(cpu_data_out), .read_on_neg(cpu_read_on_neg)
+        .data_out(cpu_data_out), .read_on_neg(cpu_read_on_neg),
+        .nextreg_tog(cpu_nr_tog), .nextreg_addr(cpu_nr_addr), .nextreg_data(cpu_nr_data)
     );
 endmodule
