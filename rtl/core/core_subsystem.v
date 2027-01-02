@@ -1285,9 +1285,8 @@ module core_subsystem #(
     // Isolate CPU port decode from the AY register and envelope enables.
     // I/O completes on a negative phase, leaving a fabric cycle to deliver
     // the command before the next possible PSG tick. Readback stays live.
-    wire        dma_io_cycle = dma_bus_grant_r && (dma_io_re || dma_io_we);
-    wire [15:0] eff_io_addr  = dma_io_cycle ? dma_io_addr : addr;
-    wire [7:0]  eff_io_wdata = dma_io_we    ? dma_io_wdata : cpu_DO;
+    wire [15:0] eff_io_addr  = dma_bus_grant_r ? dma_io_addr : addr;
+    wire [7:0]  eff_io_wdata = dma_bus_grant_r ? dma_io_wdata : cpu_DO;
 
     always @(posedge clk_sys or negedge rst_n) begin
         if (!rst_n) begin
