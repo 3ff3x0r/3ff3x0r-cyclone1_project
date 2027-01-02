@@ -16,36 +16,73 @@ wait_ready:
     cp #0x18
     jr nz,wait_ready
     ld sp,#0xffff
-    ; Enable EPCS4 ASMI driver: OE_EN=1 (bit 3), nCSO=0 (bit 2), DCLK=0, ASDO=0
-    ld a,#0x08
+    ; Proven EPCS4 wake/select sequence (matches flash.c):
+    ; IDLE (0x0D) -> SEL (0x09) -> RDID (0xAB) -> IDLE (0x0D).
+    ld a,#0x0d
     out (#0xf1),a
-    ; Issue READ (0x03) + 24-bit EPCS4 address 0x07F000 (MSB first).
-    ld a,#0x03
-    out (#0xf8),a
-    ld a,#0x07
-    out (#0xf8),a
-    ld a,#0xf0
+    ld b,#0x40
+dly1:
+    djnz dly1
+    ld a,#0x09
+    out (#0xf1),a
+    ld a,#0xab
     out (#0xf8),a
     xor a
     out (#0xf8),a
+    out (#0xf8),a
+    out (#0xf8),a
+    ld a,#0xff
+    call epcs_xfer
+    ld a,#0x0d
+    out (#0xf1),a
+    ld b,#0x40
+dly2:
+    djnz dly2
+    ; Select EPCS4 and issue READ (0x03) + 24-bit address 0x07F000 (MSB first).
+    ld a,#0x09
+    out (#0xf1),a
+    ld a,#0x03
+    call epcs_xfer
+    ld a,#0x07
+    call epcs_xfer
+    ld a,#0xf0
+    call epcs_xfer
+    xor a
+    call epcs_xfer
     ; Stream 4096 bytes into SDRAM window 0x1000..0x1FFF (0x04B000..0x04BFFF).
-    ; Stage-1 is stored bit-reversed in the .pof so EPCS4 READ returns native bytes.
     ld hl,#0x1000
     ld de,#0x1000
 rd_loop:
     ld a,#0xff
-    out (#0xf8),a
-    in a,(#0xf8)
+    call epcs_xfer
     ld (hl),a
     inc hl
     dec de
     ld a,d
     or e
     jr nz,rd_loop
-    ; Park ASMI driver (OE_EN=0 -> Hi-Z, nCSO=1, DCLK=0, ASDO=1).
-    xor a
+    ; Cleanly deselect and park ASMI driver.
+    ld a,#0x0d
     out (#0xf1),a
+    ld a,#0x04
+    out (#0xf1),a
+    ; Sanity check first byte of Stage-1 (expect 0xF3 = DI).
+    ld a,(0x1000)
+    cp #0xf3
+    jr nz,bad_s1
     jp 0x1000
+bad_s1:
+    ; Solid RED attributes on Bank 5 if Stage-1 is missing/corrupt.
+    ld hl,#0x5800
+    ld de,#0x5801
+    ld bc,#0x02ff
+    ld (hl),#0x12
+    ldir
+    halt
+epcs_xfer:
+    out (#0xf8),a
+    in a,(#0xf8)
+    ret
 """
 
 START = """
