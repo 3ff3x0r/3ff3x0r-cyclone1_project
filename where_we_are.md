@@ -1,8 +1,35 @@
-# Status & Tier 2 Handoff (`v0.15.0` on `main`)
+# Status & Tier 2 Handoff (`v0.16.0` on `main`)
 
 As of 2027-01-02
 
-## Current Release — `v0.15.0` (`c2bd212`, `seed=2`, hardware confirmed on TRHMSX v1.51)
+## Current Release — `v0.16.0` (`ff14a38`, `seed=3`, hardware confirmed on TRHMSX v1.51)
+
+- **Branch:** `main` (fast-forward merged from `feature/tier2a-v016`).
+- **EPCS4 programmed & verified:** `ep1c12-menu-ff14a38-s3-cpf.pof` (checksum **`0x041FB8E9`**, silicon ID `0x12`, official `quartus_cpf -c` covering `Page_0 0x000000–0x046E64` + `stage1_07f000.hex 0x07F000–0x07FFFF`, `23 s` full-chip `PV`, 0 errors, 0 warnings).
+- **Fit (`ff14a38`, `seed=3`):** **`10,658 / 12,060` LEs (88%, `1,402` free)**, **`43 / 52` M4Ks (83%, `9` free)**, `174,848 / 239,616` RAM bits (73%), `1/1` ASMI, `1/2` PLLs.
+- **TimeQuest (0 violated, `0.000 ns` TNS, 0 unconstrained clocks):** `clk[0]` **`+0.029 ns` WNS / `0.000 ns` TNS**, `clk[1]` **`+1.142 ns`**, `extclk[0]` **`+4.357 ns`**, hold **`+0.822 ns`**, recovery **`+3.383 ns`**, removal **`+5.415 ns`**, MPW **`+4.002 ns`**.
+- **What shipped in `v0.16.0` (Tier 2a Batch 3, `0` extra M4Ks):**
+  - **Z80-DMA (`rtl/core/z80_dma.v`, `rtl/core/core_subsystem.v`):**
+    - `#1` Added `dma_io_re` + `XFER_READ_IO_WAIT` and wired live `io_rdata` to `z80_dma.dma_io_rdata` so I/O-source DMA reads actually drive `spectrum_io`.
+    - `#3` Muxed `eff_io_addr`, `eff_io_wdata`, and `dma_io_re`/`dma_io_we` into `spectrum_io` (gated `decoded_dma_port_*` with `!dma_bus_grant_r`, fed `eff_io_wdata` to `ay_wdata` and DivMMC SPI) so I/O-destination DMA writes hit all ports.
+    - `#2` Fixed `auto_restart` (`WR5` bit 5) to yield the bus between blocks via `restart_pending` + `pace_cnt` (`15'd64`) so the CPU can interleave and issue `WR6 0x83`/`0xC3`.
+    - `#4` Latched `WR4` transfer mode (`byte`/`continuous`/`burst`, `port_wdata[6:5]`) and `WR2` `prescaler`.
+    - Timing closure: drove `eff_io_addr`/`eff_io_wdata` directly from registered `dma_bus_grant_r` (eliminating `dma_io_cycle~0` and all 10 `dma_io_re`/`dma_io_we` violations from `a121a84`).
+  - **NextREG concurrency & version (`rtl/core/core_subsystem.v`):**
+    - `#5` Added a 1-deep `nr_skid_en`/`nr_skid_reg`/`nr_skid_val` skid buffer so concurrent `ED 91/92` (`nextreg_z80n_we`) and `0x253B`/DMA writes never drop the second write.
+    - Bumped **`NextREG 0x0E`** sub-version from `8'h0f` → `8'h10`.
+  - **Tilemap (`rtl/core/next_tilemap.v`):**
+    - `#9` Wrapped 10-bit `scroll_x` (`0..1023`) modulo `320` in 40×32 mode instead of disabling the tilemap when `scroll_x >= 320`.
+    - *(`#10` `attr[1]` 90° CW rotation deferred — fetching 8 rows/tile would break the `2,996`-cycle scanline budget.)*
+  - **Verification (`rtl/top/tb/phase5_mmu_dma_tb.v`):** Added explicit `page 95 (0x5F) → 0x366000`, `page 96 (0x60) → 0x368000`, and `page 127 (0x7F) → 0x3A6000` write/readback checks (all passing).
+  - **Hardware confirmed** on TRHMSX v1.51: boots cleanly and `STRESS4.NEX` runs cleanly.
+- **Next targets (Tier 2):**
+  1. **9-bit custom palettes (`NextREG 0x40–0x44`, top priority):** Tilemap `512×8 → 512×9` (`+0` M4Ks), ULA/L2/Sprite dual-bank `512×9` palettes (`+3` M4Ks), `video_scandoubler` `line_a`/`line_b` `512×9 → 512×10` (`+2` M4Ks) → **`48/52` M4Ks (`4` free)**.
+  2. **Copper (`0x60–0x63`)** + **14 MHz Turbo**.
+
+---
+
+## Previous Release — `v0.15.0` (`c2bd212`, `seed=2`, hardware confirmed on TRHMSX v1.51)
 
 - **Branch:** `main` (fast-forward merged from `feature/tier2a-v015`).
 - **EPCS4 programmed & verified:** `ep1c12-menu-c2bd212-s2-cpf.pof` (checksum **`0x041A26EF`**, silicon ID `0x12`, official `quartus_cpf -c` covering `Page_0 0x000000–0x046E64` + `stage1_07f000.hex 0x07F000–0x07FFFF`, `24 s` full-chip `PV`, 0 errors, 0 warnings).
