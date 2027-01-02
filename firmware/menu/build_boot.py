@@ -1,14 +1,58 @@
-"""Build the 4 KiB FPGA boot overlay with SDCC for Z80."""
+"""Build Stage-0 (512 B, 1 M4K) and Stage-1 (4 KiB, EPCS4 tail @ 0x07F000)."""
 from pathlib import Path
 import subprocess
 import tempfile
 
 SOURCE = Path(__file__).resolve().parent
+
+STAGE0 = """
+    .module stage0
+    .area _HEADER (ABS)
+    .org 0
+    di
+wait_ready:
+    in a,(#0xda)
+    and #0x18
+    cp #0x18
+    jr nz,wait_ready
+    ld sp,#0xffff
+    ; Enable EPCS4 ASMI driver: OE_EN=1 (bit 3), nCSO=0 (bit 2), DCLK=0, ASDO=0
+    ld a,#0x08
+    out (#0xf1),a
+    ; Issue READ (0x03) + 24-bit EPCS4 address 0x07F000 (MSB first).
+    ld a,#0x03
+    out (#0xf8),a
+    ld a,#0x07
+    out (#0xf8),a
+    ld a,#0xf0
+    out (#0xf8),a
+    xor a
+    out (#0xf8),a
+    ; Stream 4096 bytes into SDRAM window 0x1000..0x1FFF (0x04B000..0x04BFFF).
+    ; Stage-1 is stored bit-reversed in the .pof so EPCS4 READ returns native bytes.
+    ld hl,#0x1000
+    ld de,#0x1000
+rd_loop:
+    ld a,#0xff
+    out (#0xf8),a
+    in a,(#0xf8)
+    ld (hl),a
+    inc hl
+    dec de
+    ld a,d
+    or e
+    jr nz,rd_loop
+    ; Park ASMI driver (OE_EN=0 -> Hi-Z, nCSO=1, DCLK=0, ASDO=1).
+    xor a
+    out (#0xf1),a
+    jp 0x1000
+"""
+
 START = """
     .module startup
     .globl _main
     .area _HEADER (ABS)
-    .org 0
+    .org 0x1000
     di
 wait_ready:
     in a,(#0xda)
@@ -55,21 +99,40 @@ def main():
     flags = ["-mz80", "--opt-code-size", "--max-allocs-per-node", "100000"]
     with tempfile.TemporaryDirectory() as tmp:
         build = Path(tmp)
+
+        # Build Stage-0 (512 bytes, 1 M4K)
+        (build / "stage0.s").write_text(STAGE0)
+        subprocess.run(["sdasz80", "-o", "stage0.s"], cwd=tmp, check=True)
+        subprocess.run(["sdldz80", "-n", "-i", "stage0.ihx", "stage0.rel"], cwd=tmp, check=True)
+        subprocess.run(["makebin", "-p", "stage0.ihx", "stage0.bin"], cwd=tmp, check=True)
+        s0 = (build / "stage0.bin").read_bytes()
+        print(f"Stage-0 stub uses {len(s0)} of 512 bytes")
+        if len(s0) > 512:
+            raise SystemExit("Stage-0 ROM overflow")
+        s0_padded = s0.ljust(512, b"\x76")
+        (SOURCE / "stage0.hex").write_text("".join(f"{b:02x}\n" for b in s0_padded))
+
+        # Build Stage-1 (4096 bytes, linked at 0x1000 for SDRAM 0x04B000)
         (build / "startup.s").write_text(START)
         subprocess.run(["sdasz80", "-o", "startup.s"], cwd=tmp, check=True)
         for name in ("fat", "boot"):
             extra = ["-DBOOT_STAGE1"] if name == "fat" else []
             subprocess.run(["sdcc", *flags, *extra, "-c", str(SOURCE / f"{name}.c")],
                            cwd=tmp, check=True)
-        subprocess.run(["sdcc", *flags, "--no-std-crt0", "--code-loc", "0x44",
+        subprocess.run(["sdcc", *flags, "--no-std-crt0", "--code-loc", "0x1044",
                         "--data-loc", "0xf000", "startup.rel", "boot.rel",
                         "fat.rel", "-o", "boot.ihx"], cwd=tmp, check=True)
-        subprocess.run(["makebin", "-p", "boot.ihx", "boot.bin"], cwd=tmp, check=True)
-        image = (build / "boot.bin").read_bytes()
-        print(f"Boot loader uses {len(image)} of 4096 bytes")
-        if len(image) > 4096:
-            raise SystemExit("Boot ROM overflow")
+        subprocess.run(["makebin", "-s", "0x2000", "-p", "boot.ihx", "boot_full.bin"],
+                       cwd=tmp, check=True)
+        full = (build / "boot_full.bin").read_bytes()
+        image = full[0x1000:0x2000]
+        trimmed = image.rstrip(b"\x00\x76")
+        print(f"Stage-1 loader uses {len(trimmed)} of 4096 bytes")
+        if len(full) > 0x2000:
+            raise SystemExit("Stage-1 ROM overflow")
         padded = image.ljust(4096, b"\x76")
+        # Make sure makebin's -p filled unused tail with 0x00 or 0x76; keep exact 4096 bytes
+        (SOURCE / "boot_stage1.bin").write_bytes(padded)
         (SOURCE / "boot.hex").write_text("".join(f"{b:02x}\n" for b in padded))
 
 

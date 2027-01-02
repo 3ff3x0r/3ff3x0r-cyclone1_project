@@ -1,6 +1,7 @@
 module spectrum_top #(
     parameter integer CLK_SYS_HZ = 85909080,
     parameter BOOT_ROM_FILE = "",
+    parameter BOOT_ROM_SIZE = 512,
     parameter [14:0] ROM_SLOT_BYTES = 15'd16384,
     parameter USE_INTERNAL_LOADER_REGS = 1'b0,
     parameter [0:0] EPCS_SIM_MODEL = 1'b0,
@@ -498,7 +499,8 @@ module spectrum_top #(
     );
 
     boot_bus_adapter #(
-        .BOOT_ROM_FILE(BOOT_ROM_FILE)
+        .BOOT_ROM_FILE(BOOT_ROM_FILE),
+        .BOOT_ROM_SIZE(BOOT_ROM_SIZE)
     ) boot_adapter (
         .clk_sys(clk_sys), .rst_n(rst_n),
         .boot_overlay(boot_overlay), .mem_ready(mem_ready),
@@ -590,6 +592,9 @@ module spectrum_top #(
     wire        l2_enable, ula_in_picture, ula_next_pic_line, l2_active_px;
     wire [2:0]  l2_active_bank;
     wire [7:0]  l2_scroll_x, l2_scroll_y, ula_draw_x, ula_next_row, l2_pixel;
+    wire        up_wr_en, up_rd_req, up_rd_cpu_valid;
+    wire [5:0]  up_wr_addr, up_rd_addr;
+    wire [7:0]  up_wr_data, up_rd_data;
 
     mem_subsystem #(.RASTER_CACHE(1'b1)) memory (
         .scan_enable(!media_quiesce),
@@ -611,6 +616,9 @@ module spectrum_top #(
         .screen_rd_req(screen_rd_req), .screen_rd_bank7(screen_rd_bank7),
         .screen_rd_offset(screen_rd_offset),
         .screen_rd_valid(screen_rd_valid), .screen_rd_data(screen_rd_data),
+        .up_wr_en(up_wr_en), .up_wr_addr(up_wr_addr), .up_wr_data(up_wr_data),
+        .up_rd_req(up_rd_req), .up_rd_addr(up_rd_addr),
+        .up_rd_data(up_rd_data), .up_rd_cpu_valid(up_rd_cpu_valid),
         .sdram_cke(sdram_cke), .sdram_cs_n(sdram_cs_n),
         .sdram_ras_n(sdram_ras_n), .sdram_cas_n(sdram_cas_n),
         .sdram_we_n(sdram_we_n), .sdram_a(sdram_a), .sdram_ba(sdram_ba),
@@ -646,6 +654,9 @@ module spectrum_top #(
         .screen_rd_req(screen_rd_req), .screen_rd_bank7(screen_rd_bank7),
         .screen_rd_offset(screen_rd_offset),
         .screen_rd_valid(screen_rd_valid), .screen_rd_data(screen_rd_data),
+        .up_wr_en(up_wr_en), .up_wr_addr(up_wr_addr), .up_wr_data(up_wr_data),
+        .up_rd_req(up_rd_req), .up_rd_addr(up_rd_addr),
+        .up_rd_data(up_rd_data), .up_rd_cpu_valid(up_rd_cpu_valid),
         .ula_px_ce(core_ula_px_ce), .ula_color(core_ula_color),
         .ula_pal_en(core_ula_pal_en), .ula_pal_rgb(core_ula_pal_rgb),
         .ula_x(core_ula_x), .ula_y(core_ula_y),

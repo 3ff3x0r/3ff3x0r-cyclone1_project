@@ -668,15 +668,14 @@ void tools(void) {
         text(2, 13, WHITE, "VGA test pattern");
         text(2, 14, WHITE, "Speaker check");
         text(2, 15, WHITE, "Retry SD card");
-        text(2, 16, WHITE, "SD apps (/APPS)");
-        text(2, 17, WHITE, "Core recovery guide");
-        text(2, 18, WHITE, "About & credits");
+        text(2, 16, WHITE, "Core recovery guide");
+        text(2, 17, WHITE, "About & credits");
 
         text(2, 19, DIM, "F8 sav F9 tap F11 turbo");
         text(2, 20, DIM, "PgUp/Dn vol  F12/Ctrl+F12");
         footer("Enter toggle/run   Esc back");
 
-        sel = choose(3, 16, sel);
+        sel = choose(3, 15, sel);
         if (sel == CHOOSE_BACK) return;
         if (sel == CHOOSE_F8) continue;
 
@@ -720,10 +719,8 @@ void tools(void) {
                 notice("SD mount failed");
             }
         } else if (sel == 13) {
-            apps_menu();
-        } else if (sel == 14) {
             recovery();
-        } else if (sel == 15) {
+        } else if (sel == 14) {
             about_credits(MENU_VERSION);
         }
     }
@@ -738,7 +735,7 @@ void main(void) {
     }
 
     byte frozen = nmi_is_frozen();
-    byte sel = frozen ? 6 : 0;
+    byte sel = frozen ? 7 : 0;
     for (;;) {
         const Profile *p = &profiles[state.machine];
         frozen = nmi_is_frozen();
@@ -774,9 +771,10 @@ void main(void) {
         text(2, 11, WHITE, "Machine and ROM");
         text(2, 12, WHITE, "TR-DOS");
         text(2, 13, WHITE, "Save / Load states");
-        text(2, 14, WHITE, "Settings and tools");
+        text(2, 14, WHITE, "SD apps (/APPS)");
+        text(2, 15, WHITE, "Settings and tools");
         if (frozen) {
-            text(2, 15, MINT, "Resume game");
+            text(2, 16, MINT, "Resume game");
         }
 
         if (frozen) {
@@ -793,13 +791,13 @@ void main(void) {
         footer(frozen ? "F8 resume  Enter sel  Esc back"
                       : "Up/Down  Enter sel  Esc back");
 
-        sel = choose(9, frozen ? 7 : 6, sel);
+        sel = choose(9, frozen ? 8 : 7, sel);
         if (sel == CHOOSE_F8) {
             if (frozen) {
                 if (!resume_frozen_game(&state))
                     notice("Resume failed");
             }
-            sel = frozen ? 6 : 0;
+            sel = frozen ? 7 : 0;
             continue;
         }
         if (sel == CHOOSE_BACK) {
@@ -811,8 +809,9 @@ void main(void) {
         else if (sel == 2) machine_and_rom_menu();
         else if (sel == 3) trdos_menu();
         else if (sel == 4) open_savemgr();
-        else if (sel == 5) tools();
-        else if (sel == 6) {
+        else if (sel == 5) apps_menu();
+        else if (sel == 6) tools();
+        else if (sel == 7) {
             if (!resume_frozen_game(&state))
                 notice("Resume failed");
         }

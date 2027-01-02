@@ -263,7 +263,7 @@ def main():
 
         print("Case 2: F12 restore + Settings (Kempston, AY, Turbo, Volume, Diagnostics)")
         keys = (
-            "DDDDDE"   # Settings and tools (item 5)
+            "DDDDDDE"  # Settings and tools (item 6)
             "E"        # Input map (0) -> 1 (Kempston)
             "DDEEE"    # Joy 1 B (2) -> 3 (Kempston B2)
             "DE"       # Joy 2 B (3) -> 1 (Space)
@@ -276,10 +276,10 @@ def main():
             "E"        # Exit VGA test
             "DE"       # Speaker check (11)
             "B"        # Exit Speaker check
-            "DDDE"     # Core recovery guide (14)
+            "DDE"      # Core recovery guide (13)
             "E"        # Exit recovery guide
             "B"        # Back to Home
-            "DE"       # Wrap from Tools (5) -> Start machine (0)
+            "DE"       # Wrap from Tools (6) -> Start machine (0)
         )
         res, _ = run_case(runner, card, sdram, keys, recovery=1)
         assert res["stage2"] == 1 and res["committed"] == 1 and res["err"] == 0
@@ -329,15 +329,15 @@ def main():
         print("Case 5: Custom Joy 1 remap preset + Spectrum +2A (64K ROM) + Retry SD")
         sdram5 = work / "sdram5.bin"
         keys = (
-            "DDDDDE"            # Tools (item 5)
+            "DDDDDDE"           # Tools (item 6)
             "DE"                # Remap Joy 1 (item 1)
             "DDDDDDDE"          # Preset: Sinclair 67890 (item 7 -> applies preset + sets input_map=3)
             "E"                 # Dismiss notice
             "B"                 # Back to Tools (sel=1)
             "DDDDDDDDDDDE"      # Retry SD card (item 12)
             "E"                 # Dismiss notice
-            "B"                 # Back to Home (sel=5)
-            "UUUE"              # Machine and ROM (item 2)
+            "B"                 # Back to Home (sel=6)
+            "UUUUE"             # Machine and ROM (item 2)
             "E"
             "DDDDDDDE"          # Spectrum +2A (index 7)
             "B"
@@ -403,8 +403,7 @@ def main():
         print("Case 8: Modular on-SD app (/APPS/DEMO.BIN) CRC check & trampoline launch")
         sdram8 = work / "sdram8.bin"
         keys = (
-            "DDDDDE"           # Tools (item 5)
-            "DDDDDDDDDDDDDE"   # SD apps (/APPS) (item 13)
+            "DDDDDE"           # SD apps (/APPS) (item 5 on main menu)
             "E"                # Launch DEMO.BIN (item 0 inside /APPS)
         )
         res, _ = run_case(runner, card, sdram8, keys, recovery=0)
@@ -445,7 +444,7 @@ def main():
 
         # F4=13 (7FFDh), F5=00, F6=AB (IM=2, frozen=1, mic=0, beeper=1, border=3), F7=15 (psg=1, ay_sel=5)
         keys = (
-            "UUE"       # MENU.BIN defaults to item 6 (Resume F8); move up 2 -> item 4 (Save / Load states)!
+            "UUUE"      # MENU.BIN defaults to item 7 (Resume F8); move up 3 -> item 4 (Save / Load states)!
             "DE"        # SDRAM quick-save slots (item 1)
             "E"         # Slot 1
             "E"         # Save frozen state here (item 0)

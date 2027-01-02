@@ -1,5 +1,6 @@
 module trhmsx_spectrum_top #(
-    parameter BOOT_ROM_FILE = "../../firmware/menu/boot.hex",
+    parameter BOOT_ROM_FILE = "../../firmware/menu/stage0.hex",
+    parameter BOOT_ROM_SIZE = 512,
     parameter [27:0] CORE_GIT_HASH = 28'h0000000
 ) (
     input  wire clk_21m,
@@ -181,7 +182,8 @@ module trhmsx_spectrum_top #(
     // Native line doubling uses the c0 fabric clock for VGA scanout.
     // The boot ROM programs the internal loader registers over the Z80 bus.
     spectrum_top #(
-        .BOOT_ROM_FILE(BOOT_ROM_FILE), .USE_INTERNAL_LOADER_REGS(1'b1),
+        .BOOT_ROM_FILE(BOOT_ROM_FILE), .BOOT_ROM_SIZE(BOOT_ROM_SIZE),
+        .USE_INTERNAL_LOADER_REGS(1'b1),
         .CORE_GIT_HASH(CORE_GIT_HASH)
     ) spectrum (
         .clk_sys(clk_sys), .clk_cpu(clk_cpu), .rst_n(rst_n),

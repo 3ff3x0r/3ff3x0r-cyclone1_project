@@ -50,7 +50,7 @@ static int active_seen;
 /* Map CPU boot-overlay addresses to ROM / SDRAM bank 5 / loader RAM */
 static uint8_t mem_in(void *unused, uint16_t addr) {
     (void)unused;
-    if (addr < 0x1000) return rom[addr];
+    if (addr >= 0x1000 && addr < 0x2000) return rom[addr - 0x1000u];
     if (addr >= 0x4000 && addr <= 0x5fff)
         return sdram[0x014000u + (addr - 0x4000u)];
     if (addr >= 0x6000)
@@ -279,6 +279,7 @@ int main(int argc, char **argv) {
 
     z80 cpu;
     z80_init(&cpu);
+    cpu.pc = 0x1000;
     cpu.read_byte = mem_in;
     cpu.write_byte = mem_out;
     cpu.port_in = io_in;

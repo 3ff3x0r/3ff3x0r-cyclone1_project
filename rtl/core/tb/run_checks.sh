@@ -107,7 +107,7 @@ memory_collect
 check -assert
 scc -expect 0
 select -assert-none t:\$dlatch t:\$adlatch t:\$dlatchsr t:\$_DLATCH*
-select -assert-count 14 t:\$mem*
+select -assert-count 13 t:\$mem*
 stat
 YOSYS
 yosys -Q -T -s "$build/core.ys" > "$build/yosys.log"

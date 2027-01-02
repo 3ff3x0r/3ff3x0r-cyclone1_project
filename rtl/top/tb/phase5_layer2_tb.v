@@ -144,11 +144,12 @@ module phase5_layer2_tb;
             if (dut.screen_rd_req) begin
                 expected <= read_sdram_byte(22'h014000 + dut.screen_rd_offset);
                 ula_reads <= ula_reads + 1;
+                check_byte <= 1'b1;
+            end else if (dut.screen_rd_valid && check_byte) begin
+                check_byte <= 1'b0;
+                if (dut.screen_rd_data !== expected)
+                    $fatal(1, "ULA got %h, expected %h during Layer 2", dut.screen_rd_data, expected);
             end
-            check_byte <= dut.screen_rd_req;
-            check_reply <= check_byte;
-            if (check_reply && (!dut.screen_rd_valid || dut.screen_rd_data !== expected))
-                $fatal(1, "ULA got %h, expected %h during Layer 2", dut.screen_rd_data, expected);
         end
     end
 
@@ -218,7 +219,7 @@ module phase5_layer2_tb;
             force dut.core.sprite_pixel = 8'hfc;
             force dut.core.l2_pixel = 8'he0;
             force dut.core.tile_pixel = 8'h1c;
-            force dut.core.ulaplus_ram_q = 8'h5a;
+            force dut.core.up_rd_data = 8'h5a;
             force dut.core.nextreg_l2_trans_color = 8'he3;
             for (mask=0; mask<512; mask=mask+1) begin
                 @(negedge clk_sys);

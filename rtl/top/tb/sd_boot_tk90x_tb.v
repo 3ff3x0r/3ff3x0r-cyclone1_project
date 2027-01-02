@@ -38,6 +38,7 @@ module sd_boot_tk90x_tb;
 
     spectrum_top #(
         .BOOT_ROM_FILE("firmware/boot_raw_tk90x.hex"),
+        .BOOT_ROM_SIZE(4096),
         .USE_INTERNAL_LOADER_REGS(1'b1),
         .EPCS_SIM_MODEL(1'b1)
     ) dut (

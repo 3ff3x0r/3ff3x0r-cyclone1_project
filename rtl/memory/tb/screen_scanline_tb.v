@@ -25,7 +25,10 @@ module screen_scanline_tb;
         .fetch_accept(accept), .fetch_valid(reply), .fetch_data(word_data), .idle(idle),
         .write_commit(we), .write_addr(addr), .write_data(data),
         .screen_rd_req(req), .screen_rd_bank7(bank), .screen_rd_offset(offset),
-        .screen_rd_valid(valid), .screen_rd_data(result)
+        .screen_rd_valid(valid), .screen_rd_data(result),
+        .up_wr_en(1'b0), .up_wr_addr(6'd0), .up_wr_data(8'd0),
+        .up_rd_req(1'b0), .up_rd_addr(6'd0),
+        .up_rd_data(), .up_rd_cpu_valid()
     );
     screen_mirror reference (
         .clk_sys(clk), .rst_n(rst_n), .write_commit(we), .write_addr(addr), .write_data(data),

@@ -166,7 +166,12 @@ static byte pressed(void) {
     return 0;
 }
 
+static byte repeat_key = 0;
+static byte repeat_active = 0;
+
 void wait_release(void) {
+    repeat_key = 0;
+    repeat_active = 0;
     while (pressed()) {}
     debounce_delay();
 }
@@ -179,13 +184,58 @@ byte key(void) {
     return k;
 }
 
+static byte key_menu(void) {
+    byte k;
+    if (repeat_key == UP || repeat_key == DOWN) {
+        word wait = repeat_active ? 3500u : 12000u;
+        for (volatile word i = 0; i < wait; ++i) {
+            k = pressed();
+            if (k != repeat_key) {
+                repeat_key = 0;
+                repeat_active = 0;
+                if (k) {
+                    debounce_delay();
+                    if (k == UP || k == DOWN) repeat_key = k;
+                    return k;
+                }
+                break;
+            }
+        }
+        if (repeat_key) {
+            repeat_active = 1;
+            return repeat_key;
+        }
+    }
+    k = key();
+    if (k == UP || k == DOWN) {
+        repeat_key = k;
+        repeat_active = 0;
+    } else {
+        repeat_key = 0;
+        repeat_active = 0;
+    }
+    return k;
+}
+
 byte choose(byte top, byte count, byte selected) {
     for (;;) {
         paint(1, top + selected, 30, SELECT);
-        byte k = key();
-        if (k == F8_KEY) return CHOOSE_F8;
-        if (k == OK || k == RIGHT) return selected;
-        if (k == BACK || k == LEFT) return CHOOSE_BACK;
+        byte k = key_menu();
+        if (k == F8_KEY) {
+            repeat_key = 0;
+            repeat_active = 0;
+            return CHOOSE_F8;
+        }
+        if (k == OK || k == RIGHT) {
+            repeat_key = 0;
+            repeat_active = 0;
+            return selected;
+        }
+        if (k == BACK || k == LEFT) {
+            repeat_key = 0;
+            repeat_active = 0;
+            return CHOOSE_BACK;
+        }
         paint(1, top + selected, 30, WHITE);
         if (k == UP) selected = selected ? selected - 1 : count - 1;
         if (k == DOWN) selected = selected + 1 == count ? 0 : selected + 1;

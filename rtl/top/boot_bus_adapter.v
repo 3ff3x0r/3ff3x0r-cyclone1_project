@@ -1,5 +1,6 @@
 module boot_bus_adapter #(
-    parameter BOOT_ROM_FILE = ""
+    parameter BOOT_ROM_FILE = "",
+    parameter BOOT_ROM_SIZE = 512
 ) (
     input  wire        clk_sys,
     input  wire        rst_n,
@@ -39,14 +40,15 @@ module boot_bus_adapter #(
     input  wire        boot_mem_rvalid,
     input  wire [7:0]  boot_mem_rdata
 );
-    (* ramstyle = "M4K" *) reg [7:0] boot_rom [0:4095];
+    localparam ROM_BITS = (BOOT_ROM_SIZE <= 512) ? 9 : 12;
+    (* ramstyle = "M4K" *) reg [7:0] boot_rom [0:BOOT_ROM_SIZE-1];
     reg [7:0] rom_q;
     reg       rom_read_done;
     reg       mem_read_wait;
 
     integer idx;
     initial begin
-        for (idx = 0; idx < 4096; idx = idx + 1)
+        for (idx = 0; idx < BOOT_ROM_SIZE; idx = idx + 1)
             boot_rom[idx] = 8'h76; // Z80 HALT default
         if (BOOT_ROM_FILE != "")
             $readmemh(BOOT_ROM_FILE, boot_rom);
@@ -66,22 +68,25 @@ module boot_bus_adapter #(
                        (boot_bus_addr[15:8] == 8'h13 || boot_bus_addr[15:8] == 8'h14 ||
                         boot_bus_addr[15:8] == 8'h15);
     wire is_rom      = is_mem && (boot_bus_addr[15:12] == 4'h0);
+    wire is_stage1   = is_mem && (boot_bus_addr[15:12] == 4'h1);
     wire is_bank5    = is_mem && (boot_bus_addr[15:13] == 3'b010);
     wire is_lram     = is_mem && (boot_bus_addr >= 16'h6000);
-    wire is_sdram    = is_bank5 || is_lram;
+    wire is_sdram    = is_stage1 || is_bank5 || is_lram;
 
     wire [15:0] lram_offset = boot_bus_addr - 16'h6000;
 
     assign boot_mem_req   = is_sdram && mem_ready && !mem_read_wait;
     assign boot_mem_we    = boot_bus_we;
     assign boot_mem_wdata = boot_bus_wdata;
-    assign boot_mem_addr  = is_bank5
-        ? {9'h00a, boot_bus_addr[12:0]}               // 014000-015FFF
-        : (22'h040000 + {6'd0, lram_offset});         // 040000-049FFF
+    assign boot_mem_addr  = is_stage1
+        ? {10'h04b, boot_bus_addr[11:0]}              // 04B000-04BFFF (Stage-1 loader)
+        : is_bank5
+            ? {9'h00a, boot_bus_addr[12:0]}           // 014000-015FFF
+            : (22'h040000 + {6'd0, lram_offset});     // 040000-049FFF
 
     // Synchronous M4K read for on-chip boot ROM
     always @(posedge clk_sys) begin
-        rom_q <= boot_rom[boot_bus_addr[11:0]];
+        rom_q <= boot_rom[boot_bus_addr[ROM_BITS-1:0]];
     end
 
     always @(posedge clk_sys or negedge rst_n) begin

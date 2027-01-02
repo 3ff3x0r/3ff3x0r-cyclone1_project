@@ -48,6 +48,14 @@ module mem_subsystem #(
     output wire        screen_rd_valid,
     output wire [7:0]  screen_rd_data,
 
+    input  wire        up_wr_en,
+    input  wire [5:0]  up_wr_addr,
+    input  wire [7:0]  up_wr_data,
+    input  wire        up_rd_req,
+    input  wire [5:0]  up_rd_addr,
+    output wire [7:0]  up_rd_data,
+    output wire        up_rd_cpu_valid,
+
     output wire        sdram_cke,
     output wire        sdram_cs_n,
     output wire        sdram_ras_n,
@@ -154,13 +162,18 @@ module mem_subsystem #(
                 .write_commit(write_commit), .write_addr(write_addr), .write_data(write_data),
                 .screen_rd_req(screen_rd_req), .screen_rd_bank7(screen_rd_bank7),
                 .screen_rd_offset(screen_rd_offset),
-                .screen_rd_valid(screen_rd_valid), .screen_rd_data(screen_rd_data)
+                .screen_rd_valid(screen_rd_valid), .screen_rd_data(screen_rd_data),
+                .up_wr_en(up_wr_en), .up_wr_addr(up_wr_addr), .up_wr_data(up_wr_data),
+                .up_rd_req(up_rd_req), .up_rd_addr(up_rd_addr),
+                .up_rd_data(up_rd_data), .up_rd_cpu_valid(up_rd_cpu_valid)
             );
         end else begin : diagnostic
             // The standalone memory exerciser walks arbitrary offsets with no raster.
             assign scan_req = 1'b0;
             assign scan_addr = 22'd0;
             assign scan_idle = 1'b1;
+            assign up_rd_data = 8'd0;
+            assign up_rd_cpu_valid = 1'b0;
             screen_mirror mirror (
                 .clk_sys(clk_sys),
                 .rst_n(rst_n),

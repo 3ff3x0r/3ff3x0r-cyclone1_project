@@ -54,6 +54,13 @@ module core_subsystem #(
     output wire [12:0] screen_rd_offset,
     input  wire        screen_rd_valid,
     input  wire [7:0]  screen_rd_data,
+    output wire        up_wr_en,
+    output wire [5:0]  up_wr_addr,
+    output wire [7:0]  up_wr_data,
+    output wire        up_rd_req,
+    output wire [5:0]  up_rd_addr,
+    input  wire [7:0]  up_rd_data,
+    input  wire        up_rd_cpu_valid,
     output wire        ula_px_ce,
     output wire [3:0]  ula_color,
     output wire        ula_pal_en,
@@ -800,7 +807,7 @@ module core_subsystem #(
         .dma_io_wdata(dma_io_wdata), .dma_io_rdata(io_rdata_r)
     );
 
-    // ULAplus 64x8 palette RAM (1 M4K) + mode/register control
+    // ULAplus 64x8 palette RAM lives in screen_scanline's upper 256 B (0 extra M4Ks).
     wire        ulaplus_reg_we, ulaplus_data_we;
     wire        nextreg_sel_we, nextreg_data_we, decoded_dac_we, decoded_l2_port_we;
     wire [5:0]  ula_pal_idx;
@@ -810,13 +817,15 @@ module core_subsystem #(
     reg         nextreg_turbosound_en;
     reg         nextreg_dac_en;
     reg         nextreg_ay_acb;
-    (* ramstyle = "M4K, no_rw_check" *) reg [7:0] ulaplus_pal [0:63];
-    reg  [7:0]  ulaplus_ram_q;
     reg  [7:0]  ulaplus_cpu_q;
-    reg         ulaplus_rd_was_ula;
 
     wire ulaplus_pal_we = ulaplus_data_we && (ulaplus_reg[7:6] == 2'b00);
     wire [5:0] ulaplus_rd_addr = ula_px_ce ? ula_pal_idx : ulaplus_reg[5:0];
+    assign up_wr_en   = ulaplus_pal_we;
+    assign up_wr_addr = ulaplus_reg[5:0];
+    assign up_wr_data = cpu_DO;
+    assign up_rd_req  = ula_px_ce;
+    assign up_rd_addr = ulaplus_rd_addr;
     wire ulaplus_active = ulaplus_en && !boot_overlay;
     wire [7:0] ulaplus_rdata = (ulaplus_reg[7:6] == 2'b00) ? ulaplus_cpu_q :
                                (ulaplus_reg[7:6] == 2'b01) ? {7'd0, ulaplus_en} :
@@ -846,7 +855,7 @@ module core_subsystem #(
     reg [7:0] rgb_d1;
 
     assign ula_pal_en  = graphics_show || ulaplus_active;
-    assign ula_pal_rgb = graphics_d1 ? rgb_d1 : ulaplus_ram_q;
+    assign ula_pal_rgb = graphics_d1 ? rgb_d1 : up_rd_data;
     assign cfg_turbosound_en = nextreg_turbosound_en;
     assign cfg_dac_en        = nextreg_dac_en;
     assign cfg_ay_acb        = nextreg_ay_acb;
@@ -944,9 +953,6 @@ module core_subsystem #(
         .control(sprite_ctrl), .transparent(sprite_trans)
     );
     always @(posedge clk_sys) begin
-        if (ulaplus_pal_we)
-            ulaplus_pal[ulaplus_reg[5:0]] <= cpu_DO;
-        ulaplus_ram_q <= ulaplus_pal[ulaplus_rd_addr];
         graphics_d1   <= graphics_show;
         rgb_d1        <= {color_index[4:2], color_index[7:5], color_index[1:0]};
         nextreg_rdata <= nextreg_rdata_c;
@@ -961,7 +967,6 @@ module core_subsystem #(
             ulaplus_reg            <= 8'd0;
             ulaplus_en             <= 1'b0;
             ulaplus_cpu_q          <= 8'd0;
-            ulaplus_rd_was_ula     <= 1'b0;
             nextreg_sel            <= 8'd0;
             nextreg_turbo_ovr      <= 1'b0;
             nextreg_turbo_val      <= 1'b0;
@@ -1008,9 +1013,8 @@ module core_subsystem #(
             nr_write_en_r          <= 1'b0;
             dac_we                 <= 1'b0;
         end else begin
-            ulaplus_rd_was_ula <= ula_px_ce;
-            if (!ulaplus_rd_was_ula)
-                ulaplus_cpu_q <= ulaplus_ram_q;
+            if (up_rd_cpu_valid)
+                ulaplus_cpu_q <= up_rd_data;
             dac_we <= guest_run && (decoded_dac_we || dma_dac_we);
             nr_write_en_r <= guest_run && nr_write_en;
             if (!guest_run) begin

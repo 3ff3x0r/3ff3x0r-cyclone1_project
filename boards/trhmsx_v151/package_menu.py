@@ -144,8 +144,11 @@ def sources(revision):
         if assignment:
             include(BOARD / assignment[1].strip('"'))
     wrapper = files["boards/trhmsx_v151/trhmsx_spectrum_top.v"]
-    if b'BOOT_ROM_FILE = "../../firmware/menu/boot.hex"' not in wrapper:
-        raise SystemExit("The board wrapper must select firmware/menu/boot.hex")
+    if b'BOOT_ROM_FILE = "../../firmware/menu/stage0.hex"' not in wrapper:
+        raise SystemExit("The board wrapper must select firmware/menu/stage0.hex")
+    stage0 = include(FIRMWARE / "stage0.hex")
+    if not re.fullmatch(rb"(?:[0-9a-fA-F]{2}\s+){512}", stage0):
+        raise SystemExit("Expected 512 hex bytes in stage0.hex")
     boot = include(FIRMWARE / "boot.hex")
     if not re.fullmatch(rb"(?:[0-9a-fA-F]{2}\s+){4096}", boot):
         raise SystemExit("Expected 4096 hex bytes in boot.hex")
