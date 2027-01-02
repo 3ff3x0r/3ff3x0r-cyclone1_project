@@ -42,11 +42,11 @@ module mem_arbiter (
     reg [7:0]  pending_wdata;
     reg        active_loader;
     reg [1:0]  cpu_streak;
+    reg        yield_to_loader;
 
     // Guarantee bounded latency for video/media clients under sustained CPU or
-    // zxnDMA traffic: after 4 consecutive CPU dispatches while ld_mem_req waits,
-    // yield the pending/issue slot to the loader/video arbiter.
-    wire yield_to_loader = ld_mem_req && (&cpu_streak);
+    // zxnDMA traffic: register yield_to_loader so ld_mem_req never chains
+    // combinationally into cpu_mem_accept / core_subsystem at 85.9 MHz.
     assign cpu_mem_accept = mem_ready && (!pending || issue_accept) && !yield_to_loader;
     assign ld_mem_accept = mem_ready && issue_accept && !pending && (yield_to_loader || !cpu_mem_req);
     wire take_cpu = cpu_mem_req && cpu_mem_accept;
@@ -77,16 +77,23 @@ module mem_arbiter (
             pending_wdata <= 8'b0;
             active_loader <= 1'b0;
             cpu_streak <= 2'd0;
+            yield_to_loader <= 1'b0;
         end else begin
             if (issue_accept && issue_req) begin
                 active_loader <= pending ? pending_loader : !take_cpu;
                 pending <= 1'b0;
-                if (pending ? pending_loader : !take_cpu)
+                if (pending ? pending_loader : !take_cpu) begin
                     cpu_streak <= 2'd0;
-                else if (ld_mem_req && !(&cpu_streak))
-                    cpu_streak <= cpu_streak + 2'd1;
+                    yield_to_loader <= 1'b0;
+                end else if (ld_mem_req) begin
+                    if (&cpu_streak)
+                        yield_to_loader <= 1'b1;
+                    else
+                        cpu_streak <= cpu_streak + 2'd1;
+                end
             end else if (!ld_mem_req) begin
                 cpu_streak <= 2'd0;
+                yield_to_loader <= 1'b0;
             end
 
             if (queue_request) begin
