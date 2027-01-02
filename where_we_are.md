@@ -1,8 +1,32 @@
-# Status & Tier 2 Handoff (`v0.16.0` on `main`)
+# Status & Tier 2 Handoff (`v0.17.0` on `main`)
 
 As of 2027-01-02
 
-## Current Release — `v0.16.0` (`ff14a38`, `seed=3`, hardware confirmed on TRHMSX v1.51)
+## Current Release — `v0.17.0` (`3e3c15d`, `seed=2`, hardware confirmed on TRHMSX v1.51)
+
+- **Branch:** `main` (fast-forward merged from `feature/tier2-palettes-copper`).
+- **EPCS4 programmed & verified:** `ep1c12-menu-3e3c15d-s2-cpf.pof` (checksum **`0x041F40CD`**, silicon ID `0x12`, official `quartus_cpf -c` covering `Page_0 0x000000–0x046E64` + `stage1_07f000.hex 0x07F000–0x07FFFF`, `23 s` full-chip `PV`, 0 errors, 0 warnings).
+- **Fit (`3e3c15d`, `seed=2`):** **`10,822 / 12,060` LEs (90%, `1,238` free)**, **`49 / 52` M4Ks (94%, `3` free)**, `193,792 / 239,616` RAM bits (81%), `1/1` ASMI, `1/2` PLLs.
+- **TimeQuest (0 violated, `0.000 ns` TNS, 0 unconstrained clocks):** `clk[0]` **`+0.176 ns` WNS / `0.000 ns` TNS**, `clk[1]` **`+0.991 ns`**, `extclk[0]` **`+4.357 ns`**, hold **`+0.822 ns`**, recovery **`+2.631 ns`**, removal **`+6.877 ns`**, MPW **`+4.002 ns`**.
+- **What shipped in `v0.17.0` (Tier 2: 9-bit custom palettes + Copper, `+6` M4Ks):**
+  - **9-bit custom palettes (`NextREG 0x40–0x44`, `+4` M4Ks):**
+    - `rtl/core/next_tilemap.v`: widened `palette` `512×8 → 512×9` (`GGGRRRBBB`, **`+0` M4Ks**).
+    - `rtl/core/core_subsystem.v`: added dual-bank `l2_pal` and `spr_pal` (`512×9` each, **`+2` M4Ks**), seeded to linear RGB332→RGB333 during `!guest_run`, keeping `ulaplus_en <= nr_write_val_r[0]` on `0x43` for backwards compatibility. Moved the layer color mux *after* the M4Ks (`sel_tm_d1`, `sel_spr_d1`, `sel_l2_d1`) for 85.9 MHz timing headroom and trimmed `pal_ctrl` to `[7:2]`.
+    - `rtl/video/video_scandoubler.v`, `rtl/video/video_subsystem.v`, `rtl/top/spectrum_top.v`: widened `ula_pal_rgb` to 9 bits and `line_a`/`line_b` `512×9 → 512×10` (`+2` M4Ks).
+  - **Copper coprocessor (`rtl/core/next_copper.v`, `NextREG 0x60–0x63`, `+2` M4Ks):**
+    - `512×16` instruction RAM, `WAIT`/`MOVE`/`0xFFFF` halt, frame-start reset (`mode == 2'b11`), non-blocking arbitration with CPU NextREG writes.
+    - 2-stage registered pipeline (`insn_r`, `insn_halt_r`, `wait_met_r`) cuts all M4K→comparator→PC critical paths (4 fabric cycles/insn).
+    - Bumped **`NextREG 0x0E`** sub-version from `8'h10` → `8'h11`.
+  - **`MENU.BIN` (`32,327` B, CRC16 `0xeefb`):** exposed `key_menu()` in `ui.h`/`ui.c` (used in `browse_files_at`, `machine_and_rom_menu`, `remap_joy1_menu`), removed `(/APPS)` text from menu labels, and removed `Core recovery guide` from Settings.
+  - **Verification:** all 3 suites passed (core, top incl. 512/512 9-bit mixer vectors, 12/12 `MENU.BIN`). Hardware confirmed booting and running demos cleanly on TRHMSX v1.51.
+- **Known follow-ups for next build:**
+  - `MENU.BIN`: Up/Down auto-repeat works on the main menu only (not yet in file browser); tune initial delay 25% faster (`3800u → 2850u`) and repeat speed 2× faster (`900u → 450u`).
+  - `NEXLOAD.BIN`: load `.NEX` 512-byte 9-bit Layer 2 palettes natively via `NextREG 0x43=0x10, 0x40=0x00, 0x44` instead of baking RGB332 into pixels.
+  - Next FPGA options (`1,238` LEs & `3` M4Ks free): **14 MHz Turbo**, **ULA 9-bit palette + ULANext**, **`F12` make-edge latch (`#26`)**, **`esp_uart` `rx_overflow` (`#25`)**.
+
+---
+
+## Previous Release — `v0.16.0` (`ff14a38`, `seed=3`, hardware confirmed on TRHMSX v1.51)
 
 - **Branch:** `main` (fast-forward merged from `feature/tier2a-v016`).
 - **EPCS4 programmed & verified:** `ep1c12-menu-ff14a38-s3-cpf.pof` (checksum **`0x041FB8E9`**, silicon ID `0x12`, official `quartus_cpf -c` covering `Page_0 0x000000–0x046E64` + `stage1_07f000.hex 0x07F000–0x07FFFF`, `23 s` full-chip `PV`, 0 errors, 0 warnings).
