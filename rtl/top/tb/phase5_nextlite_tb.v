@@ -256,6 +256,34 @@ module phase5_nextlite_tb;
         gemit(8'h06); gemit(8'hff); gemit(8'hed); gemit(8'h78);
         gemit(8'h32); gemit(8'h13); gemit(8'h40);
 
+        // Read/write NextREG 4Ah (fallback color: default E3h -> 402Bh, write 5Ch -> 402Ch)
+        gemit(8'h01); gemit(8'h3b); gemit(8'h24);
+        gemit(8'h3e); gemit(8'h4a); gemit(8'hed); gemit(8'h79);
+        gemit(8'h06); gemit(8'h25); gemit(8'hed); gemit(8'h78);
+        gemit(8'h32); gemit(8'h2b); gemit(8'h40);
+        gemit(8'h3e); gemit(8'h5c); gemit(8'hed); gemit(8'h79);
+        gemit(8'hed); gemit(8'h78);
+        gemit(8'h32); gemit(8'h2c); gemit(8'h40);
+
+        // Write/read NextREG 22h = 07h (ULA INT off, line INT on, MSB=1) -> 402Dh
+        // Write/read NextREG 23h = 20h (line LSB) -> 402Eh
+        gemit(8'h06); gemit(8'h24); gemit(8'h3e); gemit(8'h22); gemit(8'hed); gemit(8'h79);
+        gemit(8'h06); gemit(8'h25); gemit(8'h3e); gemit(8'h07); gemit(8'hed); gemit(8'h79);
+        gemit(8'hed); gemit(8'h78);
+        gemit(8'h32); gemit(8'h2d); gemit(8'h40);
+        gemit(8'h06); gemit(8'h24); gemit(8'h3e); gemit(8'h23); gemit(8'hed); gemit(8'h79);
+        gemit(8'h06); gemit(8'h25); gemit(8'h3e); gemit(8'h20); gemit(8'hed); gemit(8'h79);
+        gemit(8'hed); gemit(8'h78);
+        gemit(8'h32); gemit(8'h2e); gemit(8'h40);
+
+        // Read active line NextREG 1Eh (MSB) -> 402Fh, 1Fh (LSB) -> 4030h
+        gemit(8'h06); gemit(8'h24); gemit(8'h3e); gemit(8'h1e); gemit(8'hed); gemit(8'h79);
+        gemit(8'h06); gemit(8'h25); gemit(8'hed); gemit(8'h78);
+        gemit(8'h32); gemit(8'h2f); gemit(8'h40);
+        gemit(8'h06); gemit(8'h24); gemit(8'h3e); gemit(8'h1f); gemit(8'hed); gemit(8'h79);
+        gemit(8'h06); gemit(8'h25); gemit(8'hed); gemit(8'h78);
+        gemit(8'h32); gemit(8'h30); gemit(8'h40);
+
         // --- 3. TurboSound (AY0 vs AY1 independent registers) ---
         // Select AY0 (FFh), write R0 = 0x55
         gemit(8'h01); gemit(8'hfd); gemit(8'hff);
@@ -331,6 +359,19 @@ module phase5_nextlite_tb;
         check_ram(16'h4028, 8'h24, "EXX main DE high");
         check_ram(16'h4029, 8'h78, "EXX main BC low");
         check_ram(16'h402a, 8'h36, "EXX main BC high");
+        check_ram(16'h402b, 8'he3, "NextREG 4Ah default");
+        check_ram(16'h402c, 8'h5c, "NextREG 4Ah write");
+        check_ram(16'h402d, 8'h07, "NextREG 22h line IRQ ctrl");
+        check_ram(16'h402e, 8'h20, "NextREG 23h line IRQ LSB");
+        if (read_sdram_byte(22'h01402f) > 8'h01) begin
+            $display("FAIL NextREG 1Eh active line MSB out of range: %02h", read_sdram_byte(22'h01402f));
+            errors = errors + 1;
+        end
+        if ({read_sdram_byte(22'h01402f), read_sdram_byte(22'h014030)} > 16'd319) begin
+            $display("FAIL NextREG 1E/1Fh active line out of range: %02h%02h",
+                     read_sdram_byte(22'h01402f), read_sdram_byte(22'h014030));
+            errors = errors + 1;
+        end
         if (max_dac_l < 6'd30) begin
             $display("FAIL SpecDrum DAC: expected audio_l >= 30, got %0d", max_dac_l);
             errors = errors + 1;

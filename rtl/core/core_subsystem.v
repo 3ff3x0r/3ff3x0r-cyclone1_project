@@ -308,6 +308,12 @@ module core_subsystem #(
     wire [2:0] nextreg_l2_priority = sprite_ctrl[4:2];
     reg  [7:0] nextreg_l2_scroll_x;
     reg  [7:0] nextreg_l2_scroll_y;
+    // Active-line readback (0x1E/0x1F), raster line IRQ (0x22/0x23), fallback (0x4A).
+    reg        ula_int_disable;
+    reg        line_int_en;
+    reg  [8:0] line_int_val;
+    reg        line_int_active_r;
+    reg  [7:0] nextreg_fallback_color;
     wire [7:0] l2_active_bank_sub = nextreg_l2_active_bank - 8'd8;
     wire [7:0] l2_shadow_bank_sub = nextreg_l2_shadow_bank - 8'd8;
     wire [2:0] l2_active_bank_idx = l2_active_bank_sub[2:0];
@@ -762,7 +768,8 @@ module core_subsystem #(
         .clk_sys(clk_sys), .clk_cpu(clk_cpu), .rst_n(rst_n), .run(cpu_on),
         .advance(cpu_ce_p || cpu_ce_n), .phase_pos(pos_phase),
         .phase_ready(phase_ready), .phase_pending(phase_pending),
-        .int_n(boot_overlay || snap_overlay || nmi_overlay || ula_int_n),
+        .int_n(boot_overlay || snap_overlay || nmi_overlay ||
+               ((ula_int_disable ? 1'b1 : ula_int_n) && !line_int_active_r)),
         .nmi_n(!(nmi_armed || divmmc_nmi_armed)), .im_mode(cpu_im_mode),
         .m1_n(m1_n), .mreq_n(mreq_n),
         .iorq_n(iorq_n), .rd_n(rd_n), .wr_n(wr_n), .rfsh_n(rfsh_n), .addr(addr),
@@ -862,6 +869,11 @@ module core_subsystem #(
                 8'h4b:   nextreg_rdata_c = sprite_trans;
                 8'h16:   nextreg_rdata_c = nextreg_l2_scroll_x;
                 8'h17:   nextreg_rdata_c = nextreg_l2_scroll_y;
+                8'h1e:   nextreg_rdata_c = {7'd0, ula_y[8]};
+                8'h1f:   nextreg_rdata_c = ula_y[7:0];
+                8'h22:   nextreg_rdata_c = {5'd0, ula_int_disable, line_int_en, line_int_val[8]};
+                8'h23:   nextreg_rdata_c = line_int_val[7:0];
+                8'h4a:   nextreg_rdata_c = nextreg_fallback_color;
                 8'h2f, 8'h30, 8'h31, 8'h40, 8'h4c, 8'h6b, 8'h6c, 8'h6e, 8'h6f:
                     nextreg_rdata_c = tile_readback;
                 8'h43:   nextreg_rdata_c = {tile_readback[7:1], ulaplus_en};
@@ -955,6 +967,11 @@ module core_subsystem #(
             nextreg_l2_trans_color <= 8'he3;
             nextreg_l2_scroll_x    <= 8'd0;
             nextreg_l2_scroll_y    <= 8'd0;
+            ula_int_disable        <= 1'b0;
+            line_int_en            <= 1'b0;
+            line_int_val           <= 9'd0;
+            line_int_active_r      <= 1'b0;
+            nextreg_fallback_color <= 8'he3;
             mmu_override           <= 8'h00;
             mmu_page0              <= 7'd0;
             mmu_page1              <= 7'd1;
@@ -999,6 +1016,11 @@ module core_subsystem #(
                 nextreg_l2_trans_color <= 8'he3;
                 nextreg_l2_scroll_x    <= 8'd0;
                 nextreg_l2_scroll_y    <= 8'd0;
+                ula_int_disable        <= 1'b0;
+                line_int_en            <= 1'b0;
+                line_int_val           <= 9'd0;
+                line_int_active_r      <= 1'b0;
+                nextreg_fallback_color <= 8'he3;
                 mmu_override           <= 8'h00;
                 mmu_page0              <= 7'd0;
                 mmu_page1              <= 7'd1;
@@ -1038,6 +1060,7 @@ module core_subsystem #(
                 end
                 if (nextreg_sel_we)
                     nextreg_sel <= cpu_DO;
+                line_int_active_r <= line_int_en && (ula_y == line_int_val) && (ula_x < 10'd32);
                 if (nr_write_en_r) begin
                     case (nr_write_reg_r)
                         8'h07: begin
@@ -1054,7 +1077,14 @@ module core_subsystem #(
                         8'h14: nextreg_l2_trans_color <= nr_write_val_r;
                         8'h16: nextreg_l2_scroll_x    <= nr_write_val_r;
                         8'h17: nextreg_l2_scroll_y    <= nr_write_val_r;
+                        8'h22: begin
+                            ula_int_disable <= nr_write_val_r[2];
+                            line_int_en     <= nr_write_val_r[1];
+                            line_int_val[8] <= nr_write_val_r[0];
+                        end
+                        8'h23: line_int_val[7:0]      <= nr_write_val_r;
                         8'h43: ulaplus_en             <= nr_write_val_r[0];
+                        8'h4a: nextreg_fallback_color <= nr_write_val_r;
                         8'h50: begin
                             mmu_override[0] <= (nr_write_val_r != 8'hff);
                             mmu_page0       <= nr_write_val_r[6:0];
