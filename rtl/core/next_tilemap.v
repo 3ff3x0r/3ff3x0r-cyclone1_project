@@ -8,7 +8,8 @@ module next_tilemap (
     input wire [7:0] draw_x, input wire in_picture,
     output reg req, output reg [21:0] addr, input wire accept,
     input wire valid, input wire [15:0] data, output wire idle,
-    output wire opaque, output wire over_ula, output wire [7:0] rgb
+    output wire opaque, output wire over_ula, output wire [7:0] rgb,
+    output wire [8:0] rgb9
 );
     reg [7:0] control, default_attr, scroll_y;
     reg [9:0] scroll_x;
@@ -19,7 +20,10 @@ module next_tilemap (
     reg second;
     wire tile_palette = palette_ctrl[5:4] == 2'b11;
     wire color_write = nr_we && (nr_addr == 8'h41 || (nr_addr == 8'h44 && second));
-    wire [7:0] color_value = nr_addr == 8'h41 ? nr_data : first_color;
+    wire [7:0] color_rgb332 = nr_addr == 8'h41 ? nr_data : first_color;
+    wire color_b0 = nr_addr == 8'h41 ? nr_data[1] : nr_data[0];
+    // Store GGGRRRBBB so 9-bit scanout matches video_scandoubler directly.
+    wire [8:0] color_value = {color_rgb332[4:2], color_rgb332[7:5], color_rgb332[1:0], color_b0};
     always @* begin
         case (selected)
             8'h2f: readback = {6'b0,scroll_x[9:8]};
@@ -202,7 +206,7 @@ module next_tilemap (
     // transform and palette lookup. Only the central picture is composited.
     (* ramstyle = "M4K, no_rw_check" *) reg [15:0] pixels [0:255];
     (* ramstyle = "M4K, no_rw_check" *) reg [7:0] attrs [0:127];
-    (* ramstyle = "M4K, no_rw_check" *) reg [7:0] palette [0:511];
+    (* ramstyle = "M4K, no_rw_check" *) reg [8:0] palette [0:511];
     wire [8:0] x = {1'b0,draw_x} + {6'd0,display_shift};
     reg [7:0] meta;
     reg [8:0] x_d;
@@ -210,22 +214,21 @@ module next_tilemap (
     reg [1:0] nibble;
     reg [2:0] bit_index;
     reg [7:0] flags_d;
-    reg [7:0] palette_q, display_q;
+    reg [8:0] palette_q, display_q;
     reg show, above, above_d, active, visible;
     wire [2:0] u = x_d[2:0] ^ {3{meta[3] && !display_text}};
     wire [7:0] pixel_byte = nibble[1] ? word_q[15:8] : word_q[7:0];
     wire [3:0] pen = nibble[0] ? pixel_byte[3:0] : pixel_byte[7:4];
     wire [7:0] lookup = display_text ? {flags_d[7:1],pixel_byte[~bit_index]} : {flags_d[7:4],pen};
     wire [8:0] pal_addr = {control[4],lookup};
-    // Seed both palettes with RGB332 during the boot overlay. Software
-    // writes use a single write port once control passes to the guest.
+    // Seed both palettes with linear RGB332->RGB333 during the boot overlay.
     reg [8:0] init_addr;
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n) init_addr <= 0;
         else if (!run) init_addr <= init_addr + 1'b1;
     end
     wire [8:0] palette_dest = run ? {palette_ctrl[6],palette_index} : init_addr;
-    wire [7:0] palette_value = run ? color_value : init_addr[7:0];
+    wire [8:0] palette_value = run ? color_value : {init_addr[4:2], init_addr[7:5], init_addr[1:0], init_addr[1]};
     always @(posedge clk) begin
         if (returned && state == ADVANCE && enabled) begin
             pixels[{~bank,cell_id,half}] <= text_mode ? {8'd0,char_bits} : data;
@@ -246,10 +249,11 @@ module next_tilemap (
         // Register the mode and key before the shared ULA / sprite mixer.
         active <= enabled && in_picture;
         display_q <= palette_q;
-        visible <= show && (!display_text || palette_q != text_key);
+        visible <= show && (!display_text || {palette_q[5:3], palette_q[8:6], palette_q[2:1]} != text_key);
     end
     // Send priority separately: the ULA key selects the final plane only.
     assign opaque = ready && active && visible;
     assign over_ula = above;
-    assign rgb = display_q;
+    assign rgb = {display_q[5:3], display_q[8:6], display_q[2:1]};
+    assign rgb9 = display_q;
 endmodule

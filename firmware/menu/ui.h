@@ -20,6 +20,7 @@ void paint(byte x, byte y, byte count, byte color);
 void footer(const char *hint);
 void notice(const char *message);
 byte key(void);
+byte key_menu(void);
 byte choose(byte top, byte count, byte selected);
 void wait_release(void);
 void clear_f8_latch(void);

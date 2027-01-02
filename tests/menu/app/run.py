@@ -276,8 +276,6 @@ def main():
             "E"        # Exit VGA test
             "DE"       # Speaker check (11)
             "B"        # Exit Speaker check
-            "DDE"      # Core recovery guide (13)
-            "E"        # Exit recovery guide
             "B"        # Back to Home
             "DE"       # Wrap from Tools (6) -> Start machine (0)
         )

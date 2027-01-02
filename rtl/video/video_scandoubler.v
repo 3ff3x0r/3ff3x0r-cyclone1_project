@@ -4,7 +4,7 @@ module video_scandoubler (
     input  wire       ula_px_ce,
     input  wire [3:0] ula_color,
     input  wire       ula_pal_en,
-    input  wire [7:0] ula_pal_rgb,
+    input  wire [8:0] ula_pal_rgb,
     input  wire [9:0] ula_x,
     input  wire [8:0] ula_y,
     input  wire       ula_hs_n,
@@ -110,20 +110,20 @@ module video_scandoubler (
 
     wire write_pixel = capture_reset_n && capture_valid && (capturing || starts_line);
     wire pixel_write_bank = write_bank ^ starts_line;
-    // 9-bit line buffer encoding (512 x 9 = 1 M4K per bank, 0 extra M4Ks!):
-    //   bit 8 == 1: ULAplus 8-bit GGGRRRBB color in bits [7:0]
-    //   bit 8 == 0: classic 4-bit Spectrum color in bits [3:0] (BLANK_PIXEL = 4'b1000)
+    // 10-bit line buffer encoding (512 x 10 = 2 M4Ks per bank, +2 M4Ks for 9-bit palettes):
+    //   bit 9 == 1: 9-bit GGGRRRBBB custom palette color in bits [8:0]
+    //   bit 9 == 0: classic 4-bit Spectrum color in bits [3:0] (BLANK_PIXEL = 4'b1000)
     wire [3:0] classic_color = (capture_color[2:0] == 3'd0) ? 4'd0 : capture_color;
-    wire [8:0] write_color = capture_blank  ? {5'd0, BLANK_PIXEL} :
+    wire [9:0] write_color = capture_blank  ? {6'd0, BLANK_PIXEL} :
                              capture_pal_en ? {1'b1, ula_pal_rgb} :
-                                              {5'd0, classic_color};
+                                              {6'd0, classic_color};
     reg [9:0] read_x;
 
-    (* ramstyle = "M4K, no_rw_check" *) reg [8:0] line_a [0:511];
-    (* ramstyle = "M4K, no_rw_check" *) reg [8:0] line_b [0:511];
+    (* ramstyle = "M4K, no_rw_check" *) reg [9:0] line_a [0:511];
+    (* ramstyle = "M4K, no_rw_check" *) reg [9:0] line_b [0:511];
     reg [8:0] ram_address;
-    reg [8:0] pixel_a;
-    reg [8:0] pixel_b;
+    reg [9:0] pixel_a;
+    reg [9:0] pixel_b;
 
     always @(posedge clk_sys) begin
         if (write_pixel && !pixel_write_bank)
@@ -383,14 +383,14 @@ module video_scandoubler (
         end
     end
 
-    wire [8:0] raster_pixel = pixel_bank ? pixel_b : pixel_a;
-    wire is_ulaplus = raster_pixel[8] && !pixel_lamp;
-    wire is_blank = !raster_pixel[8] && (raster_pixel[3:0] == BLANK_PIXEL);
+    wire [9:0] raster_pixel = pixel_bank ? pixel_b : pixel_a;
+    wire is_ulaplus = raster_pixel[9] && !pixel_lamp;
+    wire is_blank = !raster_pixel[9] && (raster_pixel[3:0] == BLANK_PIXEL);
     wire [3:0] dac_color = pixel_lamp ? pixel_lamp_color : raster_pixel[3:0];
     wire [5:0] intensity = dac_color[3] ? 6'd63 : 6'd47;
-    wire [2:0] up_g3 = raster_pixel[7:5];
-    wire [2:0] up_r3 = raster_pixel[4:2];
-    wire [2:0] up_b3 = {raster_pixel[1:0], raster_pixel[1]};
+    wire [2:0] up_g3 = raster_pixel[8:6];
+    wire [2:0] up_r3 = raster_pixel[5:3];
+    wire [2:0] up_b3 = raster_pixel[2:0];
     wire show_rgb = scan_valid && !is_blank;
 
     // Gamma ~2.2 curve for 3-bit RGB332/ULAplus -> 6-bit VGA DAC.

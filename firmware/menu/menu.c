@@ -192,7 +192,7 @@ static byte browse_files_at(const char *heading, uint32_t start_cluster,
                 paint(1, row, 30, SELECT);
             }
 
-            byte k = key();
+            byte k = key_menu();
             if (count) {
                 byte row = 5 + (sel - top);
                 paint(1, row, 30, entries[sel].dir ? ICE : WHITE);
@@ -379,7 +379,7 @@ static void machine_and_rom_menu(void) {
         for (;;) {
             byte row = sel == 0 ? 4 : (byte)(5 + sel);
             paint(1, row, 30, SELECT);
-            byte k = key();
+            byte k = key_menu();
             paint(1, row, 30, sel == 0 ? GOLD : WHITE);
             if (sel == 0) {
                 paint(2, 4, 9, ICE);
@@ -561,7 +561,7 @@ static void remap_joy1_menu(void) {
         for (;;) {
             byte row = sel < 6 ? (byte)(4 + sel) : (byte)(5 + sel);
             paint(1, row, 30, SELECT);
-            byte k = key();
+            byte k = key_menu();
             paint(1, row, 30, sel < 6 ? WHITE : ICE);
             if (sel < 6) paint(18, row, 12, GOLD);
             if (k == BACK) return;
@@ -601,7 +601,7 @@ static void apps_menu(void) {
             }
         }
     }
-    if (!browse_files_at(apps_cluster ? "SD apps (/APPS)" : "SD apps (Root)",
+    if (!browse_files_at(apps_cluster ? "SD apps" : "SD apps (Root)",
                          apps_cluster, FILTER_BIN, 0, &picked)) {
         return;
     }
@@ -668,14 +668,13 @@ void tools(void) {
         text(2, 13, WHITE, "VGA test pattern");
         text(2, 14, WHITE, "Speaker check");
         text(2, 15, WHITE, "Retry SD card");
-        text(2, 16, WHITE, "Core recovery guide");
-        text(2, 17, WHITE, "About & credits");
+        text(2, 16, WHITE, "About & credits");
 
         text(2, 19, DIM, "F8 sav F9 tap F11 turbo");
         text(2, 20, DIM, "PgUp/Dn vol  F12/Ctrl+F12");
         footer("Enter toggle/run   Esc back");
 
-        sel = choose(3, 15, sel);
+        sel = choose(3, 14, sel);
         if (sel == CHOOSE_BACK) return;
         if (sel == CHOOSE_F8) continue;
 
@@ -719,8 +718,6 @@ void tools(void) {
                 notice("SD mount failed");
             }
         } else if (sel == 13) {
-            recovery();
-        } else if (sel == 14) {
             about_credits(MENU_VERSION);
         }
     }
@@ -771,7 +768,7 @@ void main(void) {
         text(2, 11, WHITE, "Machine and ROM");
         text(2, 12, WHITE, "TR-DOS");
         text(2, 13, WHITE, "Save / Load states");
-        text(2, 14, WHITE, "SD apps (/APPS)");
+        text(2, 14, WHITE, "SD apps");
         text(2, 15, WHITE, "Settings and tools");
         if (frozen) {
             text(2, 16, MINT, "Resume game");

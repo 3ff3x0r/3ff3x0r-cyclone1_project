@@ -184,10 +184,10 @@ byte key(void) {
     return k;
 }
 
-static byte key_menu(void) {
+byte key_menu(void) {
     byte k;
     if (repeat_key == UP || repeat_key == DOWN) {
-        word wait = repeat_active ? 3500u : 12000u;
+        word wait = repeat_active ? 900u : 3800u;
         for (volatile word i = 0; i < wait; ++i) {
             k = pressed();
             if (k != repeat_key) {

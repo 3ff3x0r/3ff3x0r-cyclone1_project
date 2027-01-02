@@ -21,7 +21,7 @@ if [[ ${1:-} == --mmu-only ]]; then
 fi
 
 donor=vendor/ZX_Spectrum-128K_MIST/T80
-rtl=(rtl/core/{core_subsystem,cpu_clock_bridge,spectrum_mmu,next_sprites,next_tilemap,spectrum_io,spectrum_ula,z80_dma}.v)
+rtl=(rtl/core/{core_subsystem,cpu_clock_bridge,spectrum_mmu,next_sprites,next_tilemap,next_copper,spectrum_io,spectrum_ula,z80_dma}.v)
 wrapper=rtl/core/spectrum_cpu.vhd
 native_tb=rtl/core/tb/spectrum_cpu_tb.vhd
 ghdl_opts=(--std=93 -fsynopsys -fexplicit --syn-binding)
@@ -107,7 +107,7 @@ memory_collect
 check -assert
 scc -expect 0
 select -assert-none t:\$dlatch t:\$adlatch t:\$dlatchsr t:\$_DLATCH*
-select -assert-count 13 t:\$mem*
+select -assert-count 16 t:\$mem*
 stat
 YOSYS
 yosys -Q -T -s "$build/core.ys" > "$build/yosys.log"

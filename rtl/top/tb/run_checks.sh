@@ -51,6 +51,7 @@ rtl=(
     rtl/core/spectrum_mmu.v
     rtl/core/next_sprites.v
     rtl/core/next_tilemap.v
+    rtl/core/next_copper.v
     rtl/core/spectrum_io.v
     rtl/core/z80_dma.v
     rtl/core/spectrum_ula.v
@@ -124,7 +125,7 @@ iverilog -g2001 -s boot_bus_adapter_tb -o "$build/boot_bus_adapter.vvp" \
 vvp "$build/boot_bus_adapter.vvp"
 
 iverilog -g2001 -s boot_completion_tb -o "$build/boot_completion.vvp" \
-    rtl/core/{core_subsystem,cpu_clock_bridge,spectrum_mmu,next_sprites,next_tilemap,spectrum_io,z80_dma,spectrum_ula}.v "$build/cpu_netlist.v" \
+    rtl/core/{core_subsystem,cpu_clock_bridge,spectrum_mmu,next_sprites,next_tilemap,next_copper,spectrum_io,z80_dma,spectrum_ula}.v "$build/cpu_netlist.v" \
     rtl/top/boot_bus_adapter.v rtl/storage/boot_spi_bridge.v rtl/storage/raw_spi_master.v \
     rtl/core/tb/cpu_clock_model.v rtl/top/tb/boot_completion_tb.v
 vvp -N "$build/boot_completion.vvp" "+cpu_align=${CPU_ALIGNMENT:-0}"

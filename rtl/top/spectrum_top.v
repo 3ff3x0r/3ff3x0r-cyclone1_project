@@ -368,7 +368,7 @@ module spectrum_top #(
     wire        core_ula_px_ce, core_ula_hs_n, core_ula_vs_n, core_ula_blank;
     wire [3:0]  core_ula_color;
     wire        core_ula_pal_en;
-    wire [7:0]  core_ula_pal_rgb;
+    wire [8:0]  core_ula_pal_rgb;
     wire [9:0]  core_ula_x;
     wire [8:0]  core_ula_y;
 

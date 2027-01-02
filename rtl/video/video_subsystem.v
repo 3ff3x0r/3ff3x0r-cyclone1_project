@@ -12,7 +12,7 @@ module video_subsystem #(
     input  wire       ula_px_ce,
     input  wire [3:0] ula_color,
     input  wire       ula_pal_en,
-    input  wire [7:0] ula_pal_rgb,
+    input  wire [8:0] ula_pal_rgb,
     input  wire [9:0] ula_x,
     input  wire [8:0] ula_y,
     input  wire       ula_hs_n,

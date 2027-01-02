@@ -64,7 +64,7 @@ module core_subsystem #(
     output wire        ula_px_ce,
     output wire [3:0]  ula_color,
     output wire        ula_pal_en,
-    output wire [7:0]  ula_pal_rgb,
+    output wire [8:0]  ula_pal_rgb,
     output wire [9:0]  ula_x,
     output wire [8:0]  ula_y,
     output wire        ula_hs_n,
@@ -856,7 +856,10 @@ module core_subsystem #(
     wire sprite_opaque, tile_opaque, tile_over_ula;
     wire spr_vis = sprite_opaque && spr_in_clip_r;
     wire tm_vis  = tile_opaque && tm_in_clip_r;
-    wire [7:0] tile_pixel, tile_readback;
+    wire [7:0] tile_readback;
+    /* verilator lint_off UNUSEDSIGNAL */
+    wire [7:0] tile_pixel;
+    /* verilator lint_on UNUSEDSIGNAL */
 
     // NR15: SLU, LSU, SUL, LUS, USL, ULS. Modes 6/7 fall back to SLU.
     wire [2:0] order = nextreg_l2_priority;
@@ -871,17 +874,58 @@ module core_subsystem #(
     // (only when changed from power-on 0xE3 so classic black paper stays black).
     wire fallback_show = ula_in_picture && !any_graphics && !ula_vis &&
                          (nextreg_fallback_color != 8'he3);
-    wire [7:0] color_index = tile_first ? tile_pixel :
-                             sprite_first ? sprite_pixel :
-                             l2_opaque ? l2_pixel :
-                             nextreg_fallback_color;
     wire above_ula = sprite_front || l2_front || (tm_vis && tile_over_ula);
     wire graphics_show = above_ula || (any_graphics && !ula_vis) || fallback_show;
-    reg graphics_d1;
-    reg [7:0] rgb_d1;
+    wire [8:0] tile_rgb9;
+    wire [7:0] cop_readback;
+    wire       cop_we;
+    wire [7:0] cop_reg, cop_val;
+
+    // Unified NextREG 0x40-0x44 state for Layer 2 and Sprite 9-bit palettes
+    // (Tilemap tracks the same protocol inside next_tilemap.v).
+    (* ramstyle = "M4K, no_rw_check" *) reg [8:0] l2_pal  [0:511];
+    (* ramstyle = "M4K, no_rw_check" *) reg [8:0] spr_pal [0:511];
+    reg [7:0] pal_idx, pal_first;
+    reg [7:2] pal_ctrl;
+    reg       pal_second;
+    reg [8:0] pal_init_addr;
+    reg [8:0] l2_pal_q, spr_pal_q, tm_rgb9_d1, fb_rgb9_d1;
+    reg       sel_tm_d1, sel_spr_d1, sel_l2_d1;
+    reg       graphics_d1;
+
+    reg        nr_write_en_r;
+    reg  [7:0] nr_write_reg_r;
+    reg  [7:0] nr_write_val_r;
+    wire pal_color_we   = nr_write_en_r && (nr_write_reg_r == 8'h41 || (nr_write_reg_r == 8'h44 && pal_second));
+    wire [7:0] pal_c8   = (nr_write_reg_r == 8'h41) ? nr_write_val_r : pal_first;
+    wire pal_cb0        = (nr_write_reg_r == 8'h41) ? nr_write_val_r[1] : nr_write_val_r[0];
+    wire [8:0] pal_c9   = {pal_c8[4:2], pal_c8[7:5], pal_c8[1:0], pal_cb0};
+    wire [8:0] pal_init_c9 = {pal_init_addr[4:2], pal_init_addr[7:5], pal_init_addr[1:0], pal_init_addr[1]};
+    wire [8:0] pal_waddr   = guest_run ? {pal_ctrl[6], pal_idx} : pal_init_addr;
+    wire [8:0] pal_wdata   = guest_run ? pal_c9 : pal_init_c9;
+    wire       l2_pal_we   = !guest_run || (pal_color_we && pal_ctrl[5:4] == 2'b01);
+    wire       spr_pal_we  = !guest_run || (pal_color_we && pal_ctrl[5:4] == 2'b10);
+
+    always @(posedge clk_sys or negedge rst_n) begin
+        if (!rst_n) pal_init_addr <= 9'd0;
+        else if (!guest_run) pal_init_addr <= pal_init_addr + 9'd1;
+    end
+
+    always @(posedge clk_sys) begin
+        if (l2_pal_we)  l2_pal[pal_waddr]  <= pal_wdata;
+        if (spr_pal_we) spr_pal[pal_waddr] <= pal_wdata;
+        l2_pal_q  <= l2_pal[{pal_ctrl[2], l2_pixel}];
+        spr_pal_q <= spr_pal[{pal_ctrl[3], sprite_pixel}];
+    end
+
+    wire [8:0] gfx_rgb9 = sel_tm_d1  ? tm_rgb9_d1 :
+                          sel_spr_d1 ? spr_pal_q  :
+                          sel_l2_d1  ? l2_pal_q   :
+                                       fb_rgb9_d1;
+    wire [8:0] up_rgb9  = {up_rd_data[7:5], up_rd_data[4:2], up_rd_data[1:0], up_rd_data[1]};
 
     assign ula_pal_en  = graphics_show || ulaplus_active;
-    assign ula_pal_rgb = graphics_d1 ? rgb_d1 : up_rd_data;
+    assign ula_pal_rgb = graphics_d1 ? gfx_rgb9 : up_rgb9;
     assign cfg_turbosound_en = nextreg_turbosound_en;
     assign cfg_dac_en        = nextreg_dac_en;
     assign cfg_ay_acb        = nextreg_ay_acb;
@@ -902,7 +946,7 @@ module core_subsystem #(
                 8'h07:   nextreg_rdata_c = {2'b00, eff_turbo_cfg, 1'b0, 2'b00, eff_turbo_cfg, 1'b0};
                 8'h08:   nextreg_rdata_c = {2'b00, nextreg_ay_acb, 1'b0, nextreg_dac_en, 1'b0, nextreg_turbosound_en, 1'b0};
                 8'h0a:   nextreg_rdata_c = {3'b000, divmmc_en_r, 4'b0000};
-                8'h0e:   nextreg_rdata_c = 8'h10; // Core Sub-version: v0.16.0 (Batch 3 DMA + Tilemap)
+                8'h0e:   nextreg_rdata_c = 8'h11; // Core Sub-version: v0.17.0 (9-bit palettes + Copper)
                 8'h12:   nextreg_rdata_c = nextreg_l2_active_bank;
                 8'h13:   nextreg_rdata_c = nextreg_l2_shadow_bank;
                 8'h14:   nextreg_rdata_c = nextreg_l2_trans_color;
@@ -920,6 +964,8 @@ module core_subsystem #(
                 8'h22:   nextreg_rdata_c = {5'd0, ula_int_disable, line_int_en, line_int_val[8]};
                 8'h23:   nextreg_rdata_c = line_int_val[7:0];
                 8'h4a:   nextreg_rdata_c = nextreg_fallback_color;
+                8'h61, 8'h62:
+                    nextreg_rdata_c = cop_readback;
                 8'h2f, 8'h30, 8'h31, 8'h40, 8'h4c, 8'h6b, 8'h6c, 8'h6e, 8'h6f:
                     nextreg_rdata_c = tile_readback;
                 8'h43:   nextreg_rdata_c = tile_readback;
@@ -946,9 +992,6 @@ module core_subsystem #(
     // 1-deep skid buffer so concurrent ED 91/92 NEXTREG + 253Bh/DMA write never drops the second.
     reg        nr_skid_en;
     reg  [7:0] nr_skid_reg, nr_skid_val;
-    reg        nr_write_en_r;
-    reg  [7:0] nr_write_reg_r;
-    reg  [7:0] nr_write_val_r;
 
     // Sample the next-row metadata together. One fabric tick of latency
     // keeps the profile decode out of the renderer's state and bank enables.
@@ -960,13 +1003,23 @@ module core_subsystem #(
         sprite_next_row <= ula_next_row;
     end
 
+    next_copper copper (
+        .clk(clk_sys), .rst_n(rst_n), .run(guest_run),
+        .nr_we(nr_write_en_r), .nr_addr(nr_write_reg_r), .nr_data(nr_write_val_r),
+        .selected(nextreg_sel), .readback(cop_readback),
+        .frame_start(sprite_line_start && ula_y == 9'd0),
+        .ula_y(ula_y), .ula_x(ula_x),
+        .nr_busy(nr_write_en || nr_skid_en),
+        .cop_we(cop_we), .cop_reg(cop_reg), .cop_val(cop_val)
+    );
+
     next_tilemap tiles (
         .clk(clk_sys), .rst_n(rst_n), .run(guest_run), .pause(tile_pause),
         .nr_we(nr_write_en_r), .nr_addr(nr_write_reg_r), .nr_data(nr_write_val_r),
         .selected(nextreg_sel), .readback(tile_readback),
         .line_start(sprite_line_start), .next_picture(sprite_next_picture),
         .next_row(sprite_next_row), .draw_x(ula_draw_x), .in_picture(ula_in_picture),
-        .opaque(tile_opaque), .over_ula(tile_over_ula), .rgb(tile_pixel),
+        .opaque(tile_opaque), .over_ula(tile_over_ula), .rgb(tile_pixel), .rgb9(tile_rgb9),
         .req(tile_req), .addr(tile_addr), .accept(tile_accept),
         .valid(tile_valid), .data(tile_data), .idle(tile_idle)
     );
@@ -988,7 +1041,12 @@ module core_subsystem #(
         spr_in_clip_r <= spr_in_clip_c;
         ula_in_clip_r <= ula_in_clip_c;
         tm_in_clip_r  <= tm_in_clip_c;
-        rgb_d1        <= {color_index[4:2], color_index[7:5], color_index[1:0]};
+        sel_tm_d1     <= tile_first;
+        sel_spr_d1    <= sprite_first;
+        sel_l2_d1     <= l2_opaque;
+        tm_rgb9_d1    <= tile_rgb9;
+        fb_rgb9_d1    <= {nextreg_fallback_color[4:2], nextreg_fallback_color[7:5],
+                          nextreg_fallback_color[1:0], nextreg_fallback_color[1]};
         nextreg_rdata <= nextreg_rdata_c;
         dac_wdata     <= dma_dac_we ? dma_io_wdata : cpu_DO;
         divmmc_spi_rdata_r <= divmmc_spi_rdata;
@@ -998,6 +1056,9 @@ module core_subsystem #(
         end else if (nr_skid_en) begin
             nr_write_reg_r <= nr_skid_reg;
             nr_write_val_r <= nr_skid_val;
+        end else if (cop_we) begin
+            nr_write_reg_r <= cop_reg;
+            nr_write_val_r <= cop_val;
         end
     end
 
@@ -1052,6 +1113,10 @@ module core_subsystem #(
             mmu_base5              <= 9'd5;
             mmu_base6              <= 9'd0;
             mmu_base7              <= 9'd1;
+            pal_idx                <= 8'd0;
+            pal_ctrl               <= 6'd0;
+            pal_first              <= 8'd0;
+            pal_second             <= 1'b0;
             nr_write_en_r          <= 1'b0;
             nr_skid_en             <= 1'b0;
             nr_skid_reg            <= 8'd0;
@@ -1061,7 +1126,7 @@ module core_subsystem #(
             if (up_rd_cpu_valid)
                 ulaplus_cpu_q <= up_rd_data;
             dac_we <= guest_run && (decoded_dac_we || dma_dac_we);
-            nr_write_en_r <= guest_run && (nr_write_en || nr_skid_en);
+            nr_write_en_r <= guest_run && (nr_write_en || nr_skid_en || cop_we);
             if (!guest_run) begin
                 nr_skid_en <= 1'b0;
             end else if (nextreg_z80n_we && io_nr_we) begin
@@ -1075,6 +1140,10 @@ module core_subsystem #(
                 ulaplus_reg            <= 8'd0;
                 ulaplus_en             <= 1'b0;
                 nextreg_sel            <= 8'd0;
+                pal_idx                <= 8'd0;
+                pal_ctrl               <= 6'd0;
+                pal_first              <= 8'd0;
+                pal_second             <= 1'b0;
                 nextreg_turbo_ovr      <= 1'b0;
                 nextreg_turbo_val      <= 1'b0;
                 nextreg_turbosound_en  <= 1'b1;
@@ -1226,7 +1295,26 @@ module core_subsystem #(
                             line_int_val[8] <= nr_write_val_r[0];
                         end
                         8'h23: line_int_val[7:0]      <= nr_write_val_r;
-                        8'h43: ulaplus_en             <= nr_write_val_r[0];
+                        8'h40: begin
+                            pal_idx    <= nr_write_val_r;
+                            pal_second <= 1'b0;
+                        end
+                        8'h41: begin
+                            pal_second <= 1'b0;
+                            if (!pal_ctrl[7])
+                                pal_idx <= pal_idx + 8'd1;
+                        end
+                        8'h43: begin
+                            pal_ctrl   <= nr_write_val_r[7:2];
+                            pal_second <= 1'b0;
+                            ulaplus_en <= nr_write_val_r[0];
+                        end
+                        8'h44: begin
+                            pal_first  <= nr_write_val_r;
+                            pal_second <= !pal_second;
+                            if (pal_second && !pal_ctrl[7])
+                                pal_idx <= pal_idx + 8'd1;
+                        end
                         8'h4a: nextreg_fallback_color <= nr_write_val_r;
                         8'h50: begin
                             mmu_override[0] <= (nr_write_val_r != 8'hff);

@@ -172,8 +172,8 @@ module phase5_layer2_tb;
     always @(posedge clk_sys) begin
         if (dut.tile_valid) tile_reads <= tile_reads + 1;
         // Scanout captures palette enable at pixel CE and RGB one fabric edge later.
-        if (check_color && dut.core_ula_pal_rgb !== 8'he0)
-            $fatal(1,"Tile RGB332 scanout mismatch: %h",dut.core_ula_pal_rgb);
+        if (check_color && dut.core_ula_pal_rgb !== 9'h1c0)
+            $fatal(1,"Tile RGB333 scanout mismatch: %h",dut.core_ula_pal_rgb);
         check_color <= 0;
         if (dut.core_ula_px_ce && dut.ula_in_picture && dut.ula_next_row == 1) begin
             if (dut.ula_draw_x == 0 && (!dut.core.tile_opaque || !dut.core.l2_opaque))
@@ -199,8 +199,8 @@ module phase5_layer2_tb;
         if (rst_n && !boot_overlay) begin
             if (dut.l2_rd_valid)
                 saw_l2_prefetch <= 1'b1;
-            // Opaque Layer 2 pixel 0xE0 (RRR=7,GGG=0,BBB=0) -> GGGRRRBB = 8'h1C
-            if (dut.core.graphics_d1 && dut.core.rgb_d1 == 8'h1c)
+            // Opaque Layer 2 pixel 0xE0 (RRR=7,GGG=0,BBB=0) -> GGGRRRBBB = 9'h038
+            if (dut.core.graphics_d1 && dut.core.sel_l2_d1 && !dut.core.sel_tm_d1 && !dut.core.sel_spr_d1 && dut.core.gfx_rgb9 == 9'h038)
                 saw_l2_red <= 1'b1;
             // Transparent pixel 0xE3 inside active picture -> l2_opaque == 0
             if (dut.l2_active_px && dut.l2_pixel == 8'he3 && !dut.core.l2_opaque)
@@ -214,13 +214,15 @@ module phase5_layer2_tb;
         integer mask;
         reg [2:0] mode;
         reg s, l, t, top_tile, plus, ink, plane, show_l, show_s, show_t;
-        reg [7:0] expected_rgb;
+        reg [8:0] expected_rgb;
         begin
             force dut.core.sprite_pixel = 8'hfc;
             force dut.core.l2_pixel = 8'he0;
             force dut.core.tile_pixel = 8'h1c;
+            force dut.core.tile_rgb9 = 9'h1c0;
             force dut.core.up_rd_data = 8'h5a;
             force dut.core.nextreg_l2_trans_color = 8'he3;
+            @(posedge clk_sys);
             for (mask=0; mask<512; mask=mask+1) begin
                 @(negedge clk_sys);
                 {mode,s,l,t,top_tile,plus,ink} = mask[8:0];
@@ -236,7 +238,7 @@ module phase5_layer2_tb;
                 show_s = s && !((mode==1 || mode==3 || mode==5) && l)
                            && !((mode==3 || mode==4 || mode==5) && plane);
                 show_t = t && (top_tile || !ink) && !show_l && !show_s;
-                expected_rgb = show_s ? 8'hfc : show_l ? 8'h1c : show_t ? 8'he0 : 8'h5a;
+                expected_rgb = show_s ? 9'h1f8 : show_l ? 9'h038 : show_t ? 9'h1c0 : 9'h0b5;
                 @(posedge clk_sys);
                 if (dut.core_ula_pal_en !== (show_l || show_s || show_t || plus))
                     $fatal(1, "Palette enable mismatch for mixer vector %h",mask);
