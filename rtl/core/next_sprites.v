@@ -67,7 +67,9 @@ module next_sprites (
     (* ramstyle = "M4K, no_rw_check" *) reg [33:0] attributes [0:127];
     (* ramstyle = "M4K, no_rw_check" *) reg [8:0] lines [0:511];
     reg [6:0] index;
-    reg [33:0] attr;
+    reg [33:0] attr_q, attr_bypass_data;
+    reg        attr_bypass_r;
+    wire [33:0] attr = attr_bypass_r ? attr_bypass_data : attr_q;
     reg [7:0] texel;
     reg [8:0] pixel;
     reg bank, ready, prepared, reverse_order;
@@ -88,8 +90,11 @@ module next_sprites (
     always @(posedge clk) begin
         if (clearing || commit)
             attributes[clearing ? clear_slot : slot] <= clearing ? 34'd0 : descriptor;
-        if (state == FETCH)
-            attr <= (!clearing && commit && (slot == index)) ? descriptor : attributes[index];
+        if (state == FETCH) begin
+            attr_q <= attributes[index];
+            attr_bypass_r <= !clearing && commit && (slot == index);
+            attr_bypass_data <= descriptor;
+        end
         pixel <= lines[{bank,draw_x}];
     end
 
