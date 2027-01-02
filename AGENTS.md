@@ -2,13 +2,13 @@
 
 Read `where_we_are.md`, `docs/ROADMAP.md`, and `docs/contracts/interfaces.md` before changing subsystems.
 
-## Current branch fit (`f7b4ad7`, sprite board test passed, v0.10.0 release at `c2d95c1`)
+## Current branch fit (`b617e28`, `v0.13.0` on `main` — Tier 1 complete & hardware confirmed)
 - **Board / FPGA:** TRHMSX v1.51 (`EP1C12Q240C8N`: **12,060 LEs, 52 M4Ks, 1 ASMI, 2 PLLs**, 21.47727 MHz xtal, `MT48LC16M16A2TG` x16 SDRAM — stay inside the verified lower **4 MiB** byte window, `EPCS4` via Active Serial J8).
-- **Current Fit (`f7b4ad7`):** **`9,712 / 12,060` LEs (81%, `2,348` free)**, **`48 / 52` M4Ks (92%, `4` free)**, `1/1` ASMI, `1/2` PLLs.
-  - **TimeQuest (0 unconstrained clocks):** `clk[0]` (85.909 MHz) **`+0.361 ns` WNS / `0.000 ns` TNS**, `clk[1]` (42.955 MHz) **`+1.189 ns` WNS**, `extclk[0]` `+4.357 ns`, hold `+0.822 ns`.
-- **Implemented:** 9 classic machines, FAT16/32 stage-1 `boot.hex` + stage-2 `MENU.BIN` + `/APPS/{FLASH,SAVEMGR,WIFICFG,NEXLOAD}.BIN`, `.SNA`/`.Z80`/`.TAP`/`.TRD`, `F8` NMI save states, `F11` 7.16 MHz 2× Turbo, ESP8266 Next UART (`133Bh–153Bh`), ULAplus (`BF3Bh`/`FF3Bh`), TurboSound (2×AY) + SpecDrum/Covox DAC (`DFh`/`FBh`), **20 Z80N opcodes** (incl. `NEXTREG ED 91/92`), **NextREG `0x50–0x57` 8 KiB MMU (1 MiB RAM)**, **Z80-DMA (`6Bh`/`0Bh`)**, **DivMMC + esxDOS (`E3h`/`E7h`/`EBh` + `Ctrl+F8` NMI)**, and **Layer 2 (`256×192×8bpp`, 1-M4K 16-bit SDRAM scanline engine)** and **128 independent sprites**.
+- **Current Fit (`b617e28`):** **`10,260 / 12,060` LEs (85%, `1,800` free)**, **`51 / 52` M4Ks (98%, `1` free)**, `1/1` ASMI, `1/2` PLLs.
+  - **TimeQuest (0 unconstrained clocks):** `clk[0]` (85.909 MHz) **`+0.403 ns` WNS / `0.000 ns` TNS**, `clk[1]` (42.955 MHz) **`+1.392 ns` WNS**, `extclk[0]` `+4.357 ns`, hold `+0.822 ns`.
+- **Implemented:** 9 classic machines, FAT16/32 stage-1 `boot.hex` + stage-2 `MENU.BIN` + `/APPS/{FLASH,SAVEMGR,WIFICFG,NEXLOAD}.BIN`, `.SNA`/`.Z80`/`.TAP`/`.TRD`, `F8` NMI save states, `F11` 7.16 MHz 2× Turbo, ESP8266 Next UART (`133Bh–153Bh`), ULAplus (`BF3Bh`/`FF3Bh`), TurboSound (2×AY) + SpecDrum/Covox DAC (`DFh`/`FBh`), **20 Z80N opcodes** (incl. `NEXTREG ED 91/92`), **NextREG `0x50–0x57` 8 KiB MMU (1 MiB RAM)**, **Z80-DMA (`6Bh`/`0Bh`)**, **DivMMC + esxDOS (`E3h`/`E7h`/`EBh` + `Ctrl+F8` NMI)**, **Layer 2 (`256×192×8bpp`)**, **128 independent sprites**, **40×32 Next tilemap**, **raster line IRQs (`0x22/0x23`) + active line readback (`0x1E/0x1F`) + fallback (`0x4A`) + clip windows (`0x18–0x1C`)**, and **gamma ~2.2 LUT (`video_scandoubler.v`) + linear `up_b3`**.
 - **NEXLOAD 1.0:** [SD app, BANKTEST v3 and Layer 2 demos](firmware/apps/nexload/README.md).
-- **Next steps:** [Tilemaps](where_we_are.md) → [LE experiments](docs/OPTIMIZATION.md) → 14 MHz Turbo. Keep this work on the feature branch until the owner approves integration.
+- **Next steps:** **Tier 2** — Stage-0 `boot_rom` (`+6–7` M4Ks) + fold `ulaplus_pal` into `screen_scanline.v` (`+1` M4K) → **Copper (`0x60–0x63`)** + **9-bit custom palettes (`0x40–0x44`)** → **14 MHz Turbo**.
 
 ## Non-Negotiable Rules
 1. **Quartus II 11.0 SP1 compatibility:** Pure Verilog-2001 (`-g2001`) + VHDL-93 (`--std=93`). Avoid SV-only constructs (`.*`, SV array resets, multidimensional inferred RAMs). Zero combinational loops, zero latches, zero unconstrained clocks, positive WNS & `0.000 ns` TNS required before release.

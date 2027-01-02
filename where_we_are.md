@@ -1,4 +1,25 @@
-# Tilemap timing and LE handoff
+# Status & Tier 2 Handoff (`v0.13.0` on `main`)
+
+As of 2027-01-01
+
+## Current Release — `v0.13.0` (`b617e28`, hardware confirmed on TRHMSX v1.51)
+
+- **Branch:** `main` (fast-forward merged from `feature/tier1-finish`).
+- **EPCS4 programmed & verified:** `ep1c12-menu-b617e28.pof` (checksum `0x0627EADE`, silicon ID `0x12`, 0 errors, 0 warnings).
+- **Fit:** **`10,260 / 12,060` LEs (85%, `1,800` free)**, **`51 / 52` M4Ks (98%, `1` free)**, `1/1` ASMI, `1/2` PLLs.
+- **TimeQuest (0 unconstrained clocks):** `clk[0]` **`+0.403 ns` WNS / `0.000 ns` TNS**, `clk[1]` **`+1.392 ns`**, `extclk[0]` **`+4.357 ns`**, hold **`+0.822 ns`**, recovery **`+3.968 ns`**, removal **`+6.072 ns`**, MPW **`+4.002 ns`**.
+- **What shipped in `v0.11.0–v0.13.0`:**
+  - `db0d27d` (`v0.11.0`): Scanline ULA cache, 128 independent Next sprites, 40×32 Next tilemap, pre-registered ULA frame bounds (`spectrum_ula.v`), `sd_miso` `FAST_INPUT_REGISTER ON` with SD outputs kept in fabric FFs (clean SD boot & `TILEMAP.SNA` hardware pass).
+  - `9c035bc` (`v0.12.0`): `NextREG 0x1E/0x1F` active video line readback, `0x22/0x23` raster line IRQ + ULA frame INT disable, `0x4A` fallback color (`+0.384 ns` WNS, `+47` LEs, `0` extra M4Ks).
+  - `170cd2a` + `b617e28` (`v0.13.0`): `NextREG 0x18–0x1C` rotating clip windows, linear `up_b3` blue expansion, and ~2.2 gamma LUT (`[0, 1, 5, 11, 20, 32, 47, 63]`) in `video_scandoubler.v`. Hardware confirmed on `OVRDULT.NEX` (strong, well-defined colors — washed-out/pastel output eliminated!).
+- **Tomorrow's next target — Tier 2:**
+  1. Shrink `boot_rom` to a Stage-0 stub (`1–2` M4Ks, Stage-1 in EPCS4 tail) → **`+6–7` M4Ks free**.
+  2. Fold `ulaplus_pal` (64 B) into `screen_scanline.v`'s upper 256 B → **`+1` M4K free** (`8–9` free M4Ks total, zero feature loss).
+  3. Add **Copper (`0x60–0x63`)** and **9-bit custom palettes (`0x40–0x44`)**, then revisit **14 MHz Turbo** and optional Z80N opcodes (`JP (C)`, `LDIRSCALE`, `LDPIRX`).
+
+---
+
+## Historical log · Tilemap timing and LE handoff
 
 As of 2027-01-01
 
