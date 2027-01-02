@@ -28,15 +28,18 @@ module next_copper (
     reg [1:0]  mode;
     reg [8:0]  pc;
     reg        halted;
-    reg        state; // 0 = FETCH, 1 = EXEC
+    reg [1:0]  state; // 0 = FETCH, 1 = DECODE, 2 = EXEC
     reg [15:0] insn;
+    reg [15:0] insn_r;
+    reg        insn_halt_r;
+    reg        wait_met_r;
 
     wire running = run && (mode != 2'b00);
     wire data_wr = run && nr_we && (nr_addr == 8'h60 || nr_addr == 8'h63);
     wire [15:0] wr_word = {wr_hi, nr_data};
 
-    wire [8:0] wait_v = insn[8:0];
-    wire [9:0] wait_x = {1'b0, insn[14:9], 3'b000};
+    wire [8:0] wait_v = insn_r[8:0];
+    wire [9:0] wait_x = {1'b0, insn_r[14:9], 3'b000};
     wire wait_met = (ula_y > wait_v) || ((ula_y == wait_v) && (ula_x >= wait_x));
 
     always @* begin
@@ -47,10 +50,14 @@ module next_copper (
         endcase
     end
 
+    // Register M4K output before decode/compare to keep 85.9 MHz timing clean.
     always @(posedge clk) begin
         if (data_wr && wr_addr[0])
             prog[wr_addr[9:1]] <= wr_word;
         insn <= prog[pc];
+        insn_r <= insn;
+        insn_halt_r <= (insn_r == 16'hffff);
+        wait_met_r <= wait_met;
     end
 
     always @(posedge clk or negedge rst_n) begin
@@ -60,7 +67,7 @@ module next_copper (
             mode    <= 2'b00;
             pc      <= 9'd0;
             halted  <= 1'b0;
-            state   <= 1'b0;
+            state   <= 2'd0;
             cop_we  <= 1'b0;
             cop_reg <= 8'd0;
             cop_val <= 8'd0;
@@ -70,7 +77,7 @@ module next_copper (
             mode    <= 2'b00;
             pc      <= 9'd0;
             halted  <= 1'b0;
-            state   <= 1'b0;
+            state   <= 2'd0;
             cop_we  <= 1'b0;
         end else begin
             cop_we <= 1'b0;
@@ -89,10 +96,10 @@ module next_copper (
                         if (nr_data[7:6] == 2'b01 || nr_data[7:6] == 2'b11) begin
                             pc     <= 9'd0;
                             halted <= 1'b0;
-                            state  <= 1'b0;
+                            state  <= 2'd0;
                         end else if (nr_data[7:6] == 2'b00) begin
                             halted <= 1'b0;
-                            state  <= 1'b0;
+                            state  <= 2'd0;
                         end
                     end
                     default: ;
@@ -100,28 +107,32 @@ module next_copper (
             end else if (frame_start && mode == 2'b11) begin
                 pc     <= 9'd0;
                 halted <= 1'b0;
-                state  <= 1'b0;
+                state  <= 2'd0;
             end else if (running && !halted) begin
-                if (!state) begin
-                    state <= 1'b1;
-                end else if (insn == 16'hffff) begin
-                    halted <= 1'b1;
-                end else if (insn[15]) begin
-                    if (wait_met) begin
-                        pc    <= pc + 9'd1;
-                        state <= 1'b0;
-                    end
-                end else begin
-                    if (!nr_busy) begin
-                        if (insn[14:8] != 7'd0) begin
-                            cop_we  <= 1'b1;
-                            cop_reg <= {1'b0, insn[14:8]};
-                            cop_val <= insn[7:0];
+                case (state)
+                    2'd0: state <= 2'd1; // FETCH: M4K outputs insn
+                    2'd1: state <= 2'd2; // LATCH: insn_r holds prog[pc]
+                    2'd2: state <= 2'd3; // COMPARE: insn_halt_r & wait_met_r latch from insn_r
+                    2'd3: begin          // EXEC: act purely on registered flags
+                        if (insn_halt_r) begin
+                            halted <= 1'b1;
+                        end else if (insn_r[15]) begin
+                            if (wait_met_r) begin
+                                pc    <= pc + 9'd1;
+                                state <= 2'd0;
+                            end
+                        end else if (!nr_busy) begin
+                            if (insn_r[14:8] != 7'd0) begin
+                                cop_we  <= 1'b1;
+                                cop_reg <= {1'b0, insn_r[14:8]};
+                                cop_val <= insn_r[7:0];
+                            end
+                            pc    <= pc + 9'd1;
+                            state <= 2'd0;
                         end
-                        pc    <= pc + 9'd1;
-                        state <= 1'b0;
                     end
-                end
+                    default: state <= 2'd0;
+                endcase
             end
         end
     end
