@@ -16,6 +16,9 @@ As of 2027-01-01
   1. Shrink `boot_rom` to a Stage-0 stub (`1–2` M4Ks, Stage-1 in EPCS4 tail) → **`+6–7` M4Ks free**.
   2. Fold `ulaplus_pal` (64 B) into `screen_scanline.v`'s upper 256 B → **`+1` M4K free** (`8–9` free M4Ks total, zero feature loss).
   3. Add **Copper (`0x60–0x63`)** and **9-bit custom palettes (`0x40–0x44`)**, then revisit **14 MHz Turbo** and optional Z80N opcodes (`JP (C)`, `LDIRSCALE`, `LDPIRX`).
+- **Menu QoL notes (`MENU.BIN`, next build):**
+  - Move **Apps** (`/APPS/*.BIN`) up to the **main menu** instead of burying it under Settings.
+  - Add **key auto-repeat** when holding Up or Down (currently moves only one line per press).
 
 ---
 
