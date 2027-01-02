@@ -299,7 +299,4 @@ set_instance_assignment -name FAST_INPUT_REGISTER OFF -to sdram_dq[12]
 set_instance_assignment -name FAST_INPUT_REGISTER OFF -to sdram_dq[13]
 set_instance_assignment -name FAST_INPUT_REGISTER OFF -to sdram_dq[14]
 set_instance_assignment -name FAST_INPUT_REGISTER OFF -to sdram_dq[15]
-set_instance_assignment -name FAST_OUTPUT_REGISTER ON -to sd_cs_n
-set_instance_assignment -name FAST_OUTPUT_REGISTER ON -to sd_mosi
-set_instance_assignment -name FAST_OUTPUT_REGISTER ON -to sd_sck
 set_instance_assignment -name FAST_INPUT_REGISTER ON -to sd_miso
