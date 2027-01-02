@@ -1,8 +1,26 @@
-# Status & Tier 2 Handoff (`v0.14.0` on `main`)
+# Status & Tier 2 Handoff (`v0.15.0` on `main`)
 
 As of 2027-01-02
 
-## Current Release — `v0.14.0` (`a0ccb5f` / `34981da`, hardware confirmed on TRHMSX v1.51)
+## Current Release — `v0.15.0` (`c2bd212`, `seed=2`, hardware confirmed on TRHMSX v1.51)
+
+- **Branch:** `main` (fast-forward merged from `feature/tier2a-v015`).
+- **EPCS4 programmed & verified:** `ep1c12-menu-c2bd212-s2-cpf.pof` (checksum **`0x041A26EF`**, silicon ID `0x12`, official `quartus_cpf -c` covering `Page_0 0x000000–0x046E64` + `stage1_07f000.hex 0x07F000–0x07FFFF`, `24 s` full-chip `PV`, 0 errors, 0 warnings).
+- **Fit (`c2bd212`, `seed=2`):** **`10,544 / 12,060` LEs (87%, `1,516` free)**, **`43 / 52` M4Ks (83%, `9` free)**, `174,848 / 239,616` RAM bits (73%), `1/1` ASMI, `1/2` PLLs.
+- **TimeQuest (0 violated, `0.000 ns` TNS):** `clk[0]` **`+0.279 ns` WNS / `0.000 ns` TNS**, `clk[1]` **`+1.464 ns`**, `extclk[0]` **`+4.357 ns`**, hold **`+0.822 ns`**, recovery **`+2.942 ns`**, removal **`+6.064 ns`**, MPW **`+4.002 ns`**.
+- **What shipped in `v0.15.0` (Tier 2a Batches 1 + 2, `0` extra M4Ks):**
+  - **Compositor & NextREG:** wired **`NextREG 0x18–0x1C` clip windows** (pre-registered clip-enable flags off the M4K→`rgb_d1` path), **`NextREG 0x4A` fallback color** (renders when all layers are transparent/clipped and changed from default `0xE3`), fixed **`NextREG 0x43` readback** (no longer aliases `ulaplus_en` into bit `0`), bumped **`NextREG 0x0E`** sub-version to `8'h0f`, latched **`NextREG 0x1E`** MSB on `0x1F` read, and added **M1+IORQ interrupt-acknowledge clearing** for `line_int_active_r`.
+  - **Memory, Video & Sprites:** added **registered `yield_to_loader` fairness** in `mem_arbiter.v` (bounded CPU/DMA streak, cuts 9-level timing path) and prioritized real-time video (`scan_req > l2_rd_req > tile_req`) above bulk `tap`/`disk` transfers; fixed **`next_sprites.v`** drain drop (`ready <= prepared`) and added a **1-cycle `FETCH` retry** for concurrent `0x0057` M4K writes (keeps `attributes` as pure M4K with zero bypass mux delay); latched **`layer2_engine.v`** `l2_active_bank` + `l2_scroll_y` atomically on line start; replaced `hs_edge_a == 10'd0` sentinel with explicit valid flags in `video_scandoubler.v`; changed `last_x`/`last_y` to `>=` in `spectrum_ula.v`; added `ready_* -> scan_*` `set_max_delay` bound in `trhmsx_spectrum_cpu.sdc`.
+  - **MMU, DMA & Audio:** gated classic `7FFDh` override clear with `paged` (`128K/+2A/Pentagon` only); cleared direction/I/O/mode/`auto_restart` on Z80-DMA `WR6 0xC3` reset; scaled **audio mixer headroom** (`ay_sum[9:5]`, beeper `+16`, tape `+16`, DAC `dac_sample[7:4]`); restricted **TurboSound** chip select to `cfg_turbosound_en` + `FEh`/`FFh`; clamped **AY envelope `E == 0`** period to `16` ticks.
+  - **Firmware:** fixed **`MENU.BIN`** (`32,449` B) file browser filter wrap (`% 5` → `% 6` so `FILTER_BIN` is reachable); hardened **`FLASH.BIN`** (`14,153` B) to re-verify `BP2..BP0 == 0` after `epcs_clear_protect()`, call `epcs_park()` on verify mismatch before `key()`, and retry failed sector erases once.
+  - **Hardware confirmed** on TRHMSX v1.51 including `STRESS4.NEX`.
+- **Next targets:**
+  1. **Batch 3 (`v0.16.0`, `0` M4Ks):** Z80-DMA I/O-source reads (`dma_io_re` + `spectrum_io` mux), `auto_restart` CPU yield, I/O-destination writes, `WR4` transfer modes (`byte`/`continuous`/`burst`), concurrent `nextreg_z80n_we` arbitration, tilemap `scroll_x` modulo-320 wrap + `attr[1]` 90° CW rotate, and `page 95..127` MMU/DMA test.
+  2. **Tier 2 features (`9` free M4Ks):** **Copper (`0x60–0x63`)** + **9-bit custom palettes (`0x40–0x44`)** → **14 MHz Turbo**.
+
+---
+
+## Previous Release — `v0.14.0` (`a0ccb5f` / `34981da`, hardware confirmed on TRHMSX v1.51)
 
 - **Branch:** `main` (fast-forward merged from `feature/tier2-m4k-reclaim`).
 - **EPCS4 programmed & verified:** `ep1c12-menu-a0ccb5f-cpf.pof` (checksum **`0x041CFED5`**, silicon ID `0x12`, official `quartus_cpf -c` covering `Page_0 0x000000–0x046E64` + `stage1_07f000.hex 0x07F000–0x07FFFF`, `23 s` full-chip `PV`, 0 errors, 0 warnings).
