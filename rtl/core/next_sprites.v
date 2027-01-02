@@ -67,9 +67,7 @@ module next_sprites (
     (* ramstyle = "M4K, no_rw_check" *) reg [33:0] attributes [0:127];
     (* ramstyle = "M4K, no_rw_check" *) reg [8:0] lines [0:511];
     reg [6:0] index;
-    reg [33:0] attr_q, attr_bypass_data;
-    reg        attr_bypass_r;
-    wire [33:0] attr = attr_bypass_r ? attr_bypass_data : attr_q;
+    reg [33:0] attr;
     reg [7:0] texel;
     reg [8:0] pixel;
     reg bank, ready, prepared, reverse_order;
@@ -90,11 +88,8 @@ module next_sprites (
     always @(posedge clk) begin
         if (clearing || commit)
             attributes[clearing ? clear_slot : slot] <= clearing ? 34'd0 : descriptor;
-        if (state == FETCH) begin
-            attr_q <= attributes[index];
-            attr_bypass_r <= !clearing && commit && (slot == index);
-            attr_bypass_data <= descriptor;
-        end
+        if (state == FETCH)
+            attr <= attributes[index];
         pixel <= lines[{bank,draw_x}];
     end
 
@@ -165,11 +160,17 @@ module next_sprites (
                     erase_x <= erase_x + 1'b1;
                     if (&erase_x) state <= FETCH;
                 end
-                // RAM samples the current index here. Advance while waiting
-                // for its output so the row test never drives the counter.
+                // RAM samples the current index here. If a concurrent 0x0057
+                // write hits the same slot, stay in FETCH for 1 cycle to re-read
+                // the committed word cleanly (avoids M4K no_rw_check race with
+                // zero mux delay on the M4K output).
                 FETCH: begin
-                    index <= index + step;
-                    state <= CHECK;
+                    if (!clearing && commit && (slot == index)) begin
+                        state <= FETCH;
+                    end else begin
+                        index <= index + step;
+                        state <= CHECK;
+                    end
                 end
                 CHECK: begin
                     column <= 0;
