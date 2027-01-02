@@ -129,12 +129,12 @@ module phase4_wifi_ulaplus_tb;
     integer cyc;
     reg saw_ulaplus_vga = 1'b0;
     // Expected 6-bit RGB for ULAplus GGGRRRBB = 8'b101_011_10 (0xAE):
-    //   G = 3'b101 -> {101,101} = 6'd45
-    //   R = 3'b011 -> {011,011} = 6'd27
-    //   B = 2'b10 -> b3 = {10, 1|0} = 3'b101 -> {101,101} = 6'd45
-    localparam [5:0] EXP_R = 6'd27;
-    localparam [5:0] EXP_G = 6'd45;
-    localparam [5:0] EXP_B = 6'd45;
+    //   G = 3'b101 (5) -> gamma6(5) = 6'd32
+    //   R = 3'b011 (3) -> gamma6(3) = 6'd11
+    //   B = 2'b10 -> b3 = {10, 1} = 3'b101 (5) -> gamma6(5) = 6'd32
+    localparam [5:0] EXP_R = 6'd11;
+    localparam [5:0] EXP_G = 6'd32;
+    localparam [5:0] EXP_B = 6'd32;
 
     always @(posedge clk_sys) begin
         if (rst_n && !boot_overlay && !vga_blank &&

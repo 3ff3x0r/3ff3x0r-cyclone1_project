@@ -372,6 +372,23 @@ module video_scandoubler (
     wire [2:0] up_b3 = {raster_pixel[1:0], raster_pixel[1]};
     wire show_rgb = scan_valid && !is_blank;
 
+    // Gamma ~2.2 curve for 3-bit RGB332/ULAplus -> 6-bit VGA DAC.
+    function [5:0] gamma6;
+        input [2:0] c;
+        begin
+            case (c)
+                3'd0: gamma6 = 6'd0;
+                3'd1: gamma6 = 6'd1;
+                3'd2: gamma6 = 6'd5;
+                3'd3: gamma6 = 6'd11;
+                3'd4: gamma6 = 6'd20;
+                3'd5: gamma6 = 6'd32;
+                3'd6: gamma6 = 6'd47;
+                default: gamma6 = 6'd63;
+            endcase
+        end
+    endfunction
+
     always @(posedge clk_vga or negedge scan_reset_n) begin
         if (!scan_reset_n) begin
             {vga_r, vga_g, vga_b} <= 18'd0;
@@ -387,9 +404,9 @@ module video_scandoubler (
                 vga_g <= 6'd0;
                 vga_b <= 6'd0;
             end else if (is_ulaplus) begin
-                vga_r <= {up_r3, up_r3};
-                vga_g <= {up_g3, up_g3};
-                vga_b <= {up_b3, up_b3};
+                vga_r <= gamma6(up_r3);
+                vga_g <= gamma6(up_g3);
+                vga_b <= gamma6(up_b3);
             end else begin
                 vga_r <= dac_color[1] ? intensity : 6'd0;
                 vga_g <= dac_color[2] ? intensity : 6'd0;
