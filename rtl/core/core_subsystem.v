@@ -832,27 +832,30 @@ module core_subsystem #(
                                8'hff;
 
     // Track current active picture row (0..191) across all timing modes for clip windows.
+    // Pre-register the 4 clip-window booleans so 16 comparators never sit on the
+    // M4K -> rgb_d1[7:0] compositor critical path at 85.9 MHz.
     reg [7:0] cur_pic_row;
     reg       ula_y_msb_latched;
     reg       line_int_acked;
-    wire l2_in_clip  = (ula_draw_x >= clip_l2_0)  && (ula_draw_x <= clip_l2_1)  &&
-                       (cur_pic_row >= clip_l2_2) && (cur_pic_row <= clip_l2_3);
-    wire spr_in_clip = (ula_draw_x >= clip_spr_0) && (ula_draw_x <= clip_spr_1) &&
-                       (cur_pic_row >= clip_spr_2) && (cur_pic_row <= clip_spr_3);
-    wire ula_in_clip = (ula_draw_x >= clip_ula_0) && (ula_draw_x <= clip_ula_1) &&
-                       (cur_pic_row >= clip_ula_2) && (cur_pic_row <= clip_ula_3);
-    wire tm_in_clip  = ({1'b0, ula_draw_x} >= {clip_tm_0, 1'b0}) &&
-                       ({1'b0, ula_draw_x} <= {clip_tm_1, 1'b1}) &&
-                       (cur_pic_row >= clip_tm_2) && (cur_pic_row <= clip_tm_3);
+    reg       l2_in_clip_r, spr_in_clip_r, ula_in_clip_r, tm_in_clip_r;
+    wire l2_in_clip_c  = (ula_draw_x >= clip_l2_0)  && (ula_draw_x <= clip_l2_1)  &&
+                         (cur_pic_row >= clip_l2_2) && (cur_pic_row <= clip_l2_3);
+    wire spr_in_clip_c = (ula_draw_x >= clip_spr_0) && (ula_draw_x <= clip_spr_1) &&
+                         (cur_pic_row >= clip_spr_2) && (cur_pic_row <= clip_spr_3);
+    wire ula_in_clip_c = (ula_draw_x >= clip_ula_0) && (ula_draw_x <= clip_ula_1) &&
+                         (cur_pic_row >= clip_ula_2) && (cur_pic_row <= clip_ula_3);
+    wire tm_in_clip_c  = ({1'b0, ula_draw_x} >= {clip_tm_0, 1'b0}) &&
+                         ({1'b0, ula_draw_x} <= {clip_tm_1, 1'b1}) &&
+                         (cur_pic_row >= clip_tm_2) && (cur_pic_row <= clip_tm_3);
 
     // Select the RGB332 winner independently of the late classic ULA key.
     // The ULA can only replace that winner with its own colour. Its key
     // therefore drives one enable, never the eight data muxes. Both paths
     // sample the same pixel as ULAplus and reach scanout one clock later.
-    wire l2_opaque = l2_active_px && l2_in_clip && (l2_pixel != nextreg_l2_trans_color);
+    wire l2_opaque = l2_active_px && l2_in_clip_r && (l2_pixel != nextreg_l2_trans_color);
     wire sprite_opaque, tile_opaque, tile_over_ula;
-    wire spr_vis = sprite_opaque && spr_in_clip;
-    wire tm_vis  = tile_opaque && tm_in_clip;
+    wire spr_vis = sprite_opaque && spr_in_clip_r;
+    wire tm_vis  = tile_opaque && tm_in_clip_r;
     wire [7:0] tile_pixel, tile_readback;
 
     // NR15: SLU, LSU, SUL, LUS, USL, ULS. Modes 6/7 fall back to SLU.
@@ -863,7 +866,7 @@ module core_subsystem #(
     wire sprite_first = spr_vis && !(l2_opaque && l2_over_sprite);
     wire tile_first = tm_vis && !(l2_front || sprite_front);
     wire any_graphics = spr_vis || l2_opaque || tm_vis;
-    wire ula_vis = (|ula_color[2:0]) && ula_in_clip;
+    wire ula_vis = (|ula_color[2:0]) && ula_in_clip_r;
     // Render NextREG 0x4A fallback when all layers are transparent/clipped
     // (only when changed from power-on 0xE3 so classic black paper stays black).
     wire fallback_show = ula_in_picture && !any_graphics && !ula_vis &&
@@ -977,6 +980,10 @@ module core_subsystem #(
     );
     always @(posedge clk_sys) begin
         graphics_d1   <= graphics_show;
+        l2_in_clip_r  <= l2_in_clip_c;
+        spr_in_clip_r <= spr_in_clip_c;
+        ula_in_clip_r <= ula_in_clip_c;
+        tm_in_clip_r  <= tm_in_clip_c;
         rgb_d1        <= {color_index[4:2], color_index[7:5], color_index[1:0]};
         nextreg_rdata <= nextreg_rdata_c;
         dac_wdata     <= dma_dac_we ? dma_io_wdata : cpu_DO;
