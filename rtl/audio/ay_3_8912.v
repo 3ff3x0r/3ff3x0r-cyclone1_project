@@ -149,13 +149,14 @@ module ay_3_8912 #(
         end
     end
 
-    // Sixteen AY levels. Each step lasts 16*E clocks (8 when E=0).
+    // Sixteen AY levels. Each step lasts 16*E clocks (16 when E=0, matching E=1).
     // A shape write restarts both the ramp and its clock phase.
     reg [2:0] env_divider;
     reg [16:0] env_count;
     reg [3:0] env_step;
     reg env_attack, env_alternate, env_hold, env_stopped;
     wire [15:0] env_period = {registers[12], registers[11]};
+    wire [16:0] env_target = (env_period == 16'd0) ? 17'd2 : {env_period, 1'b0};
     wire [16:0] env_elapsed = env_count + 17'd1;
     wire [3:0] env_level = env_step ^ {4{env_attack}};
     always @(posedge clk_sys or negedge rst_n) begin
@@ -186,7 +187,7 @@ module ay_3_8912 #(
         end else if (psg_tick && !env_stopped) begin
             env_divider <= env_divider + 3'd1;
             if (&env_divider) begin
-                if (env_elapsed >= {env_period, 1'b0}) begin
+                if (env_elapsed >= env_target) begin
                     env_count <= 0;
                     if (env_step != 0)
                         env_step <= env_step - 4'd1;

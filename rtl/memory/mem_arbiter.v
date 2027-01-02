@@ -41,9 +41,14 @@ module mem_arbiter (
     reg        pending_we;
     reg [7:0]  pending_wdata;
     reg        active_loader;
+    reg [1:0]  cpu_streak;
 
-    assign cpu_mem_accept = mem_ready && (!pending || issue_accept);
-    assign ld_mem_accept = mem_ready && issue_accept && !pending;
+    // Guarantee bounded latency for video/media clients under sustained CPU or
+    // zxnDMA traffic: after 4 consecutive CPU dispatches while ld_mem_req waits,
+    // yield the pending/issue slot to the loader/video arbiter.
+    wire yield_to_loader = ld_mem_req && (&cpu_streak);
+    assign cpu_mem_accept = mem_ready && (!pending || issue_accept) && !yield_to_loader;
+    assign ld_mem_accept = mem_ready && issue_accept && !pending && (yield_to_loader || !cpu_mem_req);
     wire take_cpu = cpu_mem_req && cpu_mem_accept;
     wire take_loader = ld_mem_req && ld_mem_accept;
     wire queue_cpu = pending || !issue_accept;
@@ -51,10 +56,10 @@ module mem_arbiter (
 
     assign issue_req = pending || take_cpu || take_loader;
     // When dispatching without a queued request, the controller is ready
-    // and a live CPU request takes priority. Ready only qualifies capture.
-    assign issue_addr = pending ? pending_addr : (cpu_mem_req ? cpu_mem_addr : ld_mem_addr);
-    assign issue_we = pending ? pending_we : (cpu_mem_req ? cpu_mem_we : ld_mem_we);
-    assign issue_wdata = pending ? pending_wdata : (cpu_mem_req ? cpu_mem_wdata : ld_mem_wdata);
+    // and a live CPU request takes priority unless yielding to loader/video.
+    assign issue_addr = pending ? pending_addr : (take_cpu ? cpu_mem_addr : ld_mem_addr);
+    assign issue_we = pending ? pending_we : (take_cpu ? cpu_mem_we : ld_mem_we);
+    assign issue_wdata = pending ? pending_wdata : (take_cpu ? cpu_mem_wdata : ld_mem_wdata);
 
     assign cpu_mem_rvalid = issue_rvalid && !active_loader;
     assign ld_mem_rvalid = issue_rvalid && active_loader;
@@ -71,10 +76,17 @@ module mem_arbiter (
             pending_we <= 1'b0;
             pending_wdata <= 8'b0;
             active_loader <= 1'b0;
+            cpu_streak <= 2'd0;
         end else begin
             if (issue_accept && issue_req) begin
-                active_loader <= pending ? pending_loader : !cpu_mem_req;
+                active_loader <= pending ? pending_loader : !take_cpu;
                 pending <= 1'b0;
+                if (pending ? pending_loader : !take_cpu)
+                    cpu_streak <= 2'd0;
+                else if (ld_mem_req && !(&cpu_streak))
+                    cpu_streak <= cpu_streak + 2'd1;
+            end else if (!ld_mem_req) begin
+                cpu_streak <= 2'd0;
             end
 
             if (queue_request) begin

@@ -207,7 +207,7 @@ static byte browse_files_at(const char *heading, uint32_t start_cluster,
                 return 0;
             }
             if (allow_filter_cycle && k == 'F') {
-                filter = (filter + 1) % 5;
+                filter = (filter + 1) % 6;
                 break;
             }
             if (!count) continue;

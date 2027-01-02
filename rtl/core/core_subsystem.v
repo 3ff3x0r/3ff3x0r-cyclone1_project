@@ -831,26 +831,49 @@ module core_subsystem #(
                                (ulaplus_reg[7:6] == 2'b01) ? {7'd0, ulaplus_en} :
                                8'hff;
 
+    // Track current active picture row (0..191) across all timing modes for clip windows.
+    reg [7:0] cur_pic_row;
+    reg       ula_y_msb_latched;
+    reg       line_int_acked;
+    wire l2_in_clip  = (ula_draw_x >= clip_l2_0)  && (ula_draw_x <= clip_l2_1)  &&
+                       (cur_pic_row >= clip_l2_2) && (cur_pic_row <= clip_l2_3);
+    wire spr_in_clip = (ula_draw_x >= clip_spr_0) && (ula_draw_x <= clip_spr_1) &&
+                       (cur_pic_row >= clip_spr_2) && (cur_pic_row <= clip_spr_3);
+    wire ula_in_clip = (ula_draw_x >= clip_ula_0) && (ula_draw_x <= clip_ula_1) &&
+                       (cur_pic_row >= clip_ula_2) && (cur_pic_row <= clip_ula_3);
+    wire tm_in_clip  = ({1'b0, ula_draw_x} >= {clip_tm_0, 1'b0}) &&
+                       ({1'b0, ula_draw_x} <= {clip_tm_1, 1'b1}) &&
+                       (cur_pic_row >= clip_tm_2) && (cur_pic_row <= clip_tm_3);
+
     // Select the RGB332 winner independently of the late classic ULA key.
     // The ULA can only replace that winner with its own colour. Its key
     // therefore drives one enable, never the eight data muxes. Both paths
     // sample the same pixel as ULAplus and reach scanout one clock later.
-    wire l2_opaque = l2_active_px && (l2_pixel != nextreg_l2_trans_color);
+    wire l2_opaque = l2_active_px && l2_in_clip && (l2_pixel != nextreg_l2_trans_color);
     wire sprite_opaque, tile_opaque, tile_over_ula;
+    wire spr_vis = sprite_opaque && spr_in_clip;
+    wire tm_vis  = tile_opaque && tm_in_clip;
     wire [7:0] tile_pixel, tile_readback;
 
     // NR15: SLU, LSU, SUL, LUS, USL, ULS. Modes 6/7 fall back to SLU.
     wire [2:0] order = nextreg_l2_priority;
     wire l2_over_sprite = order == 1 || order == 3 || order == 5;
     wire l2_front = l2_opaque && !(order == 2 || order == 4 || order == 5);
-    wire sprite_front = sprite_opaque && !(order == 3 || order == 4 || order == 5);
-    wire sprite_first = sprite_opaque && !(l2_opaque && l2_over_sprite);
-    wire tile_first = tile_opaque && !(l2_front || sprite_front);
+    wire sprite_front = spr_vis && !(order == 3 || order == 4 || order == 5);
+    wire sprite_first = spr_vis && !(l2_opaque && l2_over_sprite);
+    wire tile_first = tm_vis && !(l2_front || sprite_front);
+    wire any_graphics = spr_vis || l2_opaque || tm_vis;
+    wire ula_vis = (|ula_color[2:0]) && ula_in_clip;
+    // Render NextREG 0x4A fallback when all layers are transparent/clipped
+    // (only when changed from power-on 0xE3 so classic black paper stays black).
+    wire fallback_show = ula_in_picture && !any_graphics && !ula_vis &&
+                         (nextreg_fallback_color != 8'he3);
     wire [7:0] color_index = tile_first ? tile_pixel :
-                             sprite_first ? sprite_pixel : l2_pixel;
-    wire above_ula = sprite_front || l2_front || (tile_opaque && tile_over_ula);
-    wire any_graphics = sprite_opaque || l2_opaque || tile_opaque;
-    wire graphics_show = above_ula || (any_graphics && !(|ula_color[2:0]));
+                             sprite_first ? sprite_pixel :
+                             l2_opaque ? l2_pixel :
+                             nextreg_fallback_color;
+    wire above_ula = sprite_front || l2_front || (tm_vis && tile_over_ula);
+    wire graphics_show = above_ula || (any_graphics && !ula_vis) || fallback_show;
     reg graphics_d1;
     reg [7:0] rgb_d1;
 
@@ -876,7 +899,7 @@ module core_subsystem #(
                 8'h07:   nextreg_rdata_c = {2'b00, eff_turbo_cfg, 1'b0, 2'b00, eff_turbo_cfg, 1'b0};
                 8'h08:   nextreg_rdata_c = {2'b00, nextreg_ay_acb, 1'b0, nextreg_dac_en, 1'b0, nextreg_turbosound_en, 1'b0};
                 8'h0a:   nextreg_rdata_c = {3'b000, divmmc_en_r, 4'b0000};
-                8'h0e:   nextreg_rdata_c = 8'h0a; // Core Sub-version: v0.10.0 (MMU + Z80-DMA)
+                8'h0e:   nextreg_rdata_c = 8'h0f; // Core Sub-version: v0.15.0 (Tier 2a)
                 8'h12:   nextreg_rdata_c = nextreg_l2_active_bank;
                 8'h13:   nextreg_rdata_c = nextreg_l2_shadow_bank;
                 8'h14:   nextreg_rdata_c = nextreg_l2_trans_color;
@@ -889,14 +912,14 @@ module core_subsystem #(
                 8'h1a:   nextreg_rdata_c = (clip_ula_idx == 2'd0) ? clip_ula_0 : (clip_ula_idx == 2'd1) ? clip_ula_1 : (clip_ula_idx == 2'd2) ? clip_ula_2 : clip_ula_3;
                 8'h1b:   nextreg_rdata_c = (clip_tm_idx  == 2'd0) ? clip_tm_0  : (clip_tm_idx  == 2'd1) ? clip_tm_1  : (clip_tm_idx  == 2'd2) ? clip_tm_2  : clip_tm_3;
                 8'h1c:   nextreg_rdata_c = {clip_tm_idx, clip_ula_idx, clip_spr_idx, clip_l2_idx};
-                8'h1e:   nextreg_rdata_c = {7'd0, ula_y[8]};
+                8'h1e:   nextreg_rdata_c = {7'd0, ula_y_msb_latched};
                 8'h1f:   nextreg_rdata_c = ula_y[7:0];
                 8'h22:   nextreg_rdata_c = {5'd0, ula_int_disable, line_int_en, line_int_val[8]};
                 8'h23:   nextreg_rdata_c = line_int_val[7:0];
                 8'h4a:   nextreg_rdata_c = nextreg_fallback_color;
                 8'h2f, 8'h30, 8'h31, 8'h40, 8'h4c, 8'h6b, 8'h6c, 8'h6e, 8'h6f:
                     nextreg_rdata_c = tile_readback;
-                8'h43:   nextreg_rdata_c = {tile_readback[7:1], ulaplus_en};
+                8'h43:   nextreg_rdata_c = tile_readback;
                 8'h50:   nextreg_rdata_c = mmu_override[0] ? {1'b0, mmu_page0} : 8'hff;
                 8'h51:   nextreg_rdata_c = mmu_override[1] ? {1'b0, mmu_page1} : 8'hff;
                 8'h52:   nextreg_rdata_c = {1'b0, mmu_page2};
@@ -987,6 +1010,9 @@ module core_subsystem #(
             line_int_en            <= 1'b0;
             line_int_val           <= 9'd0;
             line_int_active_r      <= 1'b0;
+            line_int_acked         <= 1'b0;
+            cur_pic_row            <= 8'd0;
+            ula_y_msb_latched      <= 1'b0;
             nextreg_fallback_color <= 8'he3;
             clip_l2_idx <= 2'd0; clip_spr_idx <= 2'd0; clip_ula_idx <= 2'd0; clip_tm_idx <= 2'd0;
             clip_l2_0  <= 8'd0; clip_l2_1  <= 8'd255; clip_l2_2  <= 8'd0; clip_l2_3  <= 8'd191;
@@ -1040,6 +1066,9 @@ module core_subsystem #(
                 line_int_en            <= 1'b0;
                 line_int_val           <= 9'd0;
                 line_int_active_r      <= 1'b0;
+            line_int_acked         <= 1'b0;
+            cur_pic_row            <= 8'd0;
+            ula_y_msb_latched      <= 1'b0;
                 nextreg_fallback_color <= 8'he3;
                 clip_l2_idx <= 2'd0; clip_spr_idx <= 2'd0; clip_ula_idx <= 2'd0; clip_tm_idx <= 2'd0;
                 clip_l2_0  <= 8'd0; clip_l2_1  <= 8'd255; clip_l2_2  <= 8'd0; clip_l2_3  <= 8'd191;
@@ -1075,8 +1104,9 @@ module core_subsystem #(
                     l2_shadow   <= cpu_DO[3];
                     l2_bank_sel <= cpu_DO[7:6];
                 end
-                // Classic 7FFDh paging clears MMU6/MMU7 NextREG override
-                if (io_write_done && !addr[15] && !addr[1] && (addr[14] || !is_plus3) && !paging_locked) begin
+                // Classic 7FFDh paging clears MMU6/MMU7 NextREG override (128K/+2A/Pentagon only)
+                if (io_write_done && (paging_id_r == 3'd2 || paging_id_r == 3'd3 || paging_id_r == 3'd4) &&
+                    !addr[15] && !addr[1] && (addr[14] || !is_plus3) && !paging_locked) begin
                     mmu_override[7:6] <= 2'b00;
                     mmu_page6         <= {3'd0, cpu_DO[2:0], 1'b0};
                     mmu_page7         <= {3'd0, cpu_DO[2:0], 1'b1};
@@ -1085,7 +1115,25 @@ module core_subsystem #(
                 end
                 if (nextreg_sel_we)
                     nextreg_sel <= cpu_DO;
-                line_int_active_r <= line_int_en && (ula_y == line_int_val) && (ula_x < 10'd32);
+                // Latch 0x1E (MSB) when reading 0x1F (LSB) to avoid line-boundary tearing.
+                if (io_cycle && !rd_n && addr == 16'h253b && nextreg_sel == 8'h1f)
+                    ula_y_msb_latched <= ula_y[8];
+                if (guest_run && ula_px_ce && ula_x == 0)
+                    cur_pic_row <= ula_next_row;
+                // Clear raster line IRQ on M1+IORQ interrupt acknowledge so turbo ISRs never double-fire.
+                if (ula_x >= 10'd32 || ula_y != line_int_val) begin
+                    line_int_active_r <= 1'b0;
+                    line_int_acked    <= 1'b0;
+                end else if (line_int_en && !line_int_acked) begin
+                    if (!m1_n && !iorq_n) begin
+                        line_int_active_r <= 1'b0;
+                        line_int_acked    <= 1'b1;
+                    end else begin
+                        line_int_active_r <= 1'b1;
+                    end
+                end else begin
+                    line_int_active_r <= 1'b0;
+                end
                 if (nr_write_en_r) begin
                     case (nr_write_reg_r)
                         8'h07: begin

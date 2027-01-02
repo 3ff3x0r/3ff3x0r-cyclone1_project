@@ -305,18 +305,22 @@ static uint8_t epcs_clear_protect(void) {
     epcs_xfer(CMD_WRSR);
     epcs_xfer(0x00u);
     epcs_cs_high();
-    return epcs_wait_ready(200000UL);
+    if (!epcs_wait_ready(200000UL)) return 0;
+    return (epcs_read_sr() & 0x1cu) == 0u;
 }
 
 static uint8_t epcs_erase_sector(uint8_t sec) {
-    epcs_wren();
-    epcs_cs_low();
-    epcs_xfer(CMD_SE);
-    epcs_xfer(sec);
-    epcs_xfer(0x00u);
-    epcs_xfer(0x00u);
-    epcs_cs_high();
-    return epcs_wait_ready(500000UL);
+    for (uint8_t attempt = 0; attempt < 2u; ++attempt) {
+        epcs_wren();
+        epcs_cs_low();
+        epcs_xfer(CMD_SE);
+        epcs_xfer(sec);
+        epcs_xfer(0x00u);
+        epcs_xfer(0x00u);
+        epcs_cs_high();
+        if (epcs_wait_ready(500000UL)) return 1;
+    }
+    return 0;
 }
 
 static uint8_t epcs_program_page(uint16_t page, const uint8_t *buf) {
@@ -792,6 +796,7 @@ static uint8_t execute_flash(const File *f, const StagedImage *info) {
             uint8_t exp_b = page_buf[i];
             uint8_t got_b = verify_buf[i];
             if (got_b != exp_b) {
+                epcs_park();
                 line(14, RED, "VERIFY MISMATCH AT");
                 hex6(21, 14, RED, addr);
                 text(2, 16, WHITE, "Exp:");

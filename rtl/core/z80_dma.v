@@ -238,12 +238,21 @@ module z80_dma (
                             // WR6: commands
                             case (port_wdata)
                                 8'hc3: begin // Reset
-                                    follow     <= 12'd0;
-                                    dma_active <= 1'b0;
-                                    xfer_state <= XFER_IDLE;
-                                    read_mask  <= 7'h7f;
-                                    read_ptr   <= 3'd0;
-                                    at_end     <= 1'b0;
+                                    follow       <= 12'd0;
+                                    dir_a_to_b   <= 1'b1;
+                                    port_a_io    <= 1'b0;
+                                    port_b_io    <= 1'b0;
+                                    port_a_mode  <= 2'b01;
+                                    port_b_mode  <= 2'b01;
+                                    auto_restart <= 1'b0;
+                                    dma_active   <= 1'b0;
+                                    dma_mem_req  <= 1'b0;
+                                    dma_io_we    <= 1'b0;
+                                    rd_pending_mem <= 1'b0;
+                                    xfer_state   <= XFER_IDLE;
+                                    read_mask    <= 7'h7f;
+                                    read_ptr     <= 3'd0;
+                                    at_end       <= 1'b0;
                                 end
                                 8'hcf: begin // Load
                                     cur_a   <= start_a;

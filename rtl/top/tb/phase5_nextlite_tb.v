@@ -353,7 +353,7 @@ module phase5_nextlite_tb;
         check_ram(16'h400e, 8'h20, "Z80N SETAE");
         check_ram(16'h4010, 8'h0a, "NextREG 00h ID");
         check_ram(16'h4011, 8'h30, "NextREG 01h VER");
-        check_ram(16'h4012, 8'h0a, "NextREG 0Eh SUB");
+        check_ram(16'h4012, 8'h0f, "NextREG 0Eh SUB");
         check_ram(16'h4013, 8'h01, "NextREG 43h->ULA+");
         check_ram(16'h4014, 8'haa, "TurboSound AY1 R0");
         check_ram(16'h4015, 8'h55, "TurboSound AY0 R0");
@@ -392,8 +392,8 @@ module phase5_nextlite_tb;
         check_ram(16'h4031, 8'h02, "NextREG 1Ch clip L2 idx");
         check_ram(16'h4032, 8'h10, "NextREG 18h clip L2 x1");
         check_ram(16'h4033, 8'h00, "NextREG 1Bh clip TM x1 default");
-        if (max_dac_l < 6'd30) begin
-            $display("FAIL SpecDrum DAC: expected audio_l >= 30, got %0d", max_dac_l);
+        if (max_dac_l < 6'd14) begin
+            $display("FAIL SpecDrum DAC: expected audio_l >= 14, got %0d", max_dac_l);
             errors = errors + 1;
         end
 

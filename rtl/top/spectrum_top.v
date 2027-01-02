@@ -267,17 +267,17 @@ module spectrum_top #(
     wire [21:0] tile_addr;
     reg  [2:0]  ld_read_owner;
     wire        ld_can_issue = ld_read_owner == LD_NONE;
-    wire        select_tap = !promo_active && !boot_overlay && tap_mem_req;
-    wire        select_disk = !promo_active && !boot_overlay && !tap_mem_req && disk_rd_req;
-    // Boot also renders bank 5. Grant video ahead of bulk loader traffic,
-    // retaining promotion exclusivity and the original media priorities.
-    wire        select_scan = !promo_active && (boot_overlay || (!tap_mem_req && !disk_rd_req)) && scan_req;
-    wire        select_l2 = !scan_req && !promo_active && !boot_overlay && !tap_mem_req && !disk_rd_req && l2_rd_req;
-    wire        select_tile = !scan_req && !promo_active && !boot_overlay && !tap_mem_req &&
-                              !disk_rd_req && !l2_rd_req && tile_req;
-    wire        select_loader = !scan_req && !promo_active && !media_quiesce &&
+    // Grant real-time video scanline prefetches (ULA -> Layer 2 -> Tilemap)
+    // ahead of bulk TAP/disk transfers so media I/O never blanks a scanline.
+    wire        select_scan = !promo_active && scan_req;
+    wire        select_l2 = !promo_active && !boot_overlay && !scan_req && l2_rd_req;
+    wire        select_tile = !promo_active && !boot_overlay && !scan_req && !l2_rd_req && tile_req;
+    wire        video_req = scan_req || (!boot_overlay && (l2_rd_req || tile_req));
+    wire        select_tap = !promo_active && !boot_overlay && !video_req && tap_mem_req;
+    wire        select_disk = !promo_active && !boot_overlay && !video_req && !tap_mem_req && disk_rd_req;
+    wire        select_loader = !video_req && !promo_active && !media_quiesce &&
                                 (USE_INTERNAL_LOADER_REGS ? boot_overlay
-                                                          : (!tap_mem_req && !disk_rd_req && !l2_rd_req && !tile_req));
+                                                          : (!tap_mem_req && !disk_rd_req));
     wire        ld_mem_req = ld_can_issue && (promo_active ? promo_mem_req :
                                             (select_tap || select_disk || select_scan || select_l2 || select_tile ||
                                              (select_loader && loader_ext_ld_mem_req)));

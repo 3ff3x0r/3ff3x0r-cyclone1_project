@@ -115,8 +115,8 @@ module spectrum_ula (
         end
     end
 
-    wire last_x = ula_x == line_pixels_m1_r;
-    wire last_y = ula_y == lines_m1_r;
+    wire last_x = ula_x >= line_pixels_m1_r;
+    wire last_y = ula_y >= lines_m1_r;
     wire is_tk = timing_id == 3'd3 || timing_id == 3'd4;
     wire [8:0] vblank_len = is_tk || timing_id == 3'd5 ? 9'd8 : 9'd4;
     assign ula_px_ce = rst_n && run && ce_ula && (running || !ce_cpu);

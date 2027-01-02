@@ -46,10 +46,12 @@ module layer2_engine (
     // never chain combinationally into l2_rd_addr / word_idx at 85.9 MHz.
     reg        next_pic_line_r;
     reg  [7:0] next_row_r;
+    reg  [2:0] line_bank_r;
+    reg  [7:0] line_scroll_y_r;
     reg  [8:0] y_sum_r;
     reg  [7:0] y_wrapped_r;
     reg  [2:0] start_pipe;
-    wire [2:0] next_row_bank = l2_active_bank + {1'b0, y_wrapped_r[7:6]};
+    wire [2:0] next_row_bank = line_bank_r + {1'b0, y_wrapped_r[7:6]};
 
     wire       write_bank = ~read_bank;
     wire       buf_we = rd_pending && l2_rd_valid;
@@ -73,14 +75,16 @@ module layer2_engine (
         l2_pixel <= eff_x_odd_r ? buf_q[15:8] : buf_q[7:0];
         next_pic_line_r <= ula_next_pic_line;
         next_row_r      <= ula_next_row;
-        y_sum_r         <= {1'b0, next_row_r} + {1'b0, l2_scroll_y};
+        y_sum_r         <= {1'b0, next_row_r} + {1'b0, line_scroll_y_r};
         y_wrapped_r     <= (y_sum_r >= 9'd192) ? (y_sum_r[7:0] - 8'd192) : y_sum_r[7:0];
     end
 
     always @(posedge clk_sys or negedge rst_n) begin
         if (!rst_n) begin
-            read_bank    <= 1'b0;
-            fetching     <= 1'b0;
+            read_bank       <= 1'b0;
+            line_bank_r     <= 3'd0;
+            line_scroll_y_r <= 8'd0;
+            fetching        <= 1'b0;
             rd_pending   <= 1'b0;
             word_idx     <= 7'd0;
             fetch_bank   <= 3'd0;
@@ -93,8 +97,11 @@ module layer2_engine (
             l2_active_px <= l2_enable && ula_in_picture;
             start_pipe   <= {start_pipe[1:0], (ula_px_ce && ula_line_start)};
 
-            if (ula_px_ce && ula_line_start)
-                read_bank <= ~read_bank;
+            if (ula_px_ce && ula_line_start) begin
+                read_bank       <= ~read_bank;
+                line_bank_r     <= l2_active_bank;
+                line_scroll_y_r <= l2_scroll_y;
+            end
 
             // Handle SDRAM read handshake (drains cleanly on !l2_enable).
             if (l2_rd_req && l2_rd_accept) begin

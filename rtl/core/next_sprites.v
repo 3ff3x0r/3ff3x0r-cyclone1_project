@@ -88,7 +88,8 @@ module next_sprites (
     always @(posedge clk) begin
         if (clearing || commit)
             attributes[clearing ? clear_slot : slot] <= clearing ? 34'd0 : descriptor;
-        if (state == FETCH) attr <= attributes[index];
+        if (state == FETCH)
+            attr <= (!clearing && commit && (slot == index)) ? descriptor : attributes[index];
         pixel <= lines[{bank,draw_x}];
     end
 
@@ -146,7 +147,7 @@ module next_sprites (
             prepared <= 0;
         end else if (line_start) begin
             bank <= ~bank;
-            ready <= state == IDLE && prepared && !(|valid);
+            ready <= prepared;
             prepared <= next_picture && control[0] && !clearing;
             state <= next_picture && control[0] && !clearing ? ERASE : IDLE;
             row <= next_row;

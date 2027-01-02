@@ -57,6 +57,8 @@ module video_scandoubler (
     reg hs_previous_n;
     reg [9:0] hs_edge_a;
     reg [9:0] hs_edge_b;
+    reg hs_edge_a_valid;
+    reg hs_edge_b_valid;
     reg vs_initial_n;
     reg visible_line;
     reg [9:0] visible_x;
@@ -67,6 +69,8 @@ module video_scandoubler (
     reg ready_hs_n;
     reg [9:0] ready_hs_edge_a;
     reg [9:0] ready_hs_edge_b;
+    reg ready_hs_edge_a_valid;
+    reg ready_hs_edge_b_valid;
     reg ready_vs_n;
     reg [9:0] ready_visible_x;
     reg [3:0] ready_visible_row;
@@ -145,6 +149,8 @@ module video_scandoubler (
             hs_previous_n <= 1'b1;
             hs_edge_a <= 10'd0;
             hs_edge_b <= 10'd0;
+            hs_edge_a_valid <= 1'b0;
+            hs_edge_b_valid <= 1'b0;
             vs_initial_n <= 1'b1;
             visible_line <= 1'b0;
             visible_x <= 10'd0;
@@ -154,6 +160,8 @@ module video_scandoubler (
             ready_hs_n <= 1'b1;
             ready_hs_edge_a <= 10'd0;
             ready_hs_edge_b <= 10'd0;
+            ready_hs_edge_a_valid <= 1'b0;
+            ready_hs_edge_b_valid <= 1'b0;
             ready_vs_n <= 1'b1;
             ready_visible_x <= 10'd0;
             ready_visible_row <= 4'd8;
@@ -166,6 +174,8 @@ module video_scandoubler (
                 ready_hs_n <= hs_initial_n;
                 ready_hs_edge_a <= hs_edge_a;
                 ready_hs_edge_b <= hs_edge_b;
+                ready_hs_edge_a_valid <= hs_edge_a_valid;
+                ready_hs_edge_b_valid <= hs_edge_b_valid;
                 ready_vs_n <= vs_initial_n;
                 ready_visible_x <= visible_x;
                 ready_visible_row <= visible_row;
@@ -176,6 +186,8 @@ module video_scandoubler (
                 hs_previous_n <= capture_hs_n;
                 hs_edge_a <= 10'd0;
                 hs_edge_b <= 10'd0;
+                hs_edge_a_valid <= 1'b0;
+                hs_edge_b_valid <= 1'b0;
                 vs_initial_n <= capture_vs_n;
                 visible_line <= !capture_blank;
                 visible_x <= 10'd0;
@@ -189,10 +201,13 @@ module video_scandoubler (
                 last_x <= capture_x;
                 hs_previous_n <= capture_hs_n;
                 if (hs_previous_n != capture_hs_n) begin
-                    if (hs_edge_a == 10'd0)
+                    if (!hs_edge_a_valid) begin
                         hs_edge_a <= capture_x;
-                    else
+                        hs_edge_a_valid <= 1'b1;
+                    end else begin
                         hs_edge_b <= capture_x;
+                        hs_edge_b_valid <= 1'b1;
+                    end
                 end
                 if (!visible_line && !capture_blank) begin
                     visible_line <= 1'b1;
@@ -236,6 +251,8 @@ module video_scandoubler (
     reg scan_hs_n;
     reg [9:0] scan_hs_edge_a;
     reg [9:0] scan_hs_edge_b;
+    reg scan_hs_edge_a_valid;
+    reg scan_hs_edge_b_valid;
     reg scan_vs_n;
     reg [9:0] scan_visible_x;
     reg [3:0] scan_visible_row;
@@ -269,6 +286,8 @@ module video_scandoubler (
             scan_hs_n <= 1'b1;
             scan_hs_edge_a <= 10'd0;
             scan_hs_edge_b <= 10'd0;
+            scan_hs_edge_a_valid <= 1'b0;
+            scan_hs_edge_b_valid <= 1'b0;
             scan_vs_n <= 1'b1;
             scan_visible_x <= 10'd0;
             scan_visible_row <= 4'd8;
@@ -294,6 +313,8 @@ module video_scandoubler (
                 scan_hs_n <= ready_hs_n;
                 scan_hs_edge_a <= ready_hs_edge_a;
                 scan_hs_edge_b <= ready_hs_edge_b;
+                scan_hs_edge_a_valid <= ready_hs_edge_a_valid;
+                scan_hs_edge_b_valid <= ready_hs_edge_b_valid;
                 scan_vs_n <= ready_vs_n;
                 scan_visible_x <= ready_visible_x;
                 scan_visible_row <= ready_visible_row;
@@ -340,8 +361,8 @@ module video_scandoubler (
     end
 
     wire read_hs_n = scan_hs_n ^
-                     ((scan_hs_edge_a != 10'd0) && (read_x >= scan_hs_edge_a)) ^
-                     ((scan_hs_edge_b != 10'd0) && (read_x >= scan_hs_edge_b));
+                     (scan_hs_edge_a_valid && (read_x >= scan_hs_edge_a)) ^
+                     (scan_hs_edge_b_valid && (read_x >= scan_hs_edge_b));
     reg [8:0] read_qualifiers;
     reg [8:0] pixel_qualifiers;
     wire pixel_update, pixel_bank, pixel_hs_n, pixel_vs_n, pixel_lamp;

@@ -26,10 +26,10 @@ module audio_subsystem (
     output reg  [5:0] audio_r,
     output wire [3:0] ay_dbg_sel
 );
-    // TurboSound (NedoPC / ZX Spectrum Next): FFFDh write with bits [7:2]==6'b111111
-    // selects AY chip 0 (bit 0 == 1, e.g. FFh) or AY chip 1 (bit 0 == 0, e.g. FEh).
+    // TurboSound (NedoPC / ZX Spectrum Next): FFFDh write with bits [7:1]==7'b1111111
+    // selects AY chip 0 (bit 0 == 1, FFh) or AY chip 1 (bit 0 == 0, FEh).
     reg ay_chip_sel;
-    wire ts_chip_cmd = ay_req && (ay_op == 2'd0) && (ay_wdata[7:2] == 6'b111111);
+    wire ts_chip_cmd = cfg_turbosound_en && ay_req && (ay_op == 2'd0) && (ay_wdata[7:1] == 7'b1111111);
     wire ay0_req = ay_req && !ts_chip_cmd && !ay_chip_sel;
     wire ay1_req = ay_req && !ts_chip_cmd &&  ay_chip_sel && cfg_turbosound_en;
 
@@ -77,20 +77,19 @@ module audio_subsystem (
     wire [8:0] ay1_r = {1'b0, psg1_rgt} + {1'b0, psg1_mid};
     wire [9:0] ay_sum_l = {1'b0, ay0_l} + {1'b0, ay1_l};
     wire [9:0] ay_sum_r = {1'b0, ay0_r} + {1'b0, ay1_r};
-    wire unused_ay_lsb = &{ay_sum_l[3:0], ay_sum_r[3:0], dac_sample[2:0]};
-
     // Pipeline the dual-AY stereo sum before mixing with beeper/tape/DAC
     // so the 85.9 MHz audio path stays well inside a single clock period.
     reg [5:0] ay_mix_l_r, ay_mix_r_r;
     reg       beeper_bit_r, tape_mon_r;
+    wire unused_ay_lsb = &{ay_sum_l[3:0], ay_sum_r[3:0], dac_sample[3:0], ay_mix_l_r[0], ay_mix_r_r[0]};
 
-    wire [4:0] dac_contrib = (dac_active && cfg_dac_en) ? dac_sample[7:3] : 5'd0;
-    wire [7:0] mix_l = {2'b00, ay_mix_l_r} +
-                       (beeper_bit_r ? 8'd32 : 8'd0) +
+    wire [4:0] dac_contrib = (dac_active && cfg_dac_en) ? {1'b0, dac_sample[7:4]} : 5'd0;
+    wire [7:0] mix_l = {3'b000, ay_mix_l_r[5:1]} +
+                       (beeper_bit_r ? 8'd16 : 8'd0) +
                        (tape_mon_r   ? 8'd16 : 8'd0) +
                        {3'd0, dac_contrib};
-    wire [7:0] mix_r = {2'b00, ay_mix_r_r} +
-                       (beeper_bit_r ? 8'd32 : 8'd0) +
+    wire [7:0] mix_r = {3'b000, ay_mix_r_r[5:1]} +
+                       (beeper_bit_r ? 8'd16 : 8'd0) +
                        (tape_mon_r   ? 8'd16 : 8'd0) +
                        {3'd0, dac_contrib};
 
