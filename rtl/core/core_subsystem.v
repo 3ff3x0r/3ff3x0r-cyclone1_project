@@ -244,7 +244,7 @@ module core_subsystem #(
     wire dma_mem_req, dma_mem_we;
     wire [15:0] dma_mem_addr;
     wire [7:0]  dma_mem_wdata;
-    wire dma_io_we;
+    wire dma_io_we, dma_io_re;
     wire [15:0] dma_io_addr;
     wire [7:0]  dma_io_wdata;
     wire [7:0]  dma_port_rdata;
@@ -644,8 +644,8 @@ module core_subsystem #(
             dma_port_wdata_r <= 8'd0;
         end else begin
             dma_bus_grant_r  <= dma_active && guest_on && !bus_busy && !read_pending;
-            dma_port_we_r    <= decoded_dma_port_we;
-            dma_port_re_r    <= decoded_dma_port_re;
+            dma_port_we_r    <= decoded_dma_port_we && !dma_bus_grant_r;
+            dma_port_re_r    <= decoded_dma_port_re && !dma_bus_grant_r;
             dma_port_wdata_r <= cpu_DO;
         end
     end
@@ -803,8 +803,8 @@ module core_subsystem #(
         .dma_mem_we(dma_mem_we), .dma_mem_wdata(dma_mem_wdata),
         .dma_mem_accept(dma_mem_accept), .dma_mem_rvalid(dma_mem_rvalid),
         .dma_mem_rdata(cpu_mem_rdata),
-        .dma_io_we(dma_io_we), .dma_io_addr(dma_io_addr),
-        .dma_io_wdata(dma_io_wdata), .dma_io_rdata(io_rdata_r)
+        .dma_io_we(dma_io_we), .dma_io_re(dma_io_re), .dma_io_addr(dma_io_addr),
+        .dma_io_wdata(dma_io_wdata), .dma_io_rdata(io_rdata)
     );
 
     // ULAplus 64x8 palette RAM lives in screen_scanline's upper 256 B (0 extra M4Ks).
@@ -902,7 +902,7 @@ module core_subsystem #(
                 8'h07:   nextreg_rdata_c = {2'b00, eff_turbo_cfg, 1'b0, 2'b00, eff_turbo_cfg, 1'b0};
                 8'h08:   nextreg_rdata_c = {2'b00, nextreg_ay_acb, 1'b0, nextreg_dac_en, 1'b0, nextreg_turbosound_en, 1'b0};
                 8'h0a:   nextreg_rdata_c = {3'b000, divmmc_en_r, 4'b0000};
-                8'h0e:   nextreg_rdata_c = 8'h0f; // Core Sub-version: v0.15.0 (Tier 2a)
+                8'h0e:   nextreg_rdata_c = 8'h10; // Core Sub-version: v0.16.0 (Batch 3 DMA + Tilemap)
                 8'h12:   nextreg_rdata_c = nextreg_l2_active_bank;
                 8'h13:   nextreg_rdata_c = nextreg_l2_shadow_bank;
                 8'h14:   nextreg_rdata_c = nextreg_l2_trans_color;
@@ -938,10 +938,14 @@ module core_subsystem #(
 
     wire       dma_dac_we = dma_io_we && (dma_io_addr[7:0] == 8'hdf || dma_io_addr[7:0] == 8'hfb);
     wire       dma_nr_we  = dma_io_we && (dma_io_addr == 16'h253b);
-    wire       nr_write_en  = nextreg_data_we || nextreg_z80n_we || dma_nr_we;
+    wire       io_nr_we   = nextreg_data_we || dma_nr_we;
+    wire [7:0] io_nr_val  = dma_nr_we ? dma_io_wdata : cpu_DO;
+    wire       nr_write_en  = nextreg_z80n_we || io_nr_we;
     wire [7:0] nr_write_reg = nextreg_z80n_we ? nextreg_z80n_reg : nextreg_sel;
-    wire [7:0] nr_write_val = nextreg_z80n_we ? nextreg_z80n_val :
-                              dma_nr_we       ? dma_io_wdata     : cpu_DO;
+    wire [7:0] nr_write_val = nextreg_z80n_we ? nextreg_z80n_val : io_nr_val;
+    // 1-deep skid buffer so concurrent ED 91/92 NEXTREG + 253Bh/DMA write never drops the second.
+    reg        nr_skid_en;
+    reg  [7:0] nr_skid_reg, nr_skid_val;
     reg        nr_write_en_r;
     reg  [7:0] nr_write_reg_r;
     reg  [7:0] nr_write_val_r;
@@ -988,8 +992,13 @@ module core_subsystem #(
         nextreg_rdata <= nextreg_rdata_c;
         dac_wdata     <= dma_dac_we ? dma_io_wdata : cpu_DO;
         divmmc_spi_rdata_r <= divmmc_spi_rdata;
-        nr_write_reg_r <= nr_write_reg;
-        nr_write_val_r <= nr_write_val;
+        if (nr_write_en) begin
+            nr_write_reg_r <= nr_write_reg;
+            nr_write_val_r <= nr_write_val;
+        end else if (nr_skid_en) begin
+            nr_write_reg_r <= nr_skid_reg;
+            nr_write_val_r <= nr_skid_val;
+        end
     end
 
     always @(posedge clk_sys or negedge rst_n) begin
@@ -1044,12 +1053,24 @@ module core_subsystem #(
             mmu_base6              <= 9'd0;
             mmu_base7              <= 9'd1;
             nr_write_en_r          <= 1'b0;
+            nr_skid_en             <= 1'b0;
+            nr_skid_reg            <= 8'd0;
+            nr_skid_val            <= 8'd0;
             dac_we                 <= 1'b0;
         end else begin
             if (up_rd_cpu_valid)
                 ulaplus_cpu_q <= up_rd_data;
             dac_we <= guest_run && (decoded_dac_we || dma_dac_we);
-            nr_write_en_r <= guest_run && nr_write_en;
+            nr_write_en_r <= guest_run && (nr_write_en || nr_skid_en);
+            if (!guest_run) begin
+                nr_skid_en <= 1'b0;
+            end else if (nextreg_z80n_we && io_nr_we) begin
+                nr_skid_en  <= 1'b1;
+                nr_skid_reg <= nextreg_sel;
+                nr_skid_val <= io_nr_val;
+            end else if (!nr_write_en && nr_skid_en) begin
+                nr_skid_en <= 1'b0;
+            end
             if (!guest_run) begin
                 ulaplus_reg            <= 8'd0;
                 ulaplus_en             <= 1'b0;
@@ -1264,6 +1285,10 @@ module core_subsystem #(
     // Isolate CPU port decode from the AY register and envelope enables.
     // I/O completes on a negative phase, leaving a fabric cycle to deliver
     // the command before the next possible PSG tick. Readback stays live.
+    wire        dma_io_cycle = dma_bus_grant_r && (dma_io_re || dma_io_we);
+    wire [15:0] eff_io_addr  = dma_io_cycle ? dma_io_addr : addr;
+    wire [7:0]  eff_io_wdata = dma_io_we    ? dma_io_wdata : cpu_DO;
+
     always @(posedge clk_sys or negedge rst_n) begin
         if (!rst_n) begin
             ay_pending          <= 1'b0;
@@ -1278,22 +1303,23 @@ module core_subsystem #(
             uart_req_r          <= guest_run && decoded_uart_req;
             uart_we_r           <= decoded_uart_we;
             divmmc_spi_cs_we    <= guest_run && decoded_divmmc_cs_we;
-            divmmc_spi_cs_n     <= cpu_DO[0];
+            divmmc_spi_cs_n     <= eff_io_wdata[0];
             divmmc_spi_tx_start <= guest_run && decoded_divmmc_spi_req;
-            divmmc_spi_tx_data  <= decoded_divmmc_spi_we ? cpu_DO : 8'hff;
+            divmmc_spi_tx_data  <= decoded_divmmc_spi_we ? eff_io_wdata : 8'hff;
         end
     end
     always @(posedge clk_sys) begin
         ay_op <= decoded_ay_op;
-        ay_wdata <= cpu_DO;
+        ay_wdata <= eff_io_wdata;
     end
     assign ay_req = ay_pending && guest_run;
     assign uart_req = uart_req_r && guest_run;
     assign uart_we  = uart_we_r;
 
     spectrum_io io (
-        .clk_sys(clk_sys), .rst_n(rst_n), .run(guest_run), .addr(addr), .wdata(cpu_DO[4:0]),
-        .cycle_done(io_done), .write_cycle(!wr_n), .write_done(io_write_done),
+        .clk_sys(clk_sys), .rst_n(rst_n), .run(guest_run), .addr(eff_io_addr), .wdata(eff_io_wdata[4:0]),
+        .cycle_done(io_done || dma_io_re || dma_io_we), .write_cycle(dma_io_we ? 1'b1 : !wr_n),
+        .write_done(io_write_done || dma_io_we),
         .is_tk(is_tk), .is_plus3(is_plus3),
         .paging_locked(paging_locked), .floating_bus(floating_bus), .asic_bus(asic_bus),
         .key_matrix_n(key_matrix_n), .joy1(joy1), .joy2(joy2), .cfg_input_map_id(cfg_input_map_id),

@@ -25,6 +25,7 @@ module z80_dma (
     input  wire [7:0]  dma_mem_rdata,
 
     output reg         dma_io_we,
+    output reg         dma_io_re,
     output reg  [15:0] dma_io_addr,
     output reg  [7:0]  dma_io_wdata,
     input  wire [7:0]  dma_io_rdata
@@ -37,6 +38,10 @@ module z80_dma (
     reg        port_a_io, port_b_io;
     reg [1:0]  port_a_mode, port_b_mode; // 00=dec, 01=inc, 10/11=fixed
     reg        auto_restart;
+    reg [1:0]  dma_mode;        // WR4[6:5]: 00=byte, 01=continuous, 10=burst
+    reg [7:0]  prescaler;       // WR2 prescaler byte
+    reg [14:0] pace_cnt;        // pacing countdown between bytes/blocks
+    reg        restart_pending; // yields bus between auto-restart blocks
     reg [15:0] start_a, start_b, block_len;
     reg [15:0] cur_a, cur_b, counter;
     reg        at_end;
@@ -45,13 +50,14 @@ module z80_dma (
     reg        rd_pending_mem;
     reg [7:0]  xfer_byte;
 
-    localparam [2:0] XFER_IDLE       = 3'd0,
-                     XFER_WAIT_BUS   = 3'd1,
-                     XFER_READ_REQ   = 3'd2,
-                     XFER_READ_WAIT  = 3'd3,
-                     XFER_WRITE_REQ  = 3'd4,
-                     XFER_WRITE_WAIT = 3'd5,
-                     XFER_STEP       = 3'd6;
+    localparam [2:0] XFER_IDLE         = 3'd0,
+                     XFER_WAIT_BUS     = 3'd1,
+                     XFER_READ_REQ     = 3'd2,
+                     XFER_READ_WAIT    = 3'd3,
+                     XFER_READ_IO_WAIT = 3'd7,
+                     XFER_WRITE_REQ    = 3'd4,
+                     XFER_WRITE_WAIT   = 3'd5,
+                     XFER_STEP         = 3'd6;
     reg [2:0] xfer_state;
 
     wire        src_is_io = dir_a_to_b ? port_a_io : port_b_io;
@@ -144,23 +150,36 @@ module z80_dma (
             port_b_io      <= 1'b0;
             port_a_mode    <= 2'b01;
             port_b_mode    <= 2'b01;
-            auto_restart   <= 1'b0;
-            start_a        <= 16'd0;
-            start_b        <= 16'd0;
-            block_len      <= 16'd0;
-            cur_a          <= 16'd0;
-            cur_b          <= 16'd0;
-            counter        <= 16'd0;
-            at_end         <= 1'b0;
-            read_mask      <= 7'h7f;
-            read_ptr       <= 3'd0;
-            rd_pending_mem <= 1'b0;
-            xfer_state     <= XFER_IDLE;
-            dma_active     <= 1'b0;
-            dma_mem_req    <= 1'b0;
-            dma_io_we      <= 1'b0;
+            auto_restart    <= 1'b0;
+            dma_mode        <= 2'b01;
+            prescaler       <= 8'd0;
+            pace_cnt        <= 15'd0;
+            restart_pending <= 1'b0;
+            start_a         <= 16'd0;
+            start_b         <= 16'd0;
+            block_len       <= 16'd0;
+            cur_a           <= 16'd0;
+            cur_b           <= 16'd0;
+            counter         <= 16'd0;
+            at_end          <= 1'b0;
+            read_mask       <= 7'h7f;
+            read_ptr        <= 3'd0;
+            rd_pending_mem  <= 1'b0;
+            xfer_state      <= XFER_IDLE;
+            dma_active      <= 1'b0;
+            dma_mem_req     <= 1'b0;
+            dma_io_we       <= 1'b0;
+            dma_io_re       <= 1'b0;
         end else begin
             dma_io_we <= 1'b0;
+            dma_io_re <= 1'b0;
+            if (pace_cnt != 15'd0)
+                pace_cnt <= pace_cnt - 15'd1;
+            else if (restart_pending) begin
+                restart_pending <= 1'b0;
+                dma_active      <= 1'b1;
+                xfer_state      <= XFER_WAIT_BUS;
+            end
 
             if (port_re)
                 read_ptr <= next_field;
@@ -193,6 +212,7 @@ module z80_dma (
                         if (port_wdata[5])
                             follow[8] <= 1'b1; // WR2 prescaler follows
                     end else if (follow[8]) begin
+                        prescaler <= port_wdata;
                         follow[8] <= 1'b0;
                     end else if (follow[9]) begin
                         follow[9] <= 1'b0;
@@ -228,6 +248,7 @@ module z80_dma (
                         end
                         2'b01: begin
                             // WR4: mode + Port B start
+                            dma_mode    <= port_wdata[6:5];
                             follow[5:4] <= port_wdata[3:2];
                         end
                         2'b10: begin
@@ -238,21 +259,26 @@ module z80_dma (
                             // WR6: commands
                             case (port_wdata)
                                 8'hc3: begin // Reset
-                                    follow       <= 12'd0;
-                                    dir_a_to_b   <= 1'b1;
-                                    port_a_io    <= 1'b0;
-                                    port_b_io    <= 1'b0;
-                                    port_a_mode  <= 2'b01;
-                                    port_b_mode  <= 2'b01;
-                                    auto_restart <= 1'b0;
-                                    dma_active   <= 1'b0;
-                                    dma_mem_req  <= 1'b0;
-                                    dma_io_we    <= 1'b0;
-                                    rd_pending_mem <= 1'b0;
-                                    xfer_state   <= XFER_IDLE;
-                                    read_mask    <= 7'h7f;
-                                    read_ptr     <= 3'd0;
-                                    at_end       <= 1'b0;
+                                    follow          <= 12'd0;
+                                    dir_a_to_b      <= 1'b1;
+                                    port_a_io       <= 1'b0;
+                                    port_b_io       <= 1'b0;
+                                    port_a_mode     <= 2'b01;
+                                    port_b_mode     <= 2'b01;
+                                    auto_restart    <= 1'b0;
+                                    dma_mode        <= 2'b01;
+                                    prescaler       <= 8'd0;
+                                    pace_cnt        <= 15'd0;
+                                    restart_pending <= 1'b0;
+                                    dma_active      <= 1'b0;
+                                    dma_mem_req     <= 1'b0;
+                                    dma_io_we       <= 1'b0;
+                                    dma_io_re       <= 1'b0;
+                                    rd_pending_mem  <= 1'b0;
+                                    xfer_state      <= XFER_IDLE;
+                                    read_mask       <= 7'h7f;
+                                    read_ptr        <= 3'd0;
+                                    at_end          <= 1'b0;
                                 end
                                 8'hcf: begin // Load
                                     cur_a   <= start_a;
@@ -265,13 +291,17 @@ module z80_dma (
                                     at_end  <= 1'b0;
                                 end
                                 8'h87: begin // Enable DMA
-                                    dma_active <= 1'b1;
-                                    xfer_state <= XFER_WAIT_BUS;
-                                    at_end     <= 1'b0;
+                                    restart_pending <= 1'b0;
+                                    pace_cnt        <= 15'd0;
+                                    dma_active      <= 1'b1;
+                                    xfer_state      <= XFER_WAIT_BUS;
+                                    at_end          <= 1'b0;
                                 end
                                 8'h83: begin // Disable DMA
-                                    dma_active <= 1'b0;
-                                    xfer_state <= XFER_IDLE;
+                                    restart_pending <= 1'b0;
+                                    pace_cnt        <= 15'd0;
+                                    dma_active      <= 1'b0;
+                                    xfer_state      <= XFER_IDLE;
                                 end
                                 8'hbf: begin // Read Status Byte
                                     read_mask <= 7'h01;
@@ -302,14 +332,19 @@ module z80_dma (
                 end
                 XFER_READ_REQ: begin
                     if (src_is_io) begin
-                        xfer_byte  <= dma_io_rdata;
-                        xfer_state <= XFER_WRITE_REQ;
+                        dma_io_re   <= 1'b1;
+                        dma_io_addr <= src_addr;
+                        xfer_state  <= XFER_READ_IO_WAIT;
                     end else begin
                         dma_mem_req  <= 1'b1;
                         dma_mem_we   <= 1'b0;
                         dma_mem_addr <= src_addr;
                         xfer_state   <= XFER_READ_WAIT;
                     end
+                end
+                XFER_READ_IO_WAIT: begin
+                    xfer_byte  <= dma_io_rdata;
+                    xfer_state <= XFER_WRITE_REQ;
                 end
                 XFER_READ_WAIT: begin
                     if (dma_mem_req && dma_mem_accept) begin
@@ -350,15 +385,31 @@ module z80_dma (
                     counter <= counter + 16'd1;
                     if (counter + 16'd1 == block_len) begin
                         if (auto_restart) begin
-                            cur_a      <= start_a;
-                            cur_b      <= start_b;
-                            counter    <= 16'd0;
-                            xfer_state <= XFER_READ_REQ;
+                            // Yield bus between blocks so CPU can execute and issue 83h/C3h.
+                            cur_a           <= start_a;
+                            cur_b           <= start_b;
+                            counter         <= 16'd0;
+                            dma_active      <= 1'b0;
+                            restart_pending <= 1'b1;
+                            pace_cnt        <= 15'd64;
+                            xfer_state      <= XFER_IDLE;
                         end else begin
                             at_end     <= 1'b1;
                             dma_active <= 1'b0;
                             xfer_state <= XFER_IDLE;
                         end
+                    end else if (dma_mode == 2'b00) begin
+                        // Byte mode: yield bus between individual bytes.
+                        dma_active      <= 1'b0;
+                        restart_pending <= 1'b1;
+                        pace_cnt        <= 15'd16;
+                        xfer_state      <= XFER_IDLE;
+                    end else if (dma_mode == 2'b10 && prescaler != 8'd0) begin
+                        // Burst mode with prescaler pacing.
+                        dma_active      <= 1'b0;
+                        restart_pending <= 1'b1;
+                        pace_cnt        <= {prescaler, 7'd0};
+                        xfer_state      <= XFER_IDLE;
                     end else begin
                         xfer_state <= XFER_READ_REQ;
                     end

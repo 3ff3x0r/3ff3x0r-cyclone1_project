@@ -12,7 +12,7 @@ module z80_dma_readback_tb;
         .dma_active(busy), .dma_bus_grant(1'b1),
         .dma_mem_req(), .dma_mem_addr(), .dma_mem_we(), .dma_mem_wdata(),
         .dma_mem_accept(1'b1), .dma_mem_rvalid(1'b1), .dma_mem_rdata(8'h55),
-        .dma_io_we(), .dma_io_addr(), .dma_io_wdata(), .dma_io_rdata(8'haa)
+        .dma_io_we(), .dma_io_re(), .dma_io_addr(), .dma_io_wdata(), .dma_io_rdata(8'haa)
     );
 
     task write_byte(input [7:0] value);

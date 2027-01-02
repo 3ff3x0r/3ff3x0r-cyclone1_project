@@ -353,7 +353,7 @@ module phase5_nextlite_tb;
         check_ram(16'h400e, 8'h20, "Z80N SETAE");
         check_ram(16'h4010, 8'h0a, "NextREG 00h ID");
         check_ram(16'h4011, 8'h30, "NextREG 01h VER");
-        check_ram(16'h4012, 8'h0f, "NextREG 0Eh SUB");
+        check_ram(16'h4012, 8'h10, "NextREG 0Eh SUB");
         check_ram(16'h4013, 8'h01, "NextREG 43h->ULA+");
         check_ram(16'h4014, 8'haa, "TurboSound AY1 R0");
         check_ram(16'h4015, 8'h55, "TurboSound AY0 R0");

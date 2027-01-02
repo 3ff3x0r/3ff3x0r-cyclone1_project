@@ -176,6 +176,14 @@ module phase5_mmu_dma_tb;
         dma_out(8'h10); dma_out(8'hc0); // Port B = 0xC010
         dma_out(8'hcf);
         dma_out(8'h87);
+        // 5b. Map pages 95 (0x5F), 96 (0x60), and 127 (0x7F) into slot 5 (0xA000)
+        //     and write distinct signatures to confirm zero aliasing above page 95.
+        gemit(8'hed); gemit(8'h91); gemit(8'h55); gemit(8'h5f); // page 95 -> 0x366000
+        gemit(8'h3e); gemit(8'h5f); gemit(8'h32); gemit(8'h00); gemit(8'ha0);
+        gemit(8'hed); gemit(8'h91); gemit(8'h55); gemit(8'h60); // page 96 -> 0x368000
+        gemit(8'h3e); gemit(8'h60); gemit(8'h32); gemit(8'h00); gemit(8'ha0);
+        gemit(8'hed); gemit(8'h91); gemit(8'h55); gemit(8'h7f); // page 127 -> 0x3A6000
+        gemit(8'h3e); gemit(8'h7f); gemit(8'h32); gemit(8'h00); gemit(8'ha0);
         // 6. Done marker 0x99 at 0x4000 (SDRAM 0x014000)
         gemit(8'h3e); gemit(8'h99);
         gemit(8'h32); gemit(8'h00); gemit(8'h40);
@@ -202,12 +210,15 @@ module phase5_mmu_dma_tb;
         check_sdram(22'h2c0003, 8'hd4, "DMA copy -> L2 [3]");
         check_sdram(22'h2c0010, 8'h55, "DMA fill -> L2 [0]");
         check_sdram(22'h2c0017, 8'h55, "DMA fill -> L2 [7]");
+        check_sdram(22'h366000, 8'h5f, "MMU page95 (0x5F) -> 0x366000");
+        check_sdram(22'h368000, 8'h60, "MMU page96 (0x60) -> 0x368000");
+        check_sdram(22'h3a6000, 8'h7f, "MMU page127 (0x7F) -> 0x3A6000");
 
         if (errors != 0) begin
             $display("FAIL phase5_mmu_dma_tb (%0d errors)", errors);
             $finish(1);
         end
-        $display("PASS phase5_mmu_dma_tb (NEXTREG ED 91/92, 8 KiB MMU 0x50-0x57 1 MiB RAM, Z80-DMA 6Bh copy + fill)");
+        $display("PASS phase5_mmu_dma_tb (NEXTREG ED 91/92, MMU 0x50-0x57 incl. p95/p96/p127, Z80-DMA copy + fill)");
         $finish;
     end
 endmodule

@@ -98,9 +98,14 @@ module next_tilemap (
     reg display_text, display_extended;
     reg [6:0] map_page, pattern_page;
     reg half;
-    wire enabled = run && control[7] && !control[6] && !pause && scroll_x < 320;
-    wire [8:0] origin = scroll_x[8:0] + 9'd32;
-    wire [8:0] wrapped = origin >= 320 ? origin - 9'd320 : origin;
+    wire enabled = run && control[7] && !control[6] && !pause;
+    // Wrap 10-bit scroll_x (0..1023) modulo 320 in two stages (0..639 -> 0..319).
+    wire [9:0] sx_mod1 = (scroll_x >= 10'd640) ? (scroll_x - 10'd640) : scroll_x;
+    wire [9:0] sx_sub  = sx_mod1 - 10'd320;
+    wire [8:0] sx_mod2 = (sx_mod1 >= 10'd320) ? sx_sub[8:0] : sx_mod1[8:0];
+    wire       unused_sx_sub = sx_sub[9];
+    wire [8:0] origin  = sx_mod2 + 9'd32;
+    wire [8:0] wrapped = origin >= 9'd320 ? origin - 9'd320 : origin;
     wire [10:0] row_offset = {1'b0,y[7:3],5'b0} + {3'b0,y[7:3],3'b0};
     wire [10:0] map_word = row_base + (compact ? {6'd0,column[5:1]} : {5'd0,column});
     wire [7:0] tile_id = compact && column[0] ? data[15:8] : data[7:0];
