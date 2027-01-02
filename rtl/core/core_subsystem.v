@@ -314,6 +314,12 @@ module core_subsystem #(
     reg  [8:0] line_int_val;
     reg        line_int_active_r;
     reg  [7:0] nextreg_fallback_color;
+    // Clip windows (NextREG 0x18..0x1C): 4 rotating 4-byte windows (0 M4Ks).
+    reg  [1:0] clip_l2_idx, clip_spr_idx, clip_ula_idx, clip_tm_idx;
+    reg  [7:0] clip_l2_0, clip_l2_1, clip_l2_2, clip_l2_3;
+    reg  [7:0] clip_spr_0, clip_spr_1, clip_spr_2, clip_spr_3;
+    reg  [7:0] clip_ula_0, clip_ula_1, clip_ula_2, clip_ula_3;
+    reg  [7:0] clip_tm_0, clip_tm_1, clip_tm_2, clip_tm_3;
     wire [7:0] l2_active_bank_sub = nextreg_l2_active_bank - 8'd8;
     wire [7:0] l2_shadow_bank_sub = nextreg_l2_shadow_bank - 8'd8;
     wire [2:0] l2_active_bank_idx = l2_active_bank_sub[2:0];
@@ -869,6 +875,11 @@ module core_subsystem #(
                 8'h4b:   nextreg_rdata_c = sprite_trans;
                 8'h16:   nextreg_rdata_c = nextreg_l2_scroll_x;
                 8'h17:   nextreg_rdata_c = nextreg_l2_scroll_y;
+                8'h18:   nextreg_rdata_c = (clip_l2_idx  == 2'd0) ? clip_l2_0  : (clip_l2_idx  == 2'd1) ? clip_l2_1  : (clip_l2_idx  == 2'd2) ? clip_l2_2  : clip_l2_3;
+                8'h19:   nextreg_rdata_c = (clip_spr_idx == 2'd0) ? clip_spr_0 : (clip_spr_idx == 2'd1) ? clip_spr_1 : (clip_spr_idx == 2'd2) ? clip_spr_2 : clip_spr_3;
+                8'h1a:   nextreg_rdata_c = (clip_ula_idx == 2'd0) ? clip_ula_0 : (clip_ula_idx == 2'd1) ? clip_ula_1 : (clip_ula_idx == 2'd2) ? clip_ula_2 : clip_ula_3;
+                8'h1b:   nextreg_rdata_c = (clip_tm_idx  == 2'd0) ? clip_tm_0  : (clip_tm_idx  == 2'd1) ? clip_tm_1  : (clip_tm_idx  == 2'd2) ? clip_tm_2  : clip_tm_3;
+                8'h1c:   nextreg_rdata_c = {clip_tm_idx, clip_ula_idx, clip_spr_idx, clip_l2_idx};
                 8'h1e:   nextreg_rdata_c = {7'd0, ula_y[8]};
                 8'h1f:   nextreg_rdata_c = ula_y[7:0];
                 8'h22:   nextreg_rdata_c = {5'd0, ula_int_disable, line_int_en, line_int_val[8]};
@@ -972,6 +983,11 @@ module core_subsystem #(
             line_int_val           <= 9'd0;
             line_int_active_r      <= 1'b0;
             nextreg_fallback_color <= 8'he3;
+            clip_l2_idx <= 2'd0; clip_spr_idx <= 2'd0; clip_ula_idx <= 2'd0; clip_tm_idx <= 2'd0;
+            clip_l2_0  <= 8'd0; clip_l2_1  <= 8'd255; clip_l2_2  <= 8'd0; clip_l2_3  <= 8'd191;
+            clip_spr_0 <= 8'd0; clip_spr_1 <= 8'd255; clip_spr_2 <= 8'd0; clip_spr_3 <= 8'd191;
+            clip_ula_0 <= 8'd0; clip_ula_1 <= 8'd255; clip_ula_2 <= 8'd0; clip_ula_3 <= 8'd191;
+            clip_tm_0  <= 8'd0; clip_tm_1  <= 8'd159; clip_tm_2  <= 8'd0; clip_tm_3  <= 8'd255;
             mmu_override           <= 8'h00;
             mmu_page0              <= 7'd0;
             mmu_page1              <= 7'd1;
@@ -1021,6 +1037,11 @@ module core_subsystem #(
                 line_int_val           <= 9'd0;
                 line_int_active_r      <= 1'b0;
                 nextreg_fallback_color <= 8'he3;
+                clip_l2_idx <= 2'd0; clip_spr_idx <= 2'd0; clip_ula_idx <= 2'd0; clip_tm_idx <= 2'd0;
+                clip_l2_0  <= 8'd0; clip_l2_1  <= 8'd255; clip_l2_2  <= 8'd0; clip_l2_3  <= 8'd191;
+                clip_spr_0 <= 8'd0; clip_spr_1 <= 8'd255; clip_spr_2 <= 8'd0; clip_spr_3 <= 8'd191;
+                clip_ula_0 <= 8'd0; clip_ula_1 <= 8'd255; clip_ula_2 <= 8'd0; clip_ula_3 <= 8'd191;
+                clip_tm_0  <= 8'd0; clip_tm_1  <= 8'd159; clip_tm_2  <= 8'd0; clip_tm_3  <= 8'd255;
                 mmu_override           <= 8'h00;
                 mmu_page0              <= 7'd0;
                 mmu_page1              <= 7'd1;
@@ -1077,6 +1098,48 @@ module core_subsystem #(
                         8'h14: nextreg_l2_trans_color <= nr_write_val_r;
                         8'h16: nextreg_l2_scroll_x    <= nr_write_val_r;
                         8'h17: nextreg_l2_scroll_y    <= nr_write_val_r;
+                        8'h18: begin
+                            case (clip_l2_idx)
+                                2'd0: clip_l2_0 <= nr_write_val_r;
+                                2'd1: clip_l2_1 <= nr_write_val_r;
+                                2'd2: clip_l2_2 <= nr_write_val_r;
+                                2'd3: clip_l2_3 <= nr_write_val_r;
+                            endcase
+                            clip_l2_idx <= clip_l2_idx + 2'd1;
+                        end
+                        8'h19: begin
+                            case (clip_spr_idx)
+                                2'd0: clip_spr_0 <= nr_write_val_r;
+                                2'd1: clip_spr_1 <= nr_write_val_r;
+                                2'd2: clip_spr_2 <= nr_write_val_r;
+                                2'd3: clip_spr_3 <= nr_write_val_r;
+                            endcase
+                            clip_spr_idx <= clip_spr_idx + 2'd1;
+                        end
+                        8'h1a: begin
+                            case (clip_ula_idx)
+                                2'd0: clip_ula_0 <= nr_write_val_r;
+                                2'd1: clip_ula_1 <= nr_write_val_r;
+                                2'd2: clip_ula_2 <= nr_write_val_r;
+                                2'd3: clip_ula_3 <= nr_write_val_r;
+                            endcase
+                            clip_ula_idx <= clip_ula_idx + 2'd1;
+                        end
+                        8'h1b: begin
+                            case (clip_tm_idx)
+                                2'd0: clip_tm_0 <= nr_write_val_r;
+                                2'd1: clip_tm_1 <= nr_write_val_r;
+                                2'd2: clip_tm_2 <= nr_write_val_r;
+                                2'd3: clip_tm_3 <= nr_write_val_r;
+                            endcase
+                            clip_tm_idx <= clip_tm_idx + 2'd1;
+                        end
+                        8'h1c: begin
+                            if (nr_write_val_r[0]) clip_l2_idx  <= 2'd0;
+                            if (nr_write_val_r[1]) clip_spr_idx <= 2'd0;
+                            if (nr_write_val_r[2]) clip_ula_idx <= 2'd0;
+                            if (nr_write_val_r[3]) clip_tm_idx  <= 2'd0;
+                        end
                         8'h22: begin
                             ula_int_disable <= nr_write_val_r[2];
                             line_int_en     <= nr_write_val_r[1];

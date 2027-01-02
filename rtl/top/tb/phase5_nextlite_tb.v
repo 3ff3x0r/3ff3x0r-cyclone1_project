@@ -284,6 +284,23 @@ module phase5_nextlite_tb;
         gemit(8'h06); gemit(8'h25); gemit(8'hed); gemit(8'h78);
         gemit(8'h32); gemit(8'h30); gemit(8'h40);
 
+        // Clip window NextREG 18h (Layer 2) rotating write + 1Ch reset + readback -> 4031h..4033h
+        gemit(8'h06); gemit(8'h24); gemit(8'h3e); gemit(8'h1c); gemit(8'hed); gemit(8'h79);
+        gemit(8'h06); gemit(8'h25); gemit(8'h3e); gemit(8'h0f); gemit(8'hed); gemit(8'h79);
+        gemit(8'h06); gemit(8'h24); gemit(8'h3e); gemit(8'h18); gemit(8'hed); gemit(8'h79);
+        gemit(8'h06); gemit(8'h25); gemit(8'h3e); gemit(8'h10); gemit(8'hed); gemit(8'h79); // idx 0=10h -> 1
+        gemit(8'h3e); gemit(8'he0); gemit(8'hed); gemit(8'h79); // idx 1=E0h -> 2
+        gemit(8'h06); gemit(8'h24); gemit(8'h3e); gemit(8'h1c); gemit(8'hed); gemit(8'h79);
+        gemit(8'h06); gemit(8'h25); gemit(8'hed); gemit(8'h78);
+        gemit(8'h32); gemit(8'h31); gemit(8'h40); // expect 02h (clip_l2_idx=2)
+        gemit(8'h3e); gemit(8'h01); gemit(8'hed); gemit(8'h79); // reset L2 idx to 0
+        gemit(8'h06); gemit(8'h24); gemit(8'h3e); gemit(8'h18); gemit(8'hed); gemit(8'h79);
+        gemit(8'h06); gemit(8'h25); gemit(8'hed); gemit(8'h78);
+        gemit(8'h32); gemit(8'h32); gemit(8'h40); // expect 10h
+        gemit(8'h06); gemit(8'h24); gemit(8'h3e); gemit(8'h1b); gemit(8'hed); gemit(8'h79);
+        gemit(8'h06); gemit(8'h25); gemit(8'hed); gemit(8'h78);
+        gemit(8'h32); gemit(8'h33); gemit(8'h40); // expect 00h (tilemap x1 default)
+
         // --- 3. TurboSound (AY0 vs AY1 independent registers) ---
         // Select AY0 (FFh), write R0 = 0x55
         gemit(8'h01); gemit(8'hfd); gemit(8'hff);
@@ -372,6 +389,9 @@ module phase5_nextlite_tb;
                      read_sdram_byte(22'h01402f), read_sdram_byte(22'h014030));
             errors = errors + 1;
         end
+        check_ram(16'h4031, 8'h02, "NextREG 1Ch clip L2 idx");
+        check_ram(16'h4032, 8'h10, "NextREG 18h clip L2 x1");
+        check_ram(16'h4033, 8'h00, "NextREG 1Bh clip TM x1 default");
         if (max_dac_l < 6'd30) begin
             $display("FAIL SpecDrum DAC: expected audio_l >= 30, got %0d", max_dac_l);
             errors = errors + 1;

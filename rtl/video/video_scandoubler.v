@@ -369,7 +369,7 @@ module video_scandoubler (
     wire [5:0] intensity = dac_color[3] ? 6'd63 : 6'd47;
     wire [2:0] up_g3 = raster_pixel[7:5];
     wire [2:0] up_r3 = raster_pixel[4:2];
-    wire [2:0] up_b3 = {raster_pixel[1:0], raster_pixel[1] | raster_pixel[0]};
+    wire [2:0] up_b3 = {raster_pixel[1:0], raster_pixel[1]};
     wire show_rgb = scan_valid && !is_blank;
 
     always @(posedge clk_vga or negedge scan_reset_n) begin
