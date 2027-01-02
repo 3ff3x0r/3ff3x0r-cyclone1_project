@@ -1,8 +1,26 @@
-# Status & Tier 2 Handoff (`v0.13.0` on `main`)
+# Status & Tier 2 Handoff (`v0.14.0` on `main`)
 
-As of 2027-01-01
+As of 2027-01-02
 
-## Current Release — `v0.13.0` (`b617e28`, hardware confirmed on TRHMSX v1.51)
+## Current Release — `v0.14.0` (`a0ccb5f` / `34981da`, hardware confirmed on TRHMSX v1.51)
+
+- **Branch:** `main` (fast-forward merged from `feature/tier2-m4k-reclaim`).
+- **EPCS4 programmed & verified:** `ep1c12-menu-a0ccb5f-cpf.pof` (checksum **`0x041CFED5`**, silicon ID `0x12`, official `quartus_cpf -c` covering `Page_0 0x000000–0x046E64` + `stage1_07f000.hex 0x07F000–0x07FFFF`, `23 s` full-chip `PV`, 0 errors, 0 warnings).
+- **Fit (`a0ccb5f`):** **`10,313 / 12,060` LEs (86%, `1,747` free)**, **`43 / 52` M4Ks (83%, `9` free — `+8` reclaimed!)**, `174,848 / 239,616` RAM bits (73%), `1/1` ASMI, `1/2` PLLs.
+- **TimeQuest (0 unconstrained clocks):** `clk[0]` **`+0.126 ns` WNS / `0.000 ns` TNS**, `clk[1]` **`+1.407 ns`**, `extclk[0]` **`+4.357 ns`**, hold **`+0.822 ns`**, recovery **`+3.371 ns`**, removal **`+6.496 ns`**, MPW **`+4.002 ns`**.
+- **What shipped in `v0.14.0` (Tier 2 M4K Reclaim + `MENU.BIN` QoL):**
+  - Folded `ulaplus_pal` (64 B) from `core_subsystem.v` into `screen_scanline.v`'s upper 256 B (`512×8` M4K, **`+1` M4K free**).
+  - Shrunk `boot_rom` from 4 KiB (`8` M4Ks) to a `126 B` Stage-0 stub (`BOOT_ROM_SIZE = 512`, **`1` M4K**, **`+7` M4Ks free**). Stage-0 streams 4 KiB Stage-1 (`boot_stage1.bin`) from EPCS4 `0x07F000` into SDRAM `0x04B000` (`0x1000–0x1FFF`) using `flash.c`'s proven `ASMI_IDLE`/`RDID`/`epcs_xfer` sequence, with `scripts/make_stage1_cof.py` for official `quartus_cpf -c` POF packaging.
+  - **`MENU.BIN` (`32,449` B, CRC16 `0x3f9c`):** moved `SD apps (/APPS)` to the main menu (item 5) and added Up/Down key auto-repeat in `ui.c`.
+  - Hardware confirmed booting cleanly into `MENU.BIN` on TRHMSX v1.51.
+- **Next targets (Tier 2):**
+  1. **Tier 2a polish (`0` M4Ks):** wire `NextREG 0x18–0x1C` clip windows + `0x4A` fallback color inside `core_subsystem.v`, fix `0x43` readback, bump `0x0E` sub-version, tune SpecDrum/Covox DAC DC offset & 6-bit mixer headroom, and add a `page 95..127` MMU/DMA check.
+  2. **Copper (`0x60–0x63`)** + **9-bit custom palettes (`0x40–0x44`)** using the **9 free M4Ks**.
+  3. **14 MHz Turbo** and optional Z80N opcodes (`JP (C)`, `LDIRSCALE`, `LDPIRX`).
+
+---
+
+## Previous Release — `v0.13.0` (`b617e28`, hardware confirmed on TRHMSX v1.51)
 
 - **Branch:** `main` (fast-forward merged from `feature/tier1-finish`).
 - **EPCS4 programmed & verified:** `ep1c12-menu-b617e28.pof` (checksum `0x0627EADE`, silicon ID `0x12`, 0 errors, 0 warnings).
